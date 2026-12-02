@@ -21,10 +21,12 @@ docker exec "$C" pg_dumpall -U "$U" --clean | nice -n 19 gzip -1 --rsyncable > "
 gzip -t "$F"
 zcat "$F" | tail -n 20 | grep -q "PostgreSQL database cluster dump complete" || { log "ERRO: dump incompleto"; exit 1; }
 log "dump ok: $(du -h "$F" | cut -f1) sha256=$(sha256sum "$F" | cut -c1-16)"
-restic backup "$F" --tag colibri-pg -q
-restic forget --tag colibri-pg --keep-daily 7 --keep-weekly 4 --keep-monthly 3 -q
+restic backup "$F" --tag colibri-pg -q --retry-lock 30m
 # verificacao: le de volta do R2 e confere o fim do dump
-restic dump --tag colibri-pg latest "$F" | zcat | tail -n 20 | grep -q "PostgreSQL database cluster dump complete" \
+restic dump --retry-lock 20m --tag colibri-pg latest "$F" | zcat | tail -n 20 | grep -q "PostgreSQL database cluster dump complete" \
   || { log "ERRO: restore de verificacao falhou"; exit 1; }
 date -u +%FT%TZ > "$OK"
+# retencao: precisa de lock exclusivo; se o repositorio estiver ocupado, so avisa (o backup ja esta salvo e verificado)
+restic forget --tag colibri-pg --keep-daily 7 --keep-weekly 4 --keep-monthly 3 -q --retry-lock 20m \
+  || log "AVISO: retencao adiada (repositorio ocupado); sera feita na proxima execucao"
 log "backup colibri-pg concluido e verificado por restore"
