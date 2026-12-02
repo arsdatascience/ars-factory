@@ -40,7 +40,12 @@ if [[ "$EXPECT_RESOURCE_NET_INTERNAL" == "1" ]]; then
     [[ "$ri" == "true" ]] || ANOMALIES+=("CRITICO: rede $SVC internal=$ri (sandbox com internet)")
 fi
 
-# 5. Proxy precisa alcancar os dois runners
+# 5. Traefik nao pode ficar na rede do recurso (o aios-sandbox-netguard.timer o remove a cada minuto)
+if docker network inspect "$SVC" -f '{{range .Containers}}{{.Name}} {{end}}' 2>/dev/null | tr ' ' '\n' | grep -qx coolify-proxy; then
+    ANOMALIES+=("coolify-proxy ligado a rede $SVC (runners alcancam rotas do Traefik; verificar aios-sandbox-netguard.timer)")
+fi
+
+# 6. Proxy precisa alcancar os dois runners
 for h in aios-sandbox-node1.internal aios-sandbox-node2.internal; do
     docker exec "proxy-$SVC" nc -z -w3 "$h" 8090 >/dev/null 2>&1 || ANOMALIES+=("proxy nao alcanca $h:8090")
 done

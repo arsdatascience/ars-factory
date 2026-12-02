@@ -58,6 +58,9 @@ fi
 
 # 3. Check: Containers Docker com Falha (Exited, Restarting ou Unhealthy)
 FAILED_CONTAINERS=$(docker ps -a --filter "status=exited" --filter "status=restarting" --filter "health=unhealthy" --format '{{.Names}} (Status: {{.Status}})' 2>/dev/null | grep -vE "^$" || true)
+# docker ps combina filtros de chaves diferentes com E: o filtro acima nao pega "rodando + unhealthy" nem "reiniciando".
+_EXTRA=$( { docker ps --filter "health=unhealthy" --format '{{.Names}} ({{.Status}})'; docker ps -a --filter "status=restarting" --format '{{.Names}} ({{.Status}})'; } 2>/dev/null || true)
+FAILED_CONTAINERS=$(printf '%s\n%s\n' "$FAILED_CONTAINERS" "$_EXTRA" | grep -v '^$' | sort -u || true)
 if [[ -n "$FAILED_CONTAINERS" ]]; then
     ANOMALY_REASONS+=("Containers Docker anomalos: $(echo "$FAILED_CONTAINERS" | tr '\n' ' ')")
 fi

@@ -6,6 +6,9 @@ ANOMALIES=()
 
 # 1. Verifica containers criticos do projeto (Neo4j, HUB Genomico, Agente Bio, ML)
 INSIGHT_FAILED=$(docker ps -a --filter "label=coolify.projectUuid=qwvr8prtryxkuszk9bq2ptvi" --filter "status=exited" --filter "health=unhealthy" --format '{{.Names}} ({{.Status}})' 2>/dev/null || true)
+# docker ps combina filtros de chaves diferentes com E: o filtro acima nao pega "rodando + unhealthy" nem "reiniciando".
+_EXTRA=$( { docker ps --filter "label=coolify.projectUuid=qwvr8prtryxkuszk9bq2ptvi" --filter "health=unhealthy" --format '{{.Names}} ({{.Status}})'; docker ps -a --filter "label=coolify.projectUuid=qwvr8prtryxkuszk9bq2ptvi" --filter "status=restarting" --format '{{.Names}} ({{.Status}})'; } 2>/dev/null || true)
+INSIGHT_FAILED=$(printf '%s\n%s\n' "$INSIGHT_FAILED" "$_EXTRA" | grep -v '^$' | sort -u || true)
 if [[ -n "$INSIGHT_FAILED" ]]; then
     ANOMALIES+=("Containers de processamento clinico/bio com falha: $(echo "$INSIGHT_FAILED" | head -n 5 | tr '\n' ' ')")
 fi

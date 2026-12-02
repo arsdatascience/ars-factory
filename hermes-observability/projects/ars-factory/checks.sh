@@ -16,6 +16,9 @@ fi
 
 # 3. Checa containers essenciais da stack de monitoramento
 CONTAINERS_DOWN=$(docker ps -a --filter "name=uenauovgxblihpw9qyn2juln" --filter "status=exited" --filter "health=unhealthy" --format '{{.Names}} ({{.Status}})' 2>/dev/null || true)
+# docker ps combina filtros de chaves diferentes com E: o filtro acima nao pega "rodando + unhealthy" nem "reiniciando".
+_EXTRA=$( { docker ps --filter "name=uenauovgxblihpw9qyn2juln" --filter "health=unhealthy" --format '{{.Names}} ({{.Status}})'; docker ps -a --filter "name=uenauovgxblihpw9qyn2juln" --filter "status=restarting" --format '{{.Names}} ({{.Status}})'; } 2>/dev/null || true)
+CONTAINERS_DOWN=$(printf '%s\n%s\n' "$CONTAINERS_DOWN" "$_EXTRA" | grep -v '^$' | sort -u || true)
 if [[ -n "$CONTAINERS_DOWN" ]]; then
     ANOMALIES+=("Containers essenciais do Ars Factory caidos: $(echo "$CONTAINERS_DOWN" | tr '\n' ' ')")
 fi

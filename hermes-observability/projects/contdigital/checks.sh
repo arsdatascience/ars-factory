@@ -6,6 +6,9 @@ ANOMALIES=()
 
 # 1. Verifica se ha containers do projeto com falha de execucao
 CONT_FAILED=$(docker ps -a --filter "label=coolify.projectUuid=ressdiezvbu2zz7ujf6pk8k0" --filter "status=exited" --filter "health=unhealthy" --format '{{.Names}} ({{.Status}})' 2>/dev/null || true)
+# docker ps combina filtros de chaves diferentes com E: o filtro acima nao pega "rodando + unhealthy" nem "reiniciando".
+_EXTRA=$( { docker ps --filter "label=coolify.projectUuid=ressdiezvbu2zz7ujf6pk8k0" --filter "health=unhealthy" --format '{{.Names}} ({{.Status}})'; docker ps -a --filter "label=coolify.projectUuid=ressdiezvbu2zz7ujf6pk8k0" --filter "status=restarting" --format '{{.Names}} ({{.Status}})'; } 2>/dev/null || true)
+CONT_FAILED=$(printf '%s\n%s\n' "$CONT_FAILED" "$_EXTRA" | grep -v '^$' | sort -u || true)
 if [[ -n "$CONT_FAILED" ]]; then
     ANOMALIES+=("Containers anômalos em ContDigital: $(echo "$CONT_FAILED" | head -n 5 | tr '\n' ' ')")
 fi
