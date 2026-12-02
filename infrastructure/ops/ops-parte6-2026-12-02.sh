@@ -19,7 +19,7 @@ echo "== 2) Dumps do Insight nos snapshots anteriores a 23/11"
 INS='apps-db/(pg_(x2cdsnxppl42hsmxeemayns0|irudk2qrr5uwyaem2kwdrp4k|lcy6xe4vfqlt9dmtappoeycj|vzwvw97tjovwirdxi10tqdzr)|neo4j_insight-)'
 ALL=$(R snapshots --json)
 big() { local c=$1; local s=$(python3 -c 'import json,sys; c=sys.argv[1]; s=sorted(json.loads(sys.stdin.read()),key=lambda x:x["time"],reverse=True); print(next((x["id"] for x in s if x["time"]>="2026-11-23" and any(c in p for p in x.get("paths",[]))),""))' $c <<<"$ALL");
-  [[ -n "$s" ]] && R ls -l "$s" | grep "pg_$c" | awk '{print $4}' | head -1; }
+  [[ -n "$s" ]] && R ls -l "$s" | grep "^-" | grep "pg_$c" | awk '{print $4}' | head -1; }
 I1=$(big irudk2qrr5uwyaem2kwdrp4k); I2=$(big x2cdsnxppl42hsmxeemayns0)
 echo "  dumps recentes: irudk=$((${I1:-0}/1000000000)) GB, x2cds=$((${I2:-0}/1000000000)) GB"
 OLD=$(python3 -c 'import json,sys; print(" ".join(x["id"] for x in json.load(sys.stdin) if x["time"]<"2026-11-23"))' <<<"$ALL")
