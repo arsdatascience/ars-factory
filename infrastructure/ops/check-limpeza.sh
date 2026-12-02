@@ -56,6 +56,6 @@ done
 
 echo "== D) Imagens sem uso: mantendo 1 anterior por app, liberaria:"
 USED=$(docker ps -a --format '{{.Image}}' | xargs -r docker image inspect -f '{{.Id}}' 2>/dev/null | sort -u)
-docker images --no-trunc --format '{{.Repository}} {{.ID}} {{.Size}} {{.CreatedAt}}' | sort -k1,1 -k4r | awk '{print $1,$2,$3}' | while read r id sz; do
-  grep -q "$id" <<<"$USED" && continue; echo "$r $id $sz"; done | awk '{n[$1]++; if(n[$1]>1) print $3}' | numfmt --from=auto --suffix=B 2>/dev/null | awk '{gsub(/B/,"");s+=$1} END{printf "    %.1f GB\n",s/1e9}'
+docker images --no-trunc --format '{{.Repository}} {{.ID}} {{.CreatedAt}}' | sort -k1,1 -k3,4r | awk '{print $1,$2}' | while read r id; do
+  grep -q "$id" <<<"$USED" && continue; echo "$r $(docker image inspect -f '{{.Size}}' $id)"; done | awk '{n[$1]++; if(n[$1]>1) s+=$2} END{printf "    %.1f GB\n",s/1e9}'
 echo "== FIM (nada foi alterado)"
