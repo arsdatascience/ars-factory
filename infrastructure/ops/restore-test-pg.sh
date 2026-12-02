@@ -10,9 +10,13 @@ for C in "$@"; do
   log(){ echo "[$(date -u +%FT%TZ)] $*" | tee -a $OUT; logger -t restore-test-pg "$C: $*"; }
   : > $OUT
   IMG=$(docker inspect -f '{{.Config.Image}}' $C 2>/dev/null) || { log "ERRO: container nao existe"; continue; }
-  SNAP=$(restic --retry-lock 30m snapshots --tag pqc-enterprise --json | python3 -c 'import json,sys; s=sorted(json.load(sys.stdin),key=lambda x:x["time"]); print(s[-1]["id"] if s else "")')
-  P=$(restic --retry-lock 30m ls "$SNAP" | grep -E "apps-db/pg_${C}\.sql\.gz$" | head -1)
-  [[ -n "$P" ]] || { log "ERRO: dump de $C nao encontrado no snapshot ${SNAP:0:8}"; continue; }
+  # O backup diario grava varios snapshots seguidos (bancos, configs...). Usa o mais recente que contem o dump.
+  P=""; SNAP=""
+  for S in $(restic --retry-lock 30m snapshots --tag pqc-enterprise --json | python3 -c 'import json,sys; s=sorted(json.load(sys.stdin),key=lambda x:x["time"],reverse=True); print(" ".join(x["id"] for x in s[:12]))'); do
+    P=$(restic --retry-lock 30m ls "$S" | grep -E "apps-db/pg_${C}\.sql\.gz$" | head -1)
+    [[ -n "$P" ]] && { SNAP=$S; break; }
+  done
+  [[ -n "$P" ]] || { log "ERRO: dump de $C nao encontrado nos 12 snapshots mais recentes"; continue; }
   log "snapshot ${SNAP:0:8} arquivo $P imagem $IMG"
   docker rm -f -v $T >/dev/null 2>&1
   docker run -d --name $T --network none -e POSTGRES_PASSWORD=teste -e POSTGRES_USER=postgres "$IMG" >/dev/null || { log "ERRO: container de teste nao subiu"; continue; }
