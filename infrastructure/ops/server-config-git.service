@@ -1,0 +1,7 @@
+[Unit]
+Description=Versiona os arquivos de operacao do servidor (git local)
+
+[Service]
+Type=oneshot
+User=root
+ExecStart=/usr/local/bin/server-config-git.sh

@@ -1,0 +1,11 @@
+[Unit]
+Description=Teste de restauracao dos Postgres grandes (LegalPro e Insight) a partir do Restic
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+User=root
+Nice=19
+IOSchedulingClass=idle
+ExecStart=/usr/local/bin/restore-test-pg.sh dtxp5g8el5gllrzvmk6r1s8f x2cdsnxppl42hsmxeemayns0
