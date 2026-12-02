@@ -17,9 +17,12 @@ for C in "$@"; do
   log "snapshot ${SNAP:0:8} arquivo $P imagem $IMG"
   docker rm -f -v $T >/dev/null 2>&1
   docker run -d --name $T --network none -e POSTGRES_PASSWORD=teste -e POSTGRES_USER=postgres "$IMG" >/dev/null || { log "ERRO: container de teste nao subiu"; continue; }
-  for i in $(seq 1 60); do docker exec $T pg_isready -U postgres -q 2>/dev/null && break; sleep 3; done; sleep 5
+  # algumas imagens (ex.: Railway com SSL) reiniciam o Postgres no primeiro boot: exige 3 respostas seguidas
+  ok=0; for i in $(seq 1 120); do if docker exec $T psql -U postgres -d postgres -Atc 'select 1' >/dev/null 2>&1; then ok=$((ok+1)); [[ $ok -ge 3 ]] && break; else ok=0; fi; sleep 5; done
+  [[ $ok -ge 3 ]] || { log "ERRO: Postgres de teste nao ficou estavel"; docker logs --tail 5 $T 2>&1 | sed 's/^/    /' >> $OUT; docker rm -f -v $T >/dev/null 2>&1; continue; }
   START=$(date +%s)
   restic --retry-lock 30m dump "$SNAP" "$P" | { [[ $P == *.gz ]] && zcat || cat; } | nice -n 19 ionice -c 3 docker exec -i $T psql -U postgres -q -v ON_ERROR_STOP=0 >/dev/null 2>$OUTD/$C.erros
+  head -5 $OUTD/$C.erros | sed 's/^/    erro psql: /' | cut -c1-200 >> $OUT
   log "restauracao levou $(( ($(date +%s)-START)/60 )) min; linhas de erro do psql: $(wc -l < $OUTD/$C.erros)"
   LU=$(docker exec $C printenv POSTGRES_USER 2>/dev/null); LU=${LU:-postgres}
   QE="select count(*) from information_schema.tables where table_schema not in ('pg_catalog','information_schema','_timescaledb_internal','_timescaledb_catalog','_timescaledb_config','_timescaledb_cache','timescaledb_information','timescaledb_experimental')"
