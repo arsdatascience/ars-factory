@@ -6,6 +6,17 @@ GB() { awk '{printf "    %8.1f GB  %s\n",$1/1e9,$2}'; }
 TA=euugx1qb7ubgu5iejpwsteb7
 echo "  disco: $(df -h / | awk 'NR==2{print $3" de "$2" ("$5")"}')"
 
+echo "== 0) Bancos do Sistema Insight: onde estao os pacientes"
+for x in "irudk2qrr5uwyaem2kwdrp4k INSIGHT-TIMESCALE-DB(producao)" "x2cdsnxppl42hsmxeemayns0 Backup-TimescaleDB(producao)" "lcy6xe4vfqlt9dmtappoeycj VALIDATION-PETTER-DB(staging)" "vzwvw97tjovwirdxi10tqdzr VALIDATION-TIMESCALE-DB(staging)"; do set -- $x
+  for db in $(docker exec $1 sh -c 'psql -U "${POSTGRES_USER:-postgres}" -d postgres -Atc "select datname from pg_database where not datistemplate and datname<>'"'"'postgres'"'"'"' 2>/dev/null); do
+    echo "  -- $2 / banco $db"
+    Q $1 $db <<'SQL'
+select 'tamanho='||pg_size_pretty(pg_database_size(current_database()))||' tabelas='||(select count(*) from information_schema.tables where table_schema not in ('pg_catalog','information_schema') and table_schema not like '\_timescaledb%')||' conexoes agora='||(select count(*) from pg_stat_activity where datname=current_database() and pid<>pg_backend_pid())||' (de: '||coalesce((select string_agg(distinct coalesce(nullif(application_name,''),host(client_addr)),', ') from pg_stat_activity where datname=current_database() and pid<>pg_backend_pid()),'-')||')';
+select '  '||n.nspname||'.'||c.relname||' ~'||greatest(c.reltuples,0)::bigint||' linhas' from pg_class c join pg_namespace n on n.oid=c.relnamespace where c.relkind in ('r','p') and c.relname ~* '(pacient|patient|pessoa|beneficiar)' order by c.reltuples desc limit 5;
+SQL
+  done
+done
+
 echo "== 1) Tempo Agro (330 GB): compressao TimescaleDB e linhas mortas"
 Q $TA agrointel <<'SQL'
 select 'timescaledb versao '||extversion from pg_extension where extname='timescaledb';
