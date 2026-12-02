@@ -12,7 +12,8 @@ for x in "irudk2qrr5uwyaem2kwdrp4k INSIGHT-TIMESCALE-DB(producao)" "x2cdsnxppl42
     echo "  -- $2 / banco $db"
     Q $1 $db <<'SQL'
 select 'tamanho='||pg_size_pretty(pg_database_size(current_database()))||' tabelas='||(select count(*) from information_schema.tables where table_schema not in ('pg_catalog','information_schema') and table_schema not like '\_timescaledb%')||' conexoes agora='||(select count(*) from pg_stat_activity where datname=current_database() and pid<>pg_backend_pid())||' (de: '||coalesce((select string_agg(distinct coalesce(nullif(application_name,''),host(client_addr)),', ') from pg_stat_activity where datname=current_database() and pid<>pg_backend_pid()),'-')||')';
-select '  '||n.nspname||'.'||c.relname||' ~'||greatest(c.reltuples,0)::bigint||' linhas' from pg_class c join pg_namespace n on n.oid=c.relnamespace where c.relkind in ('r','p') and c.relname ~* '(pacient|patient|pessoa|beneficiar)' order by c.reltuples desc limit 5;
+select '  schema '||n.nspname||': tabelas='||count(*)||' tamanho='||pg_size_pretty(sum(pg_total_relation_size(c.oid)))||' maior tabela ~'||max(greatest(c.reltuples,0))::bigint||' linhas' from pg_class c join pg_namespace n on n.oid=c.relnamespace where c.relkind in ('r','p') and n.nspname not in ('pg_catalog','information_schema','pg_toast') and n.nspname not like '\_timescaledb%' group by n.nspname order by sum(pg_total_relation_size(c.oid)) desc limit 40;
+select '    pacientes? '||n.nspname||'.'||c.relname||' ~'||greatest(c.reltuples,0)::bigint||' linhas' from pg_class c join pg_namespace n on n.oid=c.relnamespace where c.relkind in ('r','p') and c.relname ~* '(pacient|patient|pessoa|beneficiar|usuario_saude|cidadao)' order by c.reltuples desc limit 30;
 SQL
   done
 done
