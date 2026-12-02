@@ -45,7 +45,7 @@ USED=$(docker ps -a --format '{{.Image}}' | xargs -r docker image inspect -f '{{
 N=0
 while read -r name id; do
   docker rmi "$name" >/dev/null 2>&1 && N=$((N+1))
-done < <(docker images --no-trunc --format '{{.Repository}} {{.Tag}} {{.ID}} {{.CreatedAt}}' | awk '$1 ~ /^[a-z0-9]{24}$/' | sort -k1,1 -k4,5r |
+done < <(docker images --no-trunc --format '{{.Repository}} {{.Tag}} {{.ID}} {{.CreatedAt}}' | grep -E '^[a-z0-9]{24} ' | sort -k1,1 -k4,5r |
   while read -r r t id rest; do grep -q "$id" <<<"$USED" && continue; echo "$r $t $id"; done | awk '{n[$1]++; if(n[$1]>1) print $1":"$2, $3}')
 echo "  tags removidas: $N"
 docker image prune -f >/dev/null 2>&1
