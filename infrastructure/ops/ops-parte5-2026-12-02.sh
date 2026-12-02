@@ -33,7 +33,7 @@ P() { docker exec -i $CD sh -c 'psql -U "${POSTGRES_USER:-postgres}" -d postgres
 echo "  pg_wal antes: $(du -sh $(docker volume inspect -f '{{.Mountpoint}}' postgres-data-$CD)/pg_wal | cut -f1)"
 if [[ $(echo "select count(*) from pg_stat_replication;" | P) != 0 ]]; then echo "  ABORTADO: ha replicacao conectada agora"; else
   for sl in contdigital_railway_backup_v3 contdigital_railway_backup_v2 contdigital_hostinger_physical contdigital_railway_backup_slot; do
-    echo "  $sl: $(echo "select case when active then 'ATIVO, mantido' else (select 'apagado' from (select pg_drop_replication_slot('$sl')) d) end from pg_replication_slots where slot_name='$sl';" | P)"
+    echo "  $sl: $(echo "select count(*)||' apagado(s)' from (select pg_drop_replication_slot(slot_name) from pg_replication_slots where slot_name='$sl' and not active) d;" | P)"
   done
   echo "checkpoint;" | P >/dev/null; sleep 5; echo "checkpoint;" | P >/dev/null
   echo "  slots restantes: $(echo "select count(*) from pg_replication_slots;" | P)"
