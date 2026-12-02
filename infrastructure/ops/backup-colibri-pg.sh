@@ -14,7 +14,7 @@ mkdir -p "$STAGE" "$(dirname $OK)"; chmod 700 "$STAGE"
 trap 'rm -f "$F" "$F.tail"' EXIT
 U=$(docker exec "$C" printenv POSTGRES_USER 2>/dev/null || true); U=${U:-postgres}
 SZ=$(docker exec "$C" psql -U "$U" -d postgres -Atc "select sum(pg_database_size(datname)) from pg_database" 2>/dev/null || echo 0)
-AV=$(( $(df -P --output=avail "$STAGE" | tail -1) * 1024 ))
+AV=$(df --output=avail -B1 "$STAGE" | tail -1 | tr -d " ")
 log "tamanho dos bancos: $((SZ/1024/1024)) MB | livre em $STAGE: $((AV/1024/1024/1024)) GB"
 [[ "$SZ" -gt 0 && "$AV" -gt $((SZ*2)) ]] || { log "ERRO: espaco insuficiente ou tamanho desconhecido"; exit 1; }
 docker exec "$C" pg_dumpall -U "$U" --clean | nice -n 19 gzip -1 --rsyncable > "$F"
