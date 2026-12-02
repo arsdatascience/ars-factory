@@ -14,7 +14,7 @@ flock -n 202 || exit 0
 PROJECTS_DIR="/etc/hermes-observability/projects"
 RUNNER="/usr/local/bin/hermes-project-runner.py"
 
-PROJECTS=("ars-factory" "cidade-do-agro" "contdigital" "sistema-insight" "tempo-agro")
+PROJECTS=("ars-factory" "cidade-do-agro" "contdigital" "sistema-insight" "tempo-agro" "legalpro-sandbox")
 
 for proj in "${PROJECTS[@]}"; do
     CHECK_SCRIPT="${PROJECTS_DIR}/${proj}/checks.sh"
