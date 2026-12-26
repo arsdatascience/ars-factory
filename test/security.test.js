@@ -202,3 +202,63 @@ test("remediation and cybersecurity routes enforce auth, metrics isolation, sche
   }
   assert.equal(lockedOut, true);
 });
+
+test("ArsvitA /login split-screen, signed HttpOnly cookie session, static fonts, and logout work securely", async () => {
+  const loginPage = await app.request("/login");
+  assert.equal(loginPage.status, 200);
+  assert.equal(loginPage.headers.get("cache-control"), "no-store");
+  const csp = loginPage.headers.get("content-security-policy") || "";
+  assert.ok(csp.includes("font-src 'self' https://cdnjs.cloudflare.com"));
+  const loginHtml = await loginPage.text();
+  assert.ok(loginHtml.includes("bg-insight-navy"));
+  assert.ok(loginHtml.includes("btn-palette-toggle"));
+
+  // Browser HTML request without credentials returns HTTP 401 with login screen
+  const unauthHtml = await app.request("/", { headers: { Accept: "text/html" } });
+  assert.equal(unauthHtml.status, 401);
+  assert.ok((await unauthHtml.text()).includes("Entrar no Painel 360°"));
+
+  // Static self-hosted ArsvitA fonts & favicon
+  assert.equal((await app.request("/favicon.svg")).status, 200);
+  assert.equal((await app.request("/assets/fonts/inter-latin.woff2")).status, 200);
+  assert.equal((await app.request("/assets/fonts/not-allowed.woff2")).status, 404);
+
+  // Invalid login rejected with HTTP 401, valid token mints signed HttpOnly cookie
+  const badLogin = await app.request("/api/v1/auth/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Forwarded-For": "198.51.100.7" },
+    body: JSON.stringify({ token: "wrong-token" })
+  });
+  assert.equal(badLogin.status, 401);
+
+  const okLogin = await app.request("/api/v1/auth/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Forwarded-Proto": "https", "X-Forwarded-For": "198.51.100.7" },
+    body: JSON.stringify({ token })
+  });
+  assert.equal(okLogin.status, 200);
+  const setCookie = okLogin.headers.get("set-cookie") || "";
+  assert.ok(setCookie.includes("ars_factory_session="));
+  assert.ok(setCookie.includes("HttpOnly"));
+  assert.ok(setCookie.includes("SameSite=Lax"));
+  assert.ok(setCookie.includes("Secure"));
+  const cookiePair = setCookie.split(";")[0];
+
+  // Signed session cookie unlocks dashboard routes & APIs, including palette markup
+  const dashRes = await app.request("/", { headers: { Cookie: cookiePair } });
+  assert.equal(dashRes.status, 200);
+  const dashHtml = await dashRes.text();
+  assert.ok(dashHtml.includes("workspace-sidebar"));
+  assert.ok(dashHtml.includes("btn-palette-toggle"));
+
+  assert.equal((await app.request("/api/v1/monitoring/services", { headers: { Cookie: cookiePair } })).status, 200);
+  assert.equal((await app.request("/metrics", { headers: { Cookie: cookiePair } })).status, 401);
+
+  // Logout expires cookie
+  const logoutRes = await app.request("/api/v1/auth/logout", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: cookiePair }
+  });
+  assert.equal(logoutRes.status, 200);
+  assert.ok((logoutRes.headers.get("set-cookie") || "").includes("Max-Age=0"));
+});

@@ -1,0 +1,255 @@
+import { config } from "../config.js";
+import { dashboardCss, PALETTES, renderPalettePickerMarkup, renderPrePaintScript } from "../theme.js";
+
+export function renderLoginHtml(nonce: string, demoMode: boolean, sessionExpired = false): string {
+  const palettesJson = JSON.stringify(PALETTES);
+  return `<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ars Factory | Painel 360° Mission Control &amp; Observability</title>
+  <link rel="icon" href="/favicon.svg">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  ${renderPrePaintScript(nonce)}
+  <style nonce="${nonce}">${dashboardCss}</style>
+</head>
+<body class="font-sans antialiased bg-background text-foreground">
+  <div class="min-h-screen grid grid-cols-1 lg:grid-cols-2 bg-background text-foreground">
+    <!-- Left panel matching ArsvitA Genomics Insight Navy split-screen -->
+    <div class="hidden lg:flex flex-col justify-between p-12 bg-insight-navy text-white relative overflow-hidden">
+      <div aria-hidden="true" class="pointer-events-none select-none absolute inset-0 opacity-15">
+        <svg viewBox="0 0 600 800" preserveAspectRatio="xMidYMid slice" class="w-full h-full" fill="none">
+          <circle cx="480" cy="140" r="180" stroke="currentColor" stroke-width="1.5" stroke-dasharray="6 8"/>
+          <circle cx="480" cy="140" r="96" stroke="currentColor" stroke-width="1.5"/>
+          <path d="M-40 620 C160 520 260 720 480 610 C560 570 620 530 660 500" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          <path d="M-40 660 C160 560 260 760 480 650 C560 610 620 570 660 540" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" opacity="0.65"/>
+        </svg>
+      </div>
+
+      <div class="relative z-10 flex items-center gap-3">
+        <div class="p-2.5 rounded-xl bg-white/15 border border-white/20 text-white">
+          <i class="fa-solid fa-gauge-high text-xl"></i>
+        </div>
+        <div>
+          <div class="text-[11px] font-bold uppercase tracking-widest text-white/75">Ars Data Science</div>
+          <div class="text-lg font-black leading-tight">Ars Factory · Painel 360°</div>
+        </div>
+      </div>
+
+      <div class="relative z-10 space-y-4 max-w-lg">
+        <h1 class="text-3xl font-black tracking-tight leading-tight">
+          Plataforma Unificada de Observabilidade, Operação &amp; Cibersegurança
+        </h1>
+        <p class="text-sm text-white/80 leading-relaxed">
+          Telemetria Prometheus, logs Loki, traces Tempo, monitoramento Uptime Kuma, resposta SOC CrowdSec &amp; Fail2ban, conformidade PQC Enterprise e guarda armada de armazenamento com limpeza seletiva na EVEO Cloud.
+        </p>
+      </div>
+
+      <div class="relative z-10 flex items-center gap-2 text-xs text-white/80">
+        <i class="fa-solid fa-shield-halved text-white/90"></i>
+        <span>EVEO Cloud · Zero-Trust PQC Enterprise · ${demoMode ? "Modo Demonstrativo" : "Operação &amp; Controle"}</span>
+      </div>
+    </div>
+
+    <!-- Right login panel -->
+    <div class="flex flex-col justify-center items-center p-6 sm:p-12">
+      <div class="w-full max-w-md space-y-6">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2 lg:hidden">
+            <i class="fa-solid fa-gauge-high text-lg text-clinical-500"></i>
+            <span class="font-black text-lg">Ars Factory 360°</span>
+          </div>
+          <div class="flex items-center gap-2 ml-auto">
+            ${renderPalettePickerMarkup()}
+            <button id="btn-theme-toggle" type="button" aria-label="Alternar tema claro / escuro" title="Alternar tema claro / escuro" class="p-2 rounded-xl border border-border bg-card hover:bg-muted/70 text-foreground cursor-pointer transition-colors">
+              <i id="theme-icon" class="fa-solid fa-sun text-xs"></i>
+            </button>
+          </div>
+        </div>
+
+        <div class="p-8 rounded-2xl bg-card border border-border shadow-sm space-y-6">
+          <div>
+            <h2 class="text-2xl font-black text-card-foreground">Entrar no Painel 360°</h2>
+            <p class="text-xs text-muted-foreground mt-1">
+              Informe o token de operador configurado no serviço <span class="font-mono font-semibold">${config.serviceName}</span>.
+            </p>
+          </div>
+
+          ${sessionExpired ? `<div id="login-expired" role="status" class="p-3 rounded-xl bg-status-warning/10 border border-status-warning/35 text-xs font-semibold text-status-warning">
+            Sua sessão expirou. Autentique novamente para continuar.
+          </div>` : ""}
+
+          <div id="login-error" role="alert" class="hidden p-3 rounded-xl bg-status-danger/10 border border-status-danger/35 text-xs font-semibold text-status-danger"></div>
+
+          <form id="login-form" method="post" action="/api/v1/auth/login" class="space-y-4">
+            <div>
+              <label for="login-token" class="text-xs font-bold uppercase text-muted-foreground block mb-1.5">Token do Operador</label>
+              <input id="login-token" name="token" type="password" autocomplete="current-password" required autofocus placeholder="Token de operador (API_SECRET_TOKEN)" class="w-full px-3.5 py-2.5 rounded-xl border border-border bg-background text-foreground text-sm font-mono focus:ring-2 focus:ring-clinical-500/30">
+            </div>
+            <button id="btn-login-submit" type="submit" class="w-full py-2.5 rounded-xl bg-clinical-btn hover:bg-clinical-btn-hover text-white text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50">
+              <i id="login-spinner" class="fa-solid fa-spinner fa-spin hidden"></i>
+              <i id="login-arrow" class="fa-solid fa-right-to-bracket"></i>
+              <span>Acessar Painel 360°</span>
+            </button>
+          </form>
+
+          <div class="pt-3 border-t border-border/70 text-[11px] text-muted-foreground space-y-1">
+            <p>Sessão protegida via cookie <span class="font-mono">HttpOnly</span> assinado com HMAC-SHA256.</p>
+            <p>Integrações de API também aceitam <span class="font-mono">Authorization: Bearer</span> e <span class="font-mono">Basic operator:&lt;token&gt;</span>.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script nonce="${nonce}">
+    const PALETTES = ${palettesJson};
+    const byId = (id) => document.getElementById(id);
+
+    function getCurrentPalette() {
+      const p = document.documentElement.dataset.palette || 'clinical-slate';
+      return PALETTES.find((x) => x.id === p) || PALETTES[0];
+    }
+
+    function isDarkMode() {
+      return document.documentElement.classList.contains('dark');
+    }
+
+    function renderPaletteMenu() {
+      const current = getCurrentPalette();
+      const dark = isDarkMode();
+      const cMode = dark ? current.dark : current.light;
+
+      const dotA = byId('palette-dot-a');
+      const dotB = byId('palette-dot-b');
+      const ord = byId('palette-order-label');
+      if (dotA) dotA.style.backgroundColor = cMode.primary;
+      if (dotB) dotB.style.backgroundColor = cMode.series[2];
+      if (ord) ord.textContent = String(current.order);
+
+      const themeIcon = byId('theme-icon');
+      if (themeIcon) themeIcon.className = dark ? 'fa-solid fa-sun text-xs' : 'fa-solid fa-moon text-xs';
+
+      const list = byId('palette-options-list');
+      if (!list) return;
+      const nodes = PALETTES.map((p) => {
+        const active = p.id === current.id;
+        const m = dark ? p.dark : p.light;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+        btn.className = 'w-full text-left px-2.5 py-2 rounded-xl flex items-start gap-2.5 transition-colors cursor-pointer ' +
+          (active ? 'bg-clinical-500/12 text-foreground' : 'hover:bg-muted/70 text-foreground/90');
+
+        const dots = document.createElement('span');
+        dots.className = 'inline-flex items-center shrink-0 pt-1';
+        for (const [idx, clr] of [m.primary, m.secondary, m.series[2]].entries()) {
+          const d = document.createElement('span');
+          d.className = (idx === 0 ? 'w-3 h-3 shadow-2xs ' : '-ml-1 w-2.5 h-2.5 ') + 'rounded-full border border-white/60';
+          d.style.backgroundColor = clr;
+          dots.append(d);
+        }
+
+        const copy = document.createElement('span');
+        copy.className = 'min-w-0 flex-1';
+        const title = document.createElement('span');
+        title.className = 'block text-xs font-bold leading-snug';
+        title.textContent = p.label;
+        const desc = document.createElement('span');
+        desc.className = 'block text-[11px] text-muted-foreground leading-snug mt-0.5';
+        desc.textContent = p.description;
+        copy.append(title, desc);
+
+        btn.append(dots, copy);
+        if (active) {
+          const chk = document.createElement('i');
+          chk.className = 'fa-solid fa-check text-clinical-500 text-xs shrink-0 mt-0.5';
+          btn.append(chk);
+        }
+        btn.addEventListener('click', () => {
+          document.documentElement.dataset.palette = p.id;
+          try {
+            localStorage.setItem('ars-factory-palette', p.id);
+            localStorage.setItem('arsvita-genomics-palette', p.id);
+          } catch {}
+          byId('palette-popover')?.classList.add('hidden');
+          byId('btn-palette-toggle')?.setAttribute('aria-expanded', 'false');
+          byId('palette-chevron')?.classList.remove('rotate-180');
+          renderPaletteMenu();
+        });
+        return btn;
+      });
+      list.replaceChildren(...nodes);
+    }
+
+    byId('btn-palette-toggle')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const pop = byId('palette-popover');
+      if (!pop) return;
+      const hidden = pop.classList.toggle('hidden');
+      byId('btn-palette-toggle')?.setAttribute('aria-expanded', hidden ? 'false' : 'true');
+      byId('palette-chevron')?.classList.toggle('rotate-180', !hidden);
+    });
+
+    document.addEventListener('pointerdown', (e) => {
+      const wrap = byId('palette-picker-wrap');
+      const pop = byId('palette-popover');
+      if (wrap && pop && !pop.classList.contains('hidden') && !wrap.contains(e.target)) {
+        pop.classList.add('hidden');
+        byId('btn-palette-toggle')?.setAttribute('aria-expanded', 'false');
+        byId('palette-chevron')?.classList.remove('rotate-180');
+      }
+    });
+
+    byId('btn-theme-toggle')?.addEventListener('click', () => {
+      const next = isDarkMode() ? 'light' : 'dark';
+      document.documentElement.classList.remove('light', 'dark');
+      document.documentElement.classList.add(next);
+      document.documentElement.style.colorScheme = next;
+      try {
+        localStorage.setItem('ars-factory-theme', next);
+        localStorage.setItem('theme', next);
+      } catch {}
+      renderPaletteMenu();
+    });
+
+    byId('login-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const token = (byId('login-token')?.value || '').trim();
+      const errBox = byId('login-error');
+      const btn = byId('btn-login-submit');
+      const spin = byId('login-spinner');
+      const arrow = byId('login-arrow');
+      if (!token) return;
+      if (errBox) { errBox.classList.add('hidden'); errBox.textContent = ''; }
+      if (btn) btn.disabled = true;
+      spin?.classList.remove('hidden');
+      arrow?.classList.add('hidden');
+      try {
+        const res = await fetch('/api/v1/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ token })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data.error || ('Falha de autenticação (HTTP ' + res.status + ')'));
+        }
+        window.location.replace(data.redirectTo || '/');
+      } catch (err) {
+        if (errBox) {
+          errBox.textContent = err.message || 'Credenciais inválidas.';
+          errBox.classList.remove('hidden');
+        }
+        if (btn) btn.disabled = false;
+        spin?.classList.add('hidden');
+        arrow?.classList.remove('hidden');
+      }
+    });
+
+    renderPaletteMenu();
+  </script>
+</body>
+</html>`;
+}

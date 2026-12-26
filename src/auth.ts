@@ -1,6 +1,11 @@
-import { createHash, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import type { Context } from "hono";
 import { createMiddleware } from "hono/factory";
 import { config, operatorConfigured } from "./config.js";
+import { renderLoginHtml } from "./views/login.js";
+
+export const SESSION_COOKIE_NAME = "ars_factory_session";
+export const SESSION_TTL_SECONDS = 12 * 60 * 60;
 
 const digest = (value: string) => createHash("sha256").update(value).digest();
 const expected = digest(config.apiSecretToken);
@@ -41,16 +46,102 @@ function recordAuthFailure(ip: string, now: number) {
   }
 }
 
+export function checkAuthRateLimit(c: Context): Response | null {
+  const clientIp = clientIpFromHeaders((name) => c.req.header(name));
+  if (isRateLimited(clientIp, Date.now())) {
+    c.header("Retry-After", "300");
+    return c.json({ error: "Too many authentication failures; try again later" }, 429);
+  }
+  return null;
+}
+
+export function noteAuthFailure(c: Context) {
+  recordAuthFailure(clientIpFromHeaders((name) => c.req.header(name)), Date.now());
+}
+
+export function clearAuthFailures(c: Context) {
+  failedAuthByIp.delete(clientIpFromHeaders((name) => c.req.header(name)));
+}
+
+export function verifyOperatorToken(token: string): boolean {
+  if (!operatorConfigured || !token) return false;
+  return timingSafeEqual(expected, digest(token));
+}
+
+function sessionSignature(payload: string): Buffer {
+  return createHmac("sha256", `ars-factory-session:${config.apiSecretToken}`).update(payload).digest();
+}
+
+export function createSessionCookieValue(nowSec = Math.floor(Date.now() / 1000)): string {
+  const expSec = nowSec + SESSION_TTL_SECONDS;
+  const payload = `v1.${expSec}`;
+  const sig = sessionSignature(payload).toString("base64url");
+  return `${payload}.${sig}`;
+}
+
+export function verifySessionCookieValue(raw: string | undefined, nowSec = Math.floor(Date.now() / 1000)): boolean {
+  if (!operatorConfigured || !raw) return false;
+  const parts = raw.split(".");
+  if (parts.length !== 3 || parts[0] !== "v1") return false;
+  const expSec = Number(parts[1]);
+  if (!Number.isInteger(expSec) || expSec <= nowSec) return false;
+  let actualSig: Buffer;
+  try {
+    actualSig = Buffer.from(parts[2], "base64url");
+  } catch {
+    return false;
+  }
+  const expectedSig = sessionSignature(`v1.${parts[1]}`);
+  return actualSig.length === expectedSig.length && timingSafeEqual(expectedSig, actualSig);
+}
+
+export function parseCookie(cookieHeader: string | undefined, name: string): string | undefined {
+  if (!cookieHeader) return undefined;
+  for (const part of cookieHeader.split(";")) {
+    const idx = part.indexOf("=");
+    if (idx === -1) continue;
+    const k = part.slice(0, idx).trim();
+    if (k === name) return decodeURIComponent(part.slice(idx + 1).trim());
+  }
+  return undefined;
+}
+
+export function isHttpsRequest(c: Context): boolean {
+  const xfProto = c.req.header("X-Forwarded-Proto")?.split(",")[0]?.trim().toLowerCase();
+  if (xfProto) return xfProto === "https";
+  return c.req.url.startsWith("https://");
+}
+
+export function serializeSessionCookie(value: string, maxAgeSec: number, isHttps: boolean): string {
+  const parts = [
+    `${SESSION_COOKIE_NAME}=${encodeURIComponent(value)}`,
+    "Path=/",
+    "HttpOnly",
+    "SameSite=Lax",
+    `Max-Age=${maxAgeSec}`
+  ];
+  if (isHttps) parts.push("Secure");
+  return parts.join("; ");
+}
+
+export function buildLoginCspHeader(nonce: string): string {
+  return [
+    "default-src 'self'",
+    `script-src 'nonce-${nonce}'`,
+    `style-src 'nonce-${nonce}' https://cdnjs.cloudflare.com`,
+    "font-src 'self' https://cdnjs.cloudflare.com",
+    "base-uri 'none'",
+    "frame-ancestors 'none'",
+    "form-action 'self'"
+  ].join("; ");
+}
+
 export const requireOperator = createMiddleware(async (c, next) => {
   c.header("Cache-Control", "no-store");
   if (!operatorConfigured) return c.json({ error: "Operator access is not configured" }, 503);
 
-  const clientIp = clientIpFromHeaders((name) => c.req.header(name));
-  const now = Date.now();
-  if (isRateLimited(clientIp, now)) {
-    c.header("Retry-After", "300");
-    return c.json({ error: "Too many authentication failures; try again later" }, 429);
-  }
+  const limited = checkAuthRateLimit(c);
+  if (limited) return limited;
 
   const authorization = c.req.header("Authorization") ?? "";
   const match = /^(Bearer|Basic) (\S+)$/i.exec(authorization);
@@ -65,11 +156,26 @@ export const requireOperator = createMiddleware(async (c, next) => {
   const tokenDigest = digest(token);
   const isMetricsReader = c.req.path === "/metrics" && match?.[1].toLowerCase() === "bearer"
     && expectedMetrics && timingSafeEqual(expectedMetrics, tokenDigest);
-  if (!isMetricsReader && !timingSafeEqual(expected, tokenDigest)) {
-    recordAuthFailure(clientIp, now);
+  const isValidHeaderToken = timingSafeEqual(expected, tokenDigest);
+  const sessionCookie = c.req.path !== "/metrics"
+    ? parseCookie(c.req.header("Cookie"), SESSION_COOKIE_NAME)
+    : undefined;
+  const isValidCookie = verifySessionCookieValue(sessionCookie);
+
+  if (!isMetricsReader && !isValidHeaderToken && !isValidCookie) {
+    noteAuthFailure(c);
+    const accept = (c.req.header("Accept") || "").toLowerCase();
+    const isBrowserPage = c.req.method === "GET"
+      && accept.includes("text/html")
+      && (c.req.path === "/" || c.req.path.startsWith("/visoes/") || c.req.path === "/sistemas" || c.req.path.startsWith("/sistemas/"));
+    if (isBrowserPage) {
+      const nonce = digest(`${Date.now()}:${Math.random()}`).toString("base64").slice(0, 24);
+      c.header("Content-Security-Policy", buildLoginCspHeader(nonce));
+      return c.html(renderLoginHtml(nonce, config.demoMode, Boolean(sessionCookie)), 401);
+    }
     c.header("WWW-Authenticate", c.req.path === "/" ? 'Basic realm="Ars Factory", charset="UTF-8"' : "Bearer");
     return c.json({ error: "Authentication required" }, 401);
   }
-  failedAuthByIp.delete(clientIp);
+  clearAuthFailures(c);
   await next();
 });

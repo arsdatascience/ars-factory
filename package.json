@@ -7,8 +7,8 @@
   "scripts": {
     "predev": "npm run build:css",
     "dev": "tsx watch src/index.ts",
-    "build": "tsc && npm run build:css && node -e \"const fs = require('node:fs'); for (const file of fs.readdirSync('src/db').filter(name => name.endsWith('.sql'))) fs.copyFileSync('src/db/' + file, 'dist/db/' + file)\"",
-    "build:css": "tailwindcss --input src/ui.css --output dist/ui.css --content src/ui.ts --minify",
+    "build": "tsc && npm run build:css && node -e \"const fs = require('node:fs'); for (const file of fs.readdirSync('src/db').filter(name => name.endsWith('.sql'))) fs.copyFileSync('src/db/' + file, 'dist/db/' + file); fs.cpSync('src/assets', 'dist/assets', { recursive: true });\"",
+    "build:css": "tailwindcss --config tailwind.config.cjs --input src/ui.css --output dist/ui.css --minify",
     "start": "node dist/index.js",
     "migrate": "node dist/db/migrate.js",
     "typecheck": "tsc --noEmit",

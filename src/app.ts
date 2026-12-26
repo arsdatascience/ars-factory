@@ -1,9 +1,21 @@
 import { randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { secureHeaders } from "hono/secure-headers";
-import { requireOperator } from "./auth.js";
-import { config } from "./config.js";
+import {
+  buildLoginCspHeader,
+  checkAuthRateLimit,
+  clearAuthFailures,
+  createSessionCookieValue,
+  isHttpsRequest,
+  noteAuthFailure,
+  requireOperator,
+  serializeSessionCookie,
+  SESSION_TTL_SECONDS,
+  verifyOperatorToken
+} from "./auth.js";
+import { config, operatorConfigured } from "./config.js";
 import { DatabaseUnavailable } from "./db/index.js";
 import { logger } from "./logger.js";
 import { buildRoutes } from "./routes/builds.js";
@@ -13,7 +25,16 @@ import { observabilityRoutes } from "./routes/observability.js";
 import { opsRoutes } from "./routes/ops.js";
 import { taskRoutes } from "./routes/tasks.js";
 import { getSystemDefinition, getViewDefinition } from "./services/observability.js";
+import { FAVICON_SVG } from "./theme.js";
 import { renderDashboardHtml, type InitialRouteState } from "./ui.js";
+import { renderLoginHtml } from "./views/login.js";
+
+const FONT_ALLOWLIST: Record<string, Buffer> = {
+  "inter-latin.woff2": readFileSync(new URL("../dist/assets/fonts/inter-latin.woff2", import.meta.url)),
+  "inter-latin-ext.woff2": readFileSync(new URL("../dist/assets/fonts/inter-latin-ext.woff2", import.meta.url)),
+  "jetbrains-mono-latin.woff2": readFileSync(new URL("../dist/assets/fonts/jetbrains-mono-latin.woff2", import.meta.url)),
+  "jetbrains-mono-latin-ext.woff2": readFileSync(new URL("../dist/assets/fonts/jetbrains-mono-latin-ext.woff2", import.meta.url))
+};
 
 export const app = new Hono();
 
@@ -26,30 +47,86 @@ app.use("*", async (c, next) => {
   }
 });
 
+app.get("/favicon.svg", (c) => {
+  c.header("Content-Type", "image/svg+xml; charset=utf-8");
+  c.header("Cache-Control", "public, max-age=86400");
+  return c.body(FAVICON_SVG);
+});
+
+app.get("/assets/fonts/:name", (c) => {
+  const buf = FONT_ALLOWLIST[c.req.param("name")];
+  if (!buf) return c.json({ error: "Not Found" }, 404);
+  c.header("Content-Type", "font/woff2");
+  c.header("Cache-Control", "public, max-age=31536000, immutable");
+  return c.body(new Uint8Array(buf));
+});
+
+app.get("/login", (c) => {
+  c.header("Cache-Control", "no-store");
+  const nonce = randomBytes(18).toString("base64");
+  c.header("Content-Security-Policy", buildLoginCspHeader(nonce));
+  const expired = c.req.query("session_expired") === "1";
+  return c.html(renderLoginHtml(nonce, config.demoMode, expired));
+});
+
+const requireJsonContentType = async (c: { req: { method: string; header: (k: string) => string | undefined }; json: (b: unknown, s: 415) => Response }, next: () => Promise<void>) => {
+  if (c.req.method === "POST") {
+    const contentType = c.req.header("Content-Type")?.split(";")[0].trim().toLowerCase();
+    if (contentType !== "application/json") return c.json({ error: "Expected application/json" }, 415);
+  }
+  await next();
+};
+
+const apiBodyLimit = bodyLimit({
+  maxSize: 64 * 1024,
+  onError: (c) => c.json({ error: "Request body exceeds 64 KiB" }, 413)
+});
+
+app.use("/api/v1/auth/*", requireJsonContentType);
+app.use("/api/v1/auth/*", apiBodyLimit);
+
+app.post("/api/v1/auth/login", async (c) => {
+  c.header("Cache-Control", "no-store");
+  if (!operatorConfigured) return c.json({ error: "Operator access is not configured" }, 503);
+  const limited = checkAuthRateLimit(c);
+  if (limited) return limited;
+
+  const body = await c.req.json().catch(() => {
+    throw new SyntaxError("Invalid JSON");
+  }) as { token?: unknown } | null;
+  const candidate = typeof body?.token === "string" ? body.token.trim() : "";
+  if (!verifyOperatorToken(candidate)) {
+    noteAuthFailure(c);
+    return c.json({ error: "Invalid operator token" }, 401);
+  }
+
+  clearAuthFailures(c);
+  const cookie = serializeSessionCookie(createSessionCookieValue(), SESSION_TTL_SECONDS, isHttpsRequest(c));
+  c.header("Set-Cookie", cookie);
+  return c.json({ ok: true, redirectTo: "/" });
+});
+
+app.post("/api/v1/auth/logout", (c) => {
+  c.header("Cache-Control", "no-store");
+  c.header("Set-Cookie", serializeSessionCookie("", 0, isHttpsRequest(c)));
+  return c.json({ ok: true, redirectTo: "/login" });
+});
+
 app.use("/", requireOperator);
 app.use("/visoes/*", requireOperator);
 app.use("/sistemas", requireOperator);
 app.use("/sistemas/*", requireOperator);
 app.use("/metrics", requireOperator);
 app.use("/api/v1/*", requireOperator);
-app.use("/api/v1/*", async (c, next) => {
-  if (c.req.method === "POST") {
-    const contentType = c.req.header("Content-Type")?.split(";")[0].trim().toLowerCase();
-    if (contentType !== "application/json") return c.json({ error: "Expected application/json" }, 415);
-  }
-  await next();
-});
-app.use("/api/v1/*", bodyLimit({
-  maxSize: 64 * 1024,
-  onError: (c) => c.json({ error: "Request body exceeds 64 KiB" }, 413)
-}));
+app.use("/api/v1/*", requireJsonContentType);
+app.use("/api/v1/*", apiBodyLimit);
 
 function sendDashboard(c: { header: (k: string, v: string) => void; html: (body: string) => Response | Promise<Response> }, initial: InitialRouteState) {
   const nonce = randomBytes(18).toString("base64");
   c.header("Content-Security-Policy", [
     "default-src 'self'", `script-src 'nonce-${nonce}'`,
     `style-src 'nonce-${nonce}' https://cdnjs.cloudflare.com`,
-    "font-src https://cdnjs.cloudflare.com", "base-uri 'none'", "frame-ancestors 'none'", "form-action 'none'"
+    "font-src 'self' https://cdnjs.cloudflare.com", "base-uri 'none'", "frame-ancestors 'none'", "form-action 'none'"
   ].join("; "));
   return c.html(renderDashboardHtml(nonce, config.demoMode, initial));
 }

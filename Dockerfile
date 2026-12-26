@@ -5,8 +5,8 @@ FROM node:24-bookworm-slim AS builder
 
 WORKDIR /app
 
-# Copy dependency manifests
-COPY package.json package-lock.json tsconfig.json ./
+# Copy dependency manifests and Tailwind config
+COPY package.json package-lock.json tsconfig.json tailwind.config.cjs ./
 
 # Install all dependencies (including devDependencies for TypeScript build)
 RUN npm ci
@@ -44,7 +44,7 @@ USER node
 EXPOSE 4001
 
 # Healthcheck configuration (read by Coolify and Docker daemon)
-HEALTHCHECK --interval=20s --timeout=5s --start-period=5s --retries=3 \
+HEALTHCHECK --interval=5s --timeout=5s --start-period=5s --retries=10 \
   CMD curl -f http://localhost:4001/health || exit 1
 
 CMD ["sh", "-c", "if [ \"$FACTORY_RUN_MIGRATIONS\" = true ]; then npm run migrate || exit $?; fi; exec node dist/index.js"]
