@@ -239,3 +239,92 @@ opsRoutes.get("/api/v1/ops/audit", async (c) => {
   const limit = Number(c.req.query("limit") || 50);
   return c.json({ items: await listOpsAudit(Number.isFinite(limit) ? limit : 50) });
 });
+
+const ITEM_ID_RE = /^(policy:(build_cache_24h|build_cache_all|journald_500m)|img:[0-9a-f]{12,64}|cnt:[A-Za-z0-9][A-Za-z0-9_.-]{1,120}|file:\/(?:data\/coolify\/proxy|var\/log|root)\/[A-Za-z0-9._~+/@:-]{1,200})$/;
+
+const diskGuardConfigSchema = z.object({
+  armed: z.boolean(),
+  warnPct: z.number().int().min(60).max(95).default(82),
+  critPct: z.number().int().min(65).max(98).default(88),
+  minFreeGb: z.number().int().min(20).max(1000).default(250),
+  respectActiveDeploys: z.boolean().default(true),
+  cooldownMinutes: z.number().int().min(10).max(1440).default(60),
+  autoIncludeDangling: z.boolean().default(true),
+  autoIncludeBuildCache24h: z.boolean().default(true),
+  autoIncludeOldGzLogs: z.boolean().default(false),
+  autoIncludeJournal500m: z.boolean().default(true)
+}).refine((d) => d.critPct > d.warnPct, { message: "critPct must exceed warnPct" });
+
+const diskGuardExecuteSchema = z.object({
+  confirm: z.literal("CONFIRMAR"),
+  allowDuringDeploy: z.boolean().default(false),
+  itemIds: z.array(
+    z.string().regex(ITEM_ID_RE).refine((v) => !v.includes(".."), "Invalid path segment")
+  ).min(1).max(300)
+});
+
+opsRoutes.get("/api/v1/ops/disk-guard", async (c) => {
+  const res = await callOpsAgent("/v1/ops/disk-guard", { timeoutMs: 25000 });
+  if (!res.available) {
+    return c.json({ error: res.error || "Ops agent unavailable", available: false }, 503);
+  }
+  return c.json({ available: true, ...(res.data as Record<string, unknown>) });
+});
+
+opsRoutes.post("/api/v1/ops/disk-guard/config", async (c) => {
+  const raw = await c.req.json();
+  const parsed = diskGuardConfigSchema.safeParse(raw);
+  if (!parsed.success) return c.json({ error: "Invalid disk guard configuration" }, 400);
+
+  const actorIp = clientIpFromHeaders((name) => c.req.header(name));
+  const agentRes = await callOpsAgent<{ ok?: boolean; stdout?: string; error?: string; config?: unknown }>(
+    "/v1/ops/disk-guard/config",
+    { method: "POST", body: parsed.data, timeoutMs: 12000 }
+  );
+
+  const ok = agentRes.available && agentRes.status === 200 && agentRes.data?.ok !== false;
+  await recordOpsAudit({
+    category: "ops",
+    action: parsed.data.armed ? "disk_guard_arm" : "disk_guard_disarm",
+    target: `warn=${parsed.data.warnPct}% crit=${parsed.data.critPct}% free=${parsed.data.minFreeGb}GB`,
+    actorIp,
+    confirmProvided: true,
+    ok,
+    statusCode: agentRes.status,
+    durationMs: 0,
+    params: parsed.data,
+    outputExcerpt: agentRes.data?.stdout || agentRes.error || ""
+  });
+
+  if (!agentRes.available) return c.json({ error: agentRes.error || "Ops agent unavailable", ok: false }, 503);
+  return c.json(agentRes.data ?? { ok }, agentRes.status as 200 | 400 | 500);
+});
+
+opsRoutes.post("/api/v1/ops/disk-guard/execute", async (c) => {
+  const raw = await c.req.json();
+  const parsed = diskGuardExecuteSchema.safeParse(raw);
+  if (!parsed.success) return c.json({ error: "Invalid selective prune payload" }, 400);
+
+  const actorIp = clientIpFromHeaders((name) => c.req.header(name));
+  const agentRes = await callOpsAgent<{ ok?: boolean; stdout?: string; error?: string; processed?: number; freedBytes?: number }>(
+    "/v1/ops/disk-guard/execute",
+    { method: "POST", body: parsed.data, timeoutMs: 125000 }
+  );
+
+  const ok = agentRes.available && (agentRes.status === 200 || agentRes.status === 207) && agentRes.data?.ok !== false;
+  await recordOpsAudit({
+    category: "ops",
+    action: "disk_guard_execute",
+    target: `${parsed.data.itemIds.length} item(s)`,
+    actorIp,
+    confirmProvided: true,
+    ok,
+    statusCode: agentRes.status,
+    durationMs: 0,
+    params: { count: parsed.data.itemIds.length, sample: parsed.data.itemIds.slice(0, 15), allowDuringDeploy: parsed.data.allowDuringDeploy },
+    outputExcerpt: [agentRes.data?.stdout, agentRes.data?.error, agentRes.error].filter(Boolean).join("\n").slice(0, 4000)
+  });
+
+  if (!agentRes.available) return c.json({ error: agentRes.error || "Ops agent unavailable", ok: false }, 503);
+  return c.json(agentRes.data ?? { ok }, agentRes.status as 200 | 207 | 409 | 500);
+});

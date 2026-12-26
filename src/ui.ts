@@ -329,6 +329,80 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
         </div>
       </div>
 
+      <!-- Armable Storage Guard & Selective Docker/File Prune -->
+      <div class="glass-card rounded-xl p-4 space-y-4 border border-cyan-500/25">
+        <div class="flex flex-wrap justify-between items-center gap-2">
+          <div>
+            <h3 class="text-sm font-bold text-white flex items-center gap-2"><i class="fa-solid fa-broom text-cyan-400"></i> Guardião de Armazenamento &amp; Docker Prune Seletivo (Armável)</h3>
+            <p class="text-[11px] text-gray-400 mt-0.5">Arme para limpeza automática quando o disco atingir nível inseguro (respeitando deploys ativos) ou selecione manualmente abaixo exatamente quais imagens, caches, containers ou arquivos remover.</p>
+          </div>
+          <div id="dg-status-badges" class="flex flex-wrap items-center gap-2 text-xs"></div>
+        </div>
+
+        <!-- Policy / Arming Bar -->
+        <div class="rounded-lg bg-gray-900/65 border border-gray-800 p-3 space-y-3 text-xs">
+          <div class="flex flex-wrap items-center gap-4">
+            <label class="inline-flex items-center gap-2 text-white font-semibold cursor-pointer">
+              <input id="dg-armed" type="checkbox" class="rounded bg-gray-950 border-gray-700 text-purple-600">
+              <span>Armar Guardião Automático</span>
+            </label>
+            <label class="inline-flex items-center gap-1.5 text-gray-300">Aviso (%)
+              <input id="dg-warn-pct" type="number" min="60" max="95" value="82" class="w-16 px-2 py-1 rounded bg-gray-950 border border-gray-700 text-white font-mono">
+            </label>
+            <label class="inline-flex items-center gap-1.5 text-gray-300">Crítico (%)
+              <input id="dg-crit-pct" type="number" min="65" max="98" value="88" class="w-16 px-2 py-1 rounded bg-gray-950 border-gray-700 text-white font-mono">
+            </label>
+            <label class="inline-flex items-center gap-1.5 text-gray-300">Mín. Livre (GB)
+              <input id="dg-min-free-gb" type="number" min="20" max="1000" value="250" class="w-20 px-2 py-1 rounded bg-gray-950 border-gray-700 text-white font-mono">
+            </label>
+            <label class="inline-flex items-center gap-1.5 text-gray-300 cursor-pointer">
+              <input id="dg-respect-deploys" type="checkbox" checked class="rounded bg-gray-950 border-gray-700">
+              <span>Pausar se houver deploy ativo</span>
+            </label>
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-gray-800/80">
+            <div class="flex flex-wrap items-center gap-3 text-[11px] text-gray-300">
+              <span class="text-gray-400">Escopo automático:</span>
+              <label class="inline-flex items-center gap-1 cursor-pointer"><input id="dg-auto-dangling" type="checkbox" checked> Dangling</label>
+              <label class="inline-flex items-center gap-1 cursor-pointer"><input id="dg-auto-cache24h" type="checkbox" checked> Build Cache &gt;24h</label>
+              <label class="inline-flex items-center gap-1 cursor-pointer"><input id="dg-auto-journal" type="checkbox" checked> Journald 500M</label>
+              <label class="inline-flex items-center gap-1 cursor-pointer"><input id="dg-auto-gz" type="checkbox"> Logs .gz antigos</label>
+            </div>
+            <button id="btn-dg-save" type="button" class="px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-700 text-white font-semibold">Salvar / Aplicar Estado</button>
+          </div>
+          <p id="dg-policy-msg" class="text-[11px] font-mono text-gray-400">Último status: carregando…</p>
+        </div>
+
+        <!-- Candidate Selector Toolbar -->
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div class="flex flex-wrap items-center gap-2">
+            <input id="dg-filter" type="search" placeholder="Filtrar arquivo, imagem ou ID…" class="px-2.5 py-1.5 rounded-lg bg-gray-900 border border-gray-700 text-white placeholder-gray-500">
+            <select id="dg-cat-filter" class="px-2.5 py-1.5 rounded-lg bg-gray-900 border border-gray-700 text-white">
+              <option value="all">Todas as categorias</option>
+              <option value="dangling_image">Imagens Dangling (&lt;none&gt;)</option>
+              <option value="build_cache">Build Cache Docker</option>
+              <option value="old_file">Arquivos &amp; Logs antigos</option>
+              <option value="unused_image">Imagens Sem Container</option>
+              <option value="exited_container">Containers Parados</option>
+            </select>
+            <button id="btn-dg-sel-safe" type="button" class="px-2.5 py-1.5 rounded-lg glass-card hover:bg-gray-800 text-gray-200">Marcar Seguros</button>
+            <button id="btn-dg-sel-all" type="button" class="px-2.5 py-1.5 rounded-lg glass-card hover:bg-gray-800 text-gray-200">Marcar Visíveis</button>
+            <button id="btn-dg-sel-none" type="button" class="px-2.5 py-1.5 rounded-lg glass-card hover:bg-gray-800 text-gray-200">Desmarcar Todos</button>
+            <button id="btn-dg-reload" type="button" class="px-2.5 py-1.5 rounded-lg glass-card hover:bg-gray-800 text-cyan-300"><i class="fa-solid fa-rotate mr-1"></i> Escanear</button>
+          </div>
+          <div class="flex flex-wrap items-center gap-3">
+            <label class="inline-flex items-center gap-1.5 text-[11px] text-amber-300 cursor-pointer">
+              <input id="dg-allow-deploy" type="checkbox">
+              <span>Permitir com deploy ativo</span>
+            </label>
+            <span id="dg-selected-summary" class="font-mono text-cyan-300">0 selecionados · 0 B</span>
+            <button id="btn-dg-execute" type="button" class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"><i class="fa-solid fa-play mr-1"></i> Executar Limpeza Selecionada</button>
+          </div>
+        </div>
+
+        <div id="dg-candidates-table" class="overflow-x-auto max-h-96 overflow-y-auto scroll-slim">Clique em Escanear ou aguarde o carregamento da lista…</div>
+      </div>
+
       <!-- Command Output & Immutable PostgreSQL Audit Log -->
       <div class="glass-card rounded-xl p-4 space-y-2">
         <h3 class="text-sm font-bold text-white">Saída da Última Ação Corretiva</h3>
@@ -465,6 +539,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
     <section id="tab-storage" class="tab-panel hidden space-y-5">
       <div class="flex flex-wrap justify-between items-center gap-2">
         <h2 class="text-base font-bold text-white flex items-center gap-2"><i class="fa-solid fa-server text-purple-400"></i> Bancos de Dados, RAID/NVMe IOPS &amp; Pressão de Swap</h2>
+        <a href="/visoes/hermes-alerts" data-nav-tab="incidents" class="px-3 py-1.5 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/30 text-xs font-semibold"><i class="fa-solid fa-broom mr-1"></i> Armar / Selecionar Limpeza de Disco →</a>
       </div>
       <div id="storage-kpis" class="grid grid-cols-2 md:grid-cols-4 gap-4"></div>
       <div class="glass-card rounded-xl p-4 space-y-3">
@@ -719,6 +794,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
     let autoEnabled = true;
     let lastOverview = null;
     let refreshTimer = null;
+    let dgState = { disk: null, config: null, activeDeploys: null, candidates: [], selected: new Set() };
 
     function el(tag, className, text) {
       const node = document.createElement(tag);
@@ -1568,6 +1644,107 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       }
     }
 
+    function updateDgSelectionSummary() {
+      let count = 0, bytes = 0;
+      for (const c of dgState.candidates || []) {
+        if (!c.protected && dgState.selected.has(c.id)) {
+          count += 1;
+          bytes += Number(c.sizeBytes || 0);
+        }
+      }
+      const elSum = byId('dg-selected-summary');
+      if (elSum) elSum.textContent = count + ' selecionado(s) · ' + fmtBytes(bytes) + ' est.';
+    }
+
+    function filteredDgCandidates() {
+      const q = (byId('dg-filter')?.value || '').trim().toLowerCase();
+      const cat = byId('dg-cat-filter')?.value || 'all';
+      return (dgState.candidates || []).filter((c) => {
+        if (cat !== 'all' && c.category !== cat) return false;
+        if (q && !(c.label + ' ' + c.detail + ' ' + c.reason + ' ' + c.id).toLowerCase().includes(q)) return false;
+        return true;
+      });
+    }
+
+    function renderDgCandidates() {
+      const host = byId('dg-candidates-table');
+      if (!host) return;
+      const catLabels = {
+        dangling_image: 'Dangling',
+        build_cache: 'Build Cache',
+        old_file: 'Arquivo/Log',
+        unused_image: 'Imagem s/ uso',
+        exited_container: 'Container Exited'
+      };
+      const rows = filteredDgCandidates().map((c) => {
+        const chk = document.createElement('input');
+        chk.type = 'checkbox';
+        chk.checked = !c.protected && dgState.selected.has(c.id);
+        chk.disabled = Boolean(c.protected);
+        chk.addEventListener('change', () => {
+          if (chk.checked) dgState.selected.add(c.id);
+          else dgState.selected.delete(c.id);
+          updateDgSelectionSummary();
+        });
+        const lblWrap = el('div', 'space-y-0.5');
+        lblWrap.append(el('div', 'text-white font-mono text-[11px] break-all', c.label));
+        if (c.detail) lblWrap.append(el('div', 'text-[10px] text-gray-400', c.detail));
+        return [
+          chk,
+          el('span', 'px-1.5 py-0.5 rounded bg-gray-800 text-[10px] text-gray-200', catLabels[c.category] || c.category),
+          lblWrap,
+          c.reason || '—',
+          el('span', 'font-mono text-cyan-300', c.sizeLabel || fmtBytes(c.sizeBytes))
+        ];
+      });
+      host.replaceChildren(simpleTable(['Sel.', 'Categoria', 'Item / Arquivo', 'Segurança / Motivo', 'Tamanho'], rows));
+      updateDgSelectionSummary();
+    }
+
+    async function loadDiskGuard(preserveSelection) {
+      if (!hasDomLists) return;
+      try {
+        const d = await getJson('/api/v1/ops/disk-guard');
+        if (!d || !d.disk) return;
+        dgState.disk = d.disk;
+        dgState.config = d.config || {};
+        dgState.activeDeploys = d.activeDeploys || { busy: false, count: 0, deploys: [] };
+        dgState.candidates = d.candidates || [];
+        if (!preserveSelection) {
+          dgState.selected = new Set(dgState.candidates.filter((c) => c.defaultSelected && !c.protected).map((c) => c.id));
+        } else {
+          const validIds = new Set(dgState.candidates.map((c) => c.id));
+          dgState.selected = new Set([...dgState.selected].filter((id) => validIds.has(id)));
+        }
+        const cfg = dgState.config;
+        if (byId('dg-armed')) byId('dg-armed').checked = Boolean(cfg.armed);
+        if (byId('dg-warn-pct')) byId('dg-warn-pct').value = cfg.warnPct ?? 82;
+        if (byId('dg-crit-pct')) byId('dg-crit-pct').value = cfg.critPct ?? 88;
+        if (byId('dg-min-free-gb')) byId('dg-min-free-gb').value = cfg.minFreeGb ?? 250;
+        if (byId('dg-respect-deploys')) byId('dg-respect-deploys').checked = cfg.respectActiveDeploys !== false;
+        if (byId('dg-auto-dangling')) byId('dg-auto-dangling').checked = cfg.autoIncludeDangling !== false;
+        if (byId('dg-auto-cache24h')) byId('dg-auto-cache24h').checked = cfg.autoIncludeBuildCache24h !== false;
+        if (byId('dg-auto-journal')) byId('dg-auto-journal').checked = cfg.autoIncludeJournal500m !== false;
+        if (byId('dg-auto-gz')) byId('dg-auto-gz').checked = Boolean(cfg.autoIncludeOldGzLogs);
+
+        const busy = dgState.activeDeploys.busy;
+        const depBadge = badge(!busy, 'Deploys livres', 'Deploy ativo (' + dgState.activeDeploys.count + ')');
+        const armBadge = badge(Boolean(cfg.armed), 'ARMADO (' + (cfg.warnPct ?? 82) + '%)', 'DESARMADO');
+        const diskBadge = el('span', 'px-2 py-0.5 rounded-full text-[10px] font-mono bg-gray-900 border border-gray-700 text-cyan-300',
+          'Disco /: ' + d.disk.usedPct + '% (' + d.disk.availGb + ' GB livres)');
+        byId('dg-status-badges')?.replaceChildren(diskBadge, armBadge, depBadge);
+        const pMsg = byId('dg-policy-msg');
+        if (pMsg) {
+          const depNames = (dgState.activeDeploys.deploys || []).map((x) => x.app + ' (' + x.status + ')').join(', ');
+          pMsg.textContent = (cfg.lastMessage || 'Pronto') + (depNames ? ' · Em fila: ' + depNames : '');
+        }
+        renderDgCandidates();
+      } catch {
+        const host = byId('dg-candidates-table');
+        if (host) host.textContent = 'Não foi possível carregar o inventário do Disk Guard.';
+      }
+    }
+
     async function loadLogs() {
       if (!hasDomLists) return;
       const job = byId('log-job').value;
@@ -1708,7 +1885,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       if (tab === 'logs') loadLogs();
       else if (tab === 'uptime') loadUptimeAndTempo();
       else if (tab === 'security') loadSecurityLive();
-      else if (tab === 'incidents') loadOpsLive();
+      else if (tab === 'incidents') { loadOpsLive(); loadDiskGuard(false); }
     }
 
     async function refresh() {
@@ -1718,7 +1895,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
         if (currentTab === 'logs') await loadLogs();
         else if (currentTab === 'uptime') await loadUptimeAndTempo();
         else if (currentTab === 'security') await loadSecurityLive();
-        else if (currentTab === 'incidents') await loadOpsLive();
+        else if (currentTab === 'incidents') { await loadOpsLive(); await loadDiskGuard(true); }
         else if (currentTab === 'system' && currentSystemSlug) await loadSystemDetail(currentSystemSlug);
       }
       if (refreshTimer) clearTimeout(refreshTimer);
@@ -1852,6 +2029,63 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       byId('btn-bkp-unlock')?.addEventListener('click', () => {
         if (!confirmDangerous('Executar Restic Unlock Seguro?')) return;
         runOpsAction({ action: 'restic_unlock', confirm: 'CONFIRMAR' }, 'Restic Unlock Seguro', 'backups-ops-output');
+      });
+
+      // Armable Disk Guard & Selective Prune controls
+      byId('dg-filter')?.addEventListener('input', renderDgCandidates);
+      byId('dg-cat-filter')?.addEventListener('change', renderDgCandidates);
+      byId('btn-dg-reload')?.addEventListener('click', () => loadDiskGuard(true));
+      byId('btn-dg-sel-safe')?.addEventListener('click', () => {
+        dgState.selected = new Set((dgState.candidates || []).filter((c) => c.defaultSelected && !c.protected).map((c) => c.id));
+        renderDgCandidates();
+      });
+      byId('btn-dg-sel-all')?.addEventListener('click', () => {
+        for (const c of filteredDgCandidates()) {
+          if (!c.protected) dgState.selected.add(c.id);
+        }
+        renderDgCandidates();
+      });
+      byId('btn-dg-sel-none')?.addEventListener('click', () => {
+        dgState.selected.clear();
+        renderDgCandidates();
+      });
+      byId('btn-dg-save')?.addEventListener('click', async () => {
+        const payload = {
+          armed: Boolean(byId('dg-armed')?.checked),
+          warnPct: Number(byId('dg-warn-pct')?.value || 82),
+          critPct: Number(byId('dg-crit-pct')?.value || 88),
+          minFreeGb: Number(byId('dg-min-free-gb')?.value || 250),
+          respectActiveDeploys: Boolean(byId('dg-respect-deploys')?.checked),
+          autoIncludeDangling: Boolean(byId('dg-auto-dangling')?.checked),
+          autoIncludeBuildCache24h: Boolean(byId('dg-auto-cache24h')?.checked),
+          autoIncludeJournal500m: Boolean(byId('dg-auto-journal')?.checked),
+          autoIncludeOldGzLogs: Boolean(byId('dg-auto-gz')?.checked)
+        };
+        const out = byId('ops-action-output');
+        if (out) { out.classList.remove('hidden'); out.textContent = 'Salvando política Disk Guard…'; }
+        const res = await postJson('/api/v1/ops/disk-guard/config', payload);
+        if (out) out.textContent = formatActionResult('Configurar Disk Guard', res);
+        await loadDiskGuard(true);
+        await loadOpsLive();
+      });
+      byId('btn-dg-execute')?.addEventListener('click', async () => {
+        const ids = [...dgState.selected];
+        if (!ids.length) {
+          const out = byId('ops-action-output');
+          if (out) { out.classList.remove('hidden'); out.textContent = 'Selecione pelo menos 1 item para limpar.'; }
+          return;
+        }
+        let bytes = 0;
+        for (const c of dgState.candidates || []) if (dgState.selected.has(c.id)) bytes += Number(c.sizeBytes || 0);
+        if (!confirmDangerous('Confirmar limpeza seletiva de ' + ids.length + ' item(ns) (~' + fmtBytes(bytes) + ')? Volumes nunca são removidos.')) return;
+        const allowDuringDeploy = Boolean(byId('dg-allow-deploy')?.checked);
+        const out = byId('ops-action-output');
+        if (out) { out.classList.remove('hidden'); out.textContent = 'Executando limpeza seletiva…'; }
+        const res = await postJson('/api/v1/ops/disk-guard/execute', { confirm: 'CONFIRMAR', allowDuringDeploy, itemIds: ids });
+        if (out) out.textContent = formatActionResult('Limpeza Seletiva (' + ids.length + ' itens)', res);
+        await loadDiskGuard(false);
+        await loadOpsLive();
+        await loadOverview();
       });
     }
 

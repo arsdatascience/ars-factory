@@ -145,12 +145,32 @@ test("remediation and cybersecurity routes enforce auth, metrics isolation, sche
     ["/api/v1/security/actions", "POST"],
     ["/api/v1/ops/live", "GET"],
     ["/api/v1/ops/actions", "POST"],
+    ["/api/v1/ops/disk-guard", "GET"],
+    ["/api/v1/ops/disk-guard/config", "POST"],
+    ["/api/v1/ops/disk-guard/execute", "POST"],
     ["/api/v1/ops/audit", "GET"],
     ["/visoes/hermes-alerts", "GET"]
   ]) {
     assert.equal((await app.request(path, { method })).status, 401, "unauth " + path);
     assert.equal((await app.request(path, { method, headers: metricsHeaders })).status, 401, "metrics-token " + path);
   }
+
+  // Selective disk guard schema & traversal guards
+  for (const badDg of [
+    { confirm: "CONFIRMAR", itemIds: [] },
+    { confirm: "CONFIRMAR", itemIds: ["file:/var/log/../../etc/shadow"] },
+    { confirm: "CONFIRMAR", itemIds: ["file:/etc/passwd"] },
+    { confirm: "no", itemIds: ["policy:build_cache_24h"] }
+  ]) {
+    const r = await app.request("/api/v1/ops/disk-guard/execute", { method: "POST", headers, body: JSON.stringify(badDg) });
+    assert.equal(r.status, 400);
+  }
+  const badCfg = await app.request("/api/v1/ops/disk-guard/config", {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ armed: true, warnPct: 90, critPct: 85 })
+  });
+  assert.equal(badCfg.status, 400);
 
   for (const badPayload of [
     { action: "crowdsec_ban", ip: "1.2.3.4; rm -rf /", duration: "4h" },
