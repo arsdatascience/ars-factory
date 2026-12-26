@@ -16,6 +16,33 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
   const initTab = initial.tab || "overview";
   const initSys = initial.systemSlug || "";
 
+  const hermesProjects = [
+    "ars-factory",
+    "tempo-agro",
+    "contdigital",
+    "sistema-insight",
+    "cidade-do-agro",
+    "legalpro",
+    "colibri",
+    "edital-reader",
+    "aios-matraix",
+    "marketing"
+  ];
+
+  const safeServices = [
+    "pqc-ipset",
+    "earlyoom",
+    "coletor-seguranca",
+    "coletor-saude",
+    "coletor-dados",
+    "hermes-projects-gate",
+    "hermes-wake-gate",
+    "fail2ban",
+    "crowdsec-firewall-bouncer",
+    "cloudflared",
+    "contdigital-proxy-network"
+  ];
+
   return `<!DOCTYPE html>
 <html lang="pt-BR" class="dark">
 <head>
@@ -37,7 +64,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
           <h1 class="text-base sm:text-lg font-bold tracking-tight text-white flex items-center gap-2">
             Ars Factory <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-purple-500/15 text-purple-300 border border-purple-500/30">Painel 360°</span>
           </h1>
-          <p class="text-[11px] text-gray-400">EVEO Cloud · Observabilidade Unificada · ${demoMode ? "Modo demonstrativo" : "Somente consulta"}</p>
+          <p class="text-[11px] text-gray-400">EVEO Cloud · Observabilidade &amp; Cibersegurança · ${demoMode ? "Modo demonstrativo" : "Operação &amp; Controle"}</p>
         </div>
       </div>
 
@@ -69,11 +96,15 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
     <nav class="max-w-[1440px] mx-auto px-4 sm:px-6 pb-2.5 flex items-center gap-1.5 overflow-x-auto scroll-slim" aria-label="Visões do Painel 360">
       <button type="button" class="tab-btn active" data-tab="overview" data-path="/visoes/visao-360"><i class="fa-solid fa-compass"></i> Visão 360°</button>
       <button type="button" class="tab-btn" data-tab="systems" data-path="/sistemas"><i class="fa-solid fa-sitemap"></i> Sistemas (${SYSTEM_DEFINITIONS.length})</button>
+      <button type="button" class="tab-btn" data-tab="incidents" data-path="/visoes/hermes-alerts"><i class="fa-solid fa-triangle-exclamation text-amber-400"></i> Incidentes &amp; Correções <span id="nav-alert-badge" class="hidden px-1.5 py-0.2 rounded-full text-[10px] bg-rose-500/25 text-rose-200 font-mono">0</span></button>
+      <button type="button" class="tab-btn" data-tab="security" data-path="/visoes/soc-seguranca"><i class="fa-solid fa-shield-halved text-rose-400"></i> SOC &amp; Segurança</button>
+      <button type="button" class="tab-btn" data-tab="uptime" data-path="/visoes/uptime-tracing"><i class="fa-solid fa-wave-square text-emerald-400"></i> Uptime &amp; Tempo</button>
+      <button type="button" class="tab-btn" data-tab="network" data-path="/visoes/network-pqc"><i class="fa-solid fa-network-wired text-cyan-400"></i> Rede &amp; PQC</button>
+      <button type="button" class="tab-btn" data-tab="storage" data-path="/visoes/databases-storage"><i class="fa-solid fa-server text-purple-400"></i> Bancos &amp; NVMe</button>
       <button type="button" class="tab-btn" data-tab="host" data-path="/visoes/host-nvme"><i class="fa-solid fa-microchip"></i> Host &amp; NVMe</button>
       <button type="button" class="tab-btn" data-tab="containers" data-path="/visoes/containers"><i class="fa-solid fa-cubes"></i> Containers</button>
       <button type="button" class="tab-btn" data-tab="backups" data-path="/visoes/backups-r2"><i class="fa-solid fa-database"></i> Backups R2</button>
       <button type="button" class="tab-btn" data-tab="logs" data-path="/visoes/logs-loki"><i class="fa-solid fa-terminal"></i> Logs (Loki)</button>
-      <button type="button" class="tab-btn" data-tab="security" data-path="/visoes/soc-seguranca"><i class="fa-solid fa-shield-halved"></i> SOC &amp; Segurança</button>
       <button type="button" class="tab-btn" data-tab="platforms" data-path="/visoes/plataformas-360"><i class="fa-solid fa-diagram-project"></i> Plataformas 360</button>
       <button type="button" class="tab-btn" data-tab="factory" data-path="/visoes/ars-factory"><i class="fa-solid fa-industry"></i> Ars Factory</button>
       <button type="button" class="tab-btn" data-tab="catalog" data-path="/visoes/catalogo"><i class="fa-solid fa-grip"></i> Catálogo</button>
@@ -113,23 +144,32 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
           <p id="ov-backup-sub" class="text-[11px] text-gray-400 mt-1 font-mono">-- snapshots</p>
         </div>
         <div class="glass-card rounded-xl p-4">
-          <p class="text-[11px] text-gray-400 font-medium flex items-center justify-between">SOC / CrowdSec <i class="fa-solid fa-shield-halved text-rose-400"></i></p>
+          <p class="text-[11px] text-gray-400 font-medium flex items-center justify-between">Edge &amp; SOC <i class="fa-solid fa-shield-halved text-rose-400"></i></p>
           <p id="ov-sec" class="text-2xl font-bold text-white mt-1">--</p>
           <p id="ov-sec-sub" class="text-[11px] text-gray-400 mt-1 font-mono">SSH fail 10m: --</p>
         </div>
       </div>
 
+      <!-- Active Alert Banner -->
+      <div id="ov-alerts-banner" class="hidden glass-card rounded-xl px-4 py-3 border border-amber-500/30 bg-amber-500/5 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div class="flex items-center gap-2">
+          <i class="fa-solid fa-triangle-exclamation text-amber-400"></i>
+          <span id="ov-alerts-text" class="text-amber-100 font-medium">—</span>
+        </div>
+        <a href="/visoes/hermes-alerts" data-nav-tab="incidents" class="px-3 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 font-semibold">Abrir Incidentes &amp; Correções →</a>
+      </div>
+
       <!-- Time Series Charts Row -->
       <div class="glass-card rounded-xl p-4 space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <h2 class="text-sm font-bold text-white flex items-center gap-2"><i class="fa-solid fa-wave-square text-cyan-400"></i> Tendências em Tempo Real (Prometheus)</h2>
+          <h2 class="text-sm font-bold text-white flex items-center gap-2"><i class="fa-solid fa-wave-square text-cyan-400"></i> Tendências em Tempo Real (Prometheus + Traefik Edge)</h2>
           <div class="flex items-center gap-1.5">
             <button type="button" class="range-btn active" data-range="1h">1h</button>
             <button type="button" class="range-btn" data-range="6h">6h</button>
             <button type="button" class="range-btn" data-range="24h">24h</button>
           </div>
         </div>
-        <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
+        <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-6 gap-3">
           <div class="rounded-lg bg-gray-900/60 border border-gray-800/80 p-3">
             <div class="flex justify-between text-[11px] mb-1"><span class="text-gray-400">CPU Host (%)</span><span id="chart-cpu-val" class="text-cyan-300 font-mono">--</span></div>
             <div id="chart-cpu" class="h-24"></div>
@@ -145,6 +185,14 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
           <div class="rounded-lg bg-gray-900/60 border border-gray-800/80 p-3">
             <div class="flex justify-between text-[11px] mb-1"><span class="text-gray-400">Rede RX (MB/s)</span><span id="chart-net_rx-val" class="text-emerald-300 font-mono">--</span></div>
             <div id="chart-net_rx" class="h-24"></div>
+          </div>
+          <div class="rounded-lg bg-gray-900/60 border border-gray-800/80 p-3">
+            <div class="flex justify-between text-[11px] mb-1"><span class="text-gray-400">Traefik Edge (req/s)</span><span id="chart-traefik_rps-val" class="text-pink-300 font-mono">--</span></div>
+            <div id="chart-traefik_rps" class="h-24"></div>
+          </div>
+          <div class="rounded-lg bg-gray-900/60 border border-gray-800/80 p-3">
+            <div class="flex justify-between text-[11px] mb-1"><span class="text-gray-400">Swap Usada (%)</span><span id="chart-swap-val" class="text-indigo-300 font-mono">--</span></div>
+            <div id="chart-swap" class="h-24"></div>
           </div>
         </div>
       </div>
@@ -174,13 +222,11 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
         <div id="ov-systems-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3"></div>
       </div>
 
-      <!-- Quick Access Grid: All Grafana Dashboards + Coolify + Tools -->
+      <!-- Quick Access Grid -->
       <div class="glass-card rounded-xl p-5 space-y-4">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 class="text-sm font-bold text-white flex items-center gap-2"><i class="fa-solid fa-layer-group text-purple-400"></i> Acesso Direto — Todos os Painéis Grafana, Uptime Kuma &amp; Coolify</h2>
-            <p class="text-[11px] text-gray-400 mt-0.5">Os gráficos acima trazem dados ao vivo sem depender de iframe (o Grafana usa Cloudflare Access). Clique para abrir qualquer painel completo.</p>
-          </div>
+        <div>
+          <h2 class="text-sm font-bold text-white flex items-center gap-2"><i class="fa-solid fa-layer-group text-purple-400"></i> Acesso Direto — Todos os Painéis Grafana, Uptime Kuma &amp; Coolify</h2>
+          <p class="text-[11px] text-gray-400 mt-0.5">Os painéis embutem telemetria ao vivo via Prometheus, Loki, Tempo, Uptime Kuma e Ars Ops Agent.</p>
         </div>
         <div id="ov-links-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3"></div>
       </div>
@@ -191,7 +237,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       <div class="flex flex-wrap justify-between items-center gap-2">
         <div>
           <h2 class="text-base font-bold text-white flex items-center gap-2"><i class="fa-solid fa-sitemap text-cyan-400"></i> Todos os Sistemas &amp; Ecossistemas do Servidor EVEO</h2>
-          <p class="text-xs text-gray-400 mt-0.5">Cada sistema possui página dedicada com métricas cAdvisor, consumo de RAM/CPU, backups e logs ao vivo no Loki.</p>
+          <p class="text-xs text-gray-400 mt-0.5">Cada sistema possui página dedicada com métricas cAdvisor, backups R2/S3, logs ao vivo no Loki e controles de container.</p>
         </div>
       </div>
       <div id="systems-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
@@ -215,18 +261,219 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       </div>
       <div id="sys-kpis" class="grid grid-cols-2 md:grid-cols-4 gap-4"></div>
       <div class="glass-card rounded-xl p-4 space-y-3">
-        <h3 class="text-sm font-bold text-white">Containers do Sistema (cAdvisor / Prometheus)</h3>
+        <h3 class="text-sm font-bold text-white">Containers do Sistema (cAdvisor · Clique em Logs / Reiniciar)</h3>
         <div id="sys-containers" class="overflow-x-auto"></div>
+        <pre id="sys-ops-output" class="hidden ops-output p-3 rounded-lg bg-gray-950/80 border border-gray-800 text-[11px] text-gray-200 max-h-60 overflow-y-auto"></pre>
       </div>
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div class="glass-card rounded-xl p-4 space-y-3">
-          <h3 class="text-sm font-bold text-white">Backups Restic Associados</h3>
-          <div id="sys-backups" class="overflow-x-auto"></div>
+          <h3 class="text-sm font-bold text-white">Backups Restic &amp; Coolify S3 Associados</h3>
+          <div id="sys-backups" class="overflow-x-auto space-y-3"></div>
         </div>
         <div class="glass-card rounded-xl p-4 space-y-3">
-          <h3 class="text-sm font-bold text-white">Logs Recentes do Sistema (Loki · última 1h)</h3>
+          <h3 class="text-sm font-bold text-white">Logs Recentes do Sistema (Loki · fallback até 7d)</h3>
           <div id="sys-logs" class="space-y-1 max-h-80 overflow-y-auto scroll-slim font-mono text-[11px]"></div>
         </div>
+      </div>
+    </section>
+
+    <!-- ================= TAB: INCIDENTS & REMEDIATION ================= -->
+    <section id="tab-incidents" class="tab-panel hidden space-y-5">
+      <div class="flex flex-wrap justify-between items-center gap-2">
+        <div>
+          <h2 class="text-base font-bold text-white flex items-center gap-2"><i class="fa-solid fa-triangle-exclamation text-amber-400"></i> Incidentes Ativos, Guardiões Hermes &amp; Ferramentas de Correção</h2>
+          <p class="text-xs text-gray-400 mt-0.5">Todas as ações corretivas passam por validação estrita no micro-agente isolado <code>10.0.1.1:9455</code> e são gravadas na auditoria do PostgreSQL.</p>
+        </div>
+        <button id="btn-reload-ops" type="button" class="px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-700 text-white text-xs font-semibold">Atualizar Diagnóstico Live</button>
+      </div>
+
+      <div id="ops-kpis" class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3.5"></div>
+
+      <!-- Active Synthesized Alerts + Hermes Project Checks -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="glass-card rounded-xl p-4 space-y-3">
+          <h3 class="text-sm font-bold text-white">Alertas &amp; Anomalias Detectadas Agora</h3>
+          <div id="ops-alerts-list" class="space-y-1.5 max-h-72 overflow-y-auto scroll-slim text-xs"></div>
+        </div>
+        <div class="glass-card rounded-xl p-4 space-y-3">
+          <h3 class="text-sm font-bold text-white">Executar Guardião Hermes On-Demand (checks.sh)</h3>
+          <div class="flex flex-wrap gap-2">
+            ${hermesProjects.map((p) => `<button type="button" class="ops-hermes-btn px-2.5 py-1.5 rounded-lg bg-gray-900/80 hover:bg-purple-600/30 border border-gray-700 text-gray-200 text-[11px] font-mono" data-hermes-project="${p}">${p}</button>`).join("")}
+          </div>
+          <h4 class="text-xs font-semibold text-gray-300 pt-2">Assinaturas Recentes (guarda.json)</h4>
+          <div id="ops-hermes-sigs" class="space-y-1 max-h-40 overflow-y-auto scroll-slim text-[11px]"></div>
+        </div>
+      </div>
+
+      <!-- Anomalous Containers + Systemd Services & Safe Host Sanitation -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="glass-card rounded-xl p-4 space-y-3">
+          <h3 class="text-sm font-bold text-white">Containers Anômalos (Exited / Unhealthy / Restarting)</h3>
+          <div id="ops-anomalies" class="space-y-2 max-h-72 overflow-y-auto scroll-slim text-xs">Carregando…</div>
+        </div>
+        <div class="glass-card rounded-xl p-4 space-y-3">
+          <h3 class="text-sm font-bold text-white">Serviços Systemd &amp; Saneamento Seguro do Host</h3>
+          <div id="ops-failed-services" class="space-y-1 text-xs"></div>
+          <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-gray-800">
+            <select id="ops-service-select" class="px-2.5 py-1.5 rounded-lg bg-gray-900 border border-gray-700 text-xs text-white">
+              ${safeServices.map((s) => `<option value="${s}">${s}.service</option>`).join("")}
+            </select>
+            <button id="btn-ops-restart-svc" type="button" class="px-3 py-1.5 rounded-lg bg-amber-600/80 hover:bg-amber-600 text-white text-xs font-semibold">Reiniciar Serviço</button>
+          </div>
+          <div class="flex flex-wrap gap-2 pt-2 border-t border-gray-800 text-xs">
+            <button id="btn-ops-prune" type="button" class="px-3 py-1.5 rounded-lg bg-cyan-600/80 hover:bg-cyan-600 text-white font-semibold"><i class="fa-solid fa-broom mr-1"></i> Docker Prune Seguro (sem volumes)</button>
+            <button id="btn-ops-journal" type="button" class="px-3 py-1.5 rounded-lg bg-indigo-600/80 hover:bg-indigo-600 text-white font-semibold"><i class="fa-solid fa-box-archive mr-1"></i> Journald Vacuum (500M)</button>
+            <button id="btn-ops-unlock" type="button" class="px-3 py-1.5 rounded-lg bg-rose-600/80 hover:bg-rose-600 text-white font-semibold"><i class="fa-solid fa-unlock-keyhole mr-1"></i> Restic Unlock Seguro</button>
+          </div>
+          <p id="ops-watchdog-info" class="text-[11px] font-mono text-gray-400 pt-1">Watchdog: —</p>
+        </div>
+      </div>
+
+      <!-- Command Output & Immutable PostgreSQL Audit Log -->
+      <div class="glass-card rounded-xl p-4 space-y-2">
+        <h3 class="text-sm font-bold text-white">Saída da Última Ação Corretiva</h3>
+        <pre id="ops-action-output" class="ops-output p-3 rounded-lg bg-gray-950/80 border border-gray-800 text-[11px] text-emerald-200 max-h-64 overflow-y-auto">Nenhuma ação executada nesta sessão.</pre>
+      </div>
+      <div class="glass-card rounded-xl p-4 space-y-3">
+        <h3 class="text-sm font-bold text-white">Trilha Imutável de Auditoria (PostgreSQL · ops_audit_log)</h3>
+        <div id="ops-audit-table" class="overflow-x-auto"></div>
+      </div>
+    </section>
+
+    <!-- ================= TAB: SOC & SEGURANÇA ================= -->
+    <section id="tab-security" class="tab-panel hidden space-y-5">
+      <div class="flex flex-wrap justify-between items-center gap-2">
+        <h2 class="text-base font-bold text-white flex items-center gap-2"><i class="fa-solid fa-shield-halved text-rose-400"></i> SOC &amp; Cibersegurança (Zero-Trust / CrowdSec / Fail2ban / PQC)</h2>
+        <div class="flex flex-wrap gap-2">
+          <button id="btn-reload-sec" type="button" class="px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-700 text-white text-xs font-semibold">Atualizar SOC Live</button>
+          <a href="${coolify}/server/7p5nfb1vwriy7toqq7usgiea/sentinel" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg glass-card hover:bg-gray-800 text-xs text-gray-200"><i class="fa-solid fa-shield-halved mr-1"></i> Host Sentinel</a>
+          <a href="${grafana}/d/cybersecurity-threat-soc/" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg bg-orange-500/15 hover:bg-orange-500/25 text-orange-300 border border-orange-500/30 text-xs font-medium"><i class="fa-solid fa-arrow-up-right-from-square mr-1"></i> Abrir SOC no Grafana</a>
+        </div>
+      </div>
+      <div id="sec-kpis" class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3.5"></div>
+
+      <!-- Active Cybersecurity Controls -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="glass-card rounded-xl p-4 space-y-3">
+          <h3 class="text-sm font-bold text-white flex items-center gap-2"><i class="fa-solid fa-ban text-rose-400"></i> Bloqueio Ativo de IP (CrowdSec + Fail2ban SSH)</h3>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+            <input id="sec-ip-input" type="text" placeholder="IPv4/IPv6 ou CIDR" class="px-3 py-1.5 rounded-lg bg-gray-900 border border-gray-700 text-white font-mono">
+            <select id="sec-ban-duration" class="px-2.5 py-1.5 rounded-lg bg-gray-900 border border-gray-700 text-white">
+              <option value="1h">1 hora</option>
+              <option value="4h" selected>4 horas</option>
+              <option value="24h">24 horas</option>
+              <option value="72h">72 horas</option>
+              <option value="168h">7 dias</option>
+            </select>
+            <input id="sec-ban-reason" type="text" value="painel-360-manual" maxlength="80" class="px-3 py-1.5 rounded-lg bg-gray-900 border border-gray-700 text-white font-mono">
+          </div>
+          <div class="flex flex-wrap gap-2 text-xs">
+            <button id="btn-sec-cs-ban" type="button" class="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-semibold">Banir CrowdSec</button>
+            <button id="btn-sec-cs-unban" type="button" class="px-3 py-1.5 rounded-lg bg-emerald-600/80 hover:bg-emerald-600 text-white font-semibold">Desbanir CrowdSec</button>
+            <button id="btn-sec-f2b-ban" type="button" class="px-3 py-1.5 rounded-lg bg-amber-600/80 hover:bg-amber-600 text-white font-semibold">Banir Fail2ban SSH</button>
+            <button id="btn-sec-f2b-unban" type="button" class="px-3 py-1.5 rounded-lg bg-cyan-600/80 hover:bg-cyan-600 text-white font-semibold">Desbanir Fail2ban SSH</button>
+          </div>
+          <p id="sec-live-summary" class="text-[11px] font-mono text-gray-400">CrowdSec / Fail2ban: aguardando consulta…</p>
+        </div>
+
+        <div class="glass-card rounded-xl p-4 space-y-3">
+          <h3 class="text-sm font-bold text-white flex items-center gap-2"><i class="fa-solid fa-lock text-purple-400"></i> Auditoria PQC, Borda Cloudflare &amp; Integridade FIM</h3>
+          <div class="flex flex-wrap gap-2 text-xs">
+            <button id="btn-sec-pqc" type="button" class="px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-700 text-white font-semibold">Executar audit-pqc.sh Agora</button>
+            <button id="btn-sec-cf-sync" type="button" class="px-3 py-1.5 rounded-lg bg-cyan-600/80 hover:bg-cyan-600 text-white font-semibold">Sync CIDRs Cloudflare</button>
+            <button id="btn-sec-maint-30m" type="button" class="px-2.5 py-1.5 rounded-lg glass-card hover:bg-gray-800 text-gray-200">Manutenção 30m</button>
+            <button id="btn-sec-maint-2h" type="button" class="px-2.5 py-1.5 rounded-lg glass-card hover:bg-gray-800 text-gray-200">Manutenção 2h</button>
+            <button id="btn-sec-maint-end" type="button" class="px-2.5 py-1.5 rounded-lg glass-card hover:bg-gray-800 text-gray-200">Encerrar Manutenção</button>
+            <button id="btn-sec-accept" type="button" class="px-3 py-1.5 rounded-lg bg-amber-600/80 hover:bg-amber-600 text-white font-semibold">Aceitar Baseline (--aceitar)</button>
+          </div>
+          <p id="sec-maint-status" class="text-[11px] font-mono text-gray-400">Manutenção FIM: —</p>
+        </div>
+      </div>
+
+      <pre id="sec-action-output" class="hidden ops-output p-3 rounded-lg bg-gray-950/80 border border-gray-800 text-[11px] text-emerald-200 max-h-64 overflow-y-auto"></pre>
+
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div class="glass-card rounded-xl p-4 space-y-2">
+          <h3 class="text-sm font-bold text-white">Serviços &amp; Guardiões Hermes</h3>
+          <div id="sec-services" class="space-y-1.5 text-xs"></div>
+          <div id="sec-hermes" class="space-y-1.5 text-xs pt-2 border-t border-gray-800"></div>
+        </div>
+        <div class="glass-card rounded-xl p-4 space-y-2 lg:col-span-2">
+          <h3 class="text-sm font-bold text-white">Eventos SOC Detalhados (seguranca_evento)</h3>
+          <div id="sec-events" class="space-y-1.5 text-xs max-h-72 overflow-y-auto scroll-slim"></div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="glass-card rounded-xl p-4 space-y-2">
+          <h3 class="text-sm font-bold text-white">CrowdSec Alertas &amp; Decisões Locais + Bloqueios DOCKER_EXT_GUARD</h3>
+          <div id="sec-crowdsec-live" class="space-y-1.5 max-h-72 overflow-y-auto scroll-slim text-xs"></div>
+        </div>
+        <div class="glass-card rounded-xl p-4 space-y-2">
+          <h3 class="text-sm font-bold text-white">Streams SOC no Loki (SSH Auth / Fail2ban / HTTP 401-5xx)</h3>
+          <div id="sec-loki-logs" class="space-y-1 max-h-72 overflow-y-auto scroll-slim font-mono text-[11px]"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= TAB: UPTIME, TEMPO & TRAEFIK ================= -->
+    <section id="tab-uptime" class="tab-panel hidden space-y-5">
+      <div class="flex flex-wrap justify-between items-center gap-2">
+        <h2 class="text-base font-bold text-white flex items-center gap-2"><i class="fa-solid fa-wave-square text-emerald-400"></i> Disponibilidade (Uptime Kuma), Tracing (Tempo) &amp; Traefik Edge</h2>
+        <div class="flex gap-2">
+          <button id="btn-reload-uptime" type="button" class="px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-700 text-white text-xs font-semibold">Atualizar Kuma &amp; Tempo</button>
+          <a href="${uptime}" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-xs font-medium">Abrir Uptime Kuma</a>
+        </div>
+      </div>
+      <div id="uptime-kpis" class="grid grid-cols-2 md:grid-cols-4 gap-4"></div>
+      <div class="glass-card rounded-xl p-4 space-y-3">
+        <h3 class="text-sm font-bold text-white">Todos os Monitores do Uptime Kuma (SQLite ao vivo)</h3>
+        <div id="uptime-kuma-table" class="overflow-x-auto max-h-[420px] overflow-y-auto scroll-slim">Carregando monitores…</div>
+      </div>
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="glass-card rounded-xl p-4 space-y-3">
+          <h3 class="text-sm font-bold text-white">Traefik Top Routers (req/s ao vivo)</h3>
+          <div id="uptime-traefik-routers" class="overflow-x-auto"></div>
+        </div>
+        <div class="glass-card rounded-xl p-4 space-y-3">
+          <h3 class="text-sm font-bold text-white">Grafana Tempo — Traces Recentes (OTel)</h3>
+          <div id="uptime-tempo-traces" class="overflow-x-auto"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= TAB: REDE, BORDA & PQC ================= -->
+    <section id="tab-network" class="tab-panel hidden space-y-5">
+      <div class="flex flex-wrap justify-between items-center gap-2">
+        <h2 class="text-base font-bold text-white flex items-center gap-2"><i class="fa-solid fa-network-wired text-cyan-400"></i> Rede, Sockets TCP, Borda Cloudflare &amp; Postura PQC</h2>
+        <a href="${coolify}/analytics" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg glass-card hover:bg-gray-800 text-xs text-gray-200">HTTP Analytics Coolify</a>
+      </div>
+      <div id="net-kpis" class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3.5"></div>
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="glass-card rounded-xl p-4 space-y-3">
+          <h3 class="text-sm font-bold text-white">Taxa HTTP por Status &amp; Top Routers Traefik</h3>
+          <div id="net-traefik" class="space-y-3 text-xs"></div>
+        </div>
+        <div class="glass-card rounded-xl p-4 space-y-3">
+          <h3 class="text-sm font-bold text-white">Túnel Cloudflare, TLS PQC &amp; Firewall DOCKER_EXT_GUARD</h3>
+          <div id="net-firewall" class="space-y-2 text-xs"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= TAB: BANCOS & STORAGE NVME ================= -->
+    <section id="tab-storage" class="tab-panel hidden space-y-5">
+      <div class="flex flex-wrap justify-between items-center gap-2">
+        <h2 class="text-base font-bold text-white flex items-center gap-2"><i class="fa-solid fa-server text-purple-400"></i> Bancos de Dados, RAID/NVMe IOPS &amp; Pressão de Swap</h2>
+      </div>
+      <div id="storage-kpis" class="grid grid-cols-2 md:grid-cols-4 gap-4"></div>
+      <div class="glass-card rounded-xl p-4 space-y-3">
+        <h3 class="text-sm font-bold text-white">I/O &amp; SMART por Dispositivo NVMe / RAID (md0)</h3>
+        <div id="storage-disk-io" class="overflow-x-auto"></div>
+      </div>
+      <div class="glass-card rounded-xl p-4 space-y-3">
+        <h3 class="text-sm font-bold text-white">Containers de Bancos, Caches &amp; Object Storage (PostgreSQL, TimescaleDB, Redis, Neo4j, MinIO, Qdrant)</h3>
+        <div id="storage-dbs" class="overflow-x-auto"></div>
       </div>
     </section>
 
@@ -273,14 +520,20 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
     <!-- ================= TAB: BACKUPS R2 ================= -->
     <section id="tab-backups" class="tab-panel hidden space-y-5">
       <div class="flex flex-wrap justify-between items-center gap-2">
-        <h2 class="text-base font-bold text-white flex items-center gap-2"><i class="fa-solid fa-database text-emerald-400"></i> Backups Imutáveis — Restic (R2) &amp; Coolify S3</h2>
-        <a href="${grafana}/d/backups-pqc-r2/" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg bg-orange-500/15 hover:bg-orange-500/25 text-orange-300 border border-orange-500/30 text-xs font-medium"><i class="fa-solid fa-arrow-up-right-from-square mr-1"></i> Abrir Backups no Grafana</a>
+        <h2 class="text-base font-bold text-white flex items-center gap-2"><i class="fa-solid fa-database text-emerald-400"></i> Backups Imutáveis — Todos os Bancos Restic (R2) &amp; Coolify S3</h2>
+        <div class="flex flex-wrap gap-2 text-xs">
+          <button id="btn-bkp-factory" type="button" class="px-3 py-1.5 rounded-lg bg-emerald-600/80 hover:bg-emerald-600 text-white font-semibold">Disparar Ars Factory Restic</button>
+          <button id="btn-bkp-colibri" type="button" class="px-3 py-1.5 rounded-lg bg-cyan-600/80 hover:bg-cyan-600 text-white font-semibold">Disparar Colibri PG</button>
+          <button id="btn-bkp-unlock" type="button" class="px-3 py-1.5 rounded-lg bg-rose-600/80 hover:bg-rose-600 text-white font-semibold">Restic Unlock Seguro</button>
+          <a href="${grafana}/d/backups-pqc-r2/" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg bg-orange-500/15 hover:bg-orange-500/25 text-orange-300 border border-orange-500/30 font-medium"><i class="fa-solid fa-arrow-up-right-from-square mr-1"></i> Abrir Backups no Grafana</a>
+        </div>
       </div>
+      <pre id="backups-ops-output" class="hidden ops-output p-3 rounded-lg bg-gray-950/80 border border-gray-800 text-[11px] text-emerald-200 max-h-48 overflow-y-auto"></pre>
       <div id="backups-kpis" class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3.5"></div>
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div class="glass-card rounded-xl p-4 space-y-3">
-          <h3 class="text-sm font-bold text-white">Maiores Bancos Enviados (Última Execução Restic)</h3>
-          <div id="backups-items" class="overflow-x-auto"></div>
+          <h3 class="text-sm font-bold text-white">Todos os Dumps / Bancos Enviados (Última Execução Restic)</h3>
+          <div id="backups-items" class="overflow-x-auto max-h-[480px] overflow-y-auto scroll-slim"></div>
         </div>
         <div class="glass-card rounded-xl p-4 space-y-3">
           <h3 class="text-sm font-bold text-white">Rotinas de Backup Coolify (S3 / R2)</h3>
@@ -342,32 +595,6 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       </div>
     </section>
 
-    <!-- ================= TAB: SOC & SEGURANÇA ================= -->
-    <section id="tab-security" class="tab-panel hidden space-y-5">
-      <div class="flex flex-wrap justify-between items-center gap-2">
-        <h2 class="text-base font-bold text-white flex items-center gap-2"><i class="fa-solid fa-shield-halved text-rose-400"></i> SOC &amp; Cibersegurança (Zero-Trust / CrowdSec / SSH)</h2>
-        <div class="flex gap-2">
-          <a href="${coolify}/server/7p5nfb1vwriy7toqq7usgiea/sentinel" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg glass-card hover:bg-gray-800 text-xs text-gray-200"><i class="fa-solid fa-shield-halved mr-1"></i> Host Sentinel</a>
-          <a href="${grafana}/d/cybersecurity-threat-soc/" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg bg-orange-500/15 hover:bg-orange-500/25 text-orange-300 border border-orange-500/30 text-xs font-medium"><i class="fa-solid fa-arrow-up-right-from-square mr-1"></i> Abrir SOC no Grafana</a>
-        </div>
-      </div>
-      <div id="sec-kpis" class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3.5"></div>
-      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <div class="glass-card rounded-xl p-4 space-y-2">
-          <h3 class="text-sm font-bold text-white">Serviços de Segurança</h3>
-          <div id="sec-services" class="space-y-1.5 text-xs"></div>
-        </div>
-        <div class="glass-card rounded-xl p-4 space-y-2">
-          <h3 class="text-sm font-bold text-white">Guardiões Hermes</h3>
-          <div id="sec-hermes" class="space-y-1.5 text-xs"></div>
-        </div>
-        <div class="glass-card rounded-xl p-4 space-y-2">
-          <h3 class="text-sm font-bold text-white">Eventos &amp; Resumo SOC</h3>
-          <div id="sec-events" class="space-y-1.5 text-xs max-h-64 overflow-y-auto scroll-slim"></div>
-        </div>
-      </div>
-    </section>
-
     <!-- ================= TAB: PLATAFORMAS 360 ================= -->
     <section id="tab-platforms" class="tab-panel hidden space-y-5">
       <div class="flex flex-wrap justify-between items-center gap-2">
@@ -395,7 +622,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       </div>
     </section>
 
-    <!-- ================= TAB: ARS FACTORY (ORIGINAL MISSION CONTROL) ================= -->
+    <!-- ================= TAB: ARS FACTORY ================= -->
     <section id="tab-factory" class="tab-panel hidden space-y-5">
       <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
         <div class="glass-card rounded-xl p-4 flex items-center justify-between">
@@ -509,116 +736,123 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
     }
 
     function fmtBytes(bytes) {
-      if (bytes === null || bytes === undefined || !isFinite(bytes)) return '—';
+      if (bytes === null || bytes === undefined) return '—';
       const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-      let val = Number(bytes);
-      let idx = 0;
-      while (val >= 1024 && idx < units.length - 1) { val /= 1024; idx++; }
-      return (val >= 100 ? val.toFixed(0) : val.toFixed(1)) + ' ' + units[idx];
+      let v = Number(bytes), i = 0;
+      while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
+      return (i === 0 ? v : v.toFixed(2)) + ' ' + units[i];
     }
 
     function fmtUptime(secs) {
-      if (secs === null || secs === undefined) return '—';
+      if (!secs) return '—';
       const d = Math.floor(secs / 86400);
       const h = Math.floor((secs % 86400) / 3600);
       const m = Math.floor((secs % 3600) / 60);
-      return (d > 0 ? d + 'd ' : '') + h + 'h ' + m + 'm';
+      return d > 0 ? d + 'd ' + h + 'h' : h + 'h ' + m + 'm';
     }
 
     function fmtEpoch(ts) {
       if (!ts) return '—';
-      try { return new Date(ts * 1000).toLocaleString('pt-BR'); } catch { return String(ts); }
+      return new Date(ts * 1000).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
     }
 
     function fmtDuration(secs) {
       if (secs === null || secs === undefined) return '—';
-      const h = Math.floor(secs / 3600);
-      const m = Math.floor((secs % 3600) / 60);
-      const s = Math.floor(secs % 60);
-      return (h > 0 ? h + 'h ' : '') + m + 'm ' + s + 's';
+      const m = Math.floor(secs / 60), s = Math.round(secs % 60);
+      return m > 0 ? m + 'm ' + s + 's' : s + 's';
     }
 
     function badge(ok, okText, failText) {
-      const cls = ok
-        ? 'px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
-        : 'px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-500/15 text-rose-300 border border-rose-500/30';
-      return el('span', cls, ok ? okText : failText);
+      const span = el('span', 'px-2 py-0.5 rounded-full text-[10px] font-semibold border ');
+      span.className += ok
+        ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30'
+        : 'bg-rose-500/15 text-rose-300 border-rose-500/30';
+      span.textContent = ok ? okText : failText;
+      return span;
+    }
+
+    function actionButton(label, cls, onClick) {
+      const b = el('button', cls, label);
+      b.type = 'button';
+      b.addEventListener('click', onClick);
+      return b;
     }
 
     function kpiCard(title, value, sub, accentClass) {
-      const c = el('div', 'glass-card rounded-xl p-4');
-      c.append(
+      const card = el('div', 'glass-card rounded-xl p-4');
+      card.append(
         el('p', 'text-[11px] text-gray-400 font-medium', title),
-        el('p', 'text-xl font-bold mt-1 ' + (accentClass || 'text-white'), value),
-        el('p', 'text-[11px] text-gray-400 mt-1 font-mono', sub || '')
+        el('p', 'text-2xl font-bold mt-1 ' + (accentClass || 'text-white'), value),
+        el('p', 'text-[11px] text-gray-400 mt-1 font-mono', sub)
       );
-      return c;
+      return card;
     }
 
     function renderSparkline(containerId, points, color, unit) {
       const host = byId(containerId);
-      const valEl = byId(containerId + '-val');
-      if (!host) return;
-      if (!hasSvg || !Array.isArray(points) || points.length < 2) {
-        host.textContent = 'Sem dados no período.';
-        if (valEl) valEl.textContent = '—';
+      const valNode = byId(containerId + '-val');
+      if (!host || !hasSvg) return;
+      const valid = (points || []).filter((p) => p.value !== null && Number.isFinite(p.value));
+      if (valid.length < 2) {
+        host.textContent = 'Sem dados no intervalo';
+        if (valNode) valNode.textContent = '—';
         return;
       }
-      const nums = points.map((p) => p.value).filter((v) => typeof v === 'number' && isFinite(v));
-      if (nums.length < 2) { host.textContent = 'Sem dados.'; return; }
-      const min = Math.min(...nums);
-      const max = Math.max(...nums);
+      const lastVal = valid[valid.length - 1].value;
+      if (valNode) valNode.textContent = lastVal + (unit ? ' ' + unit : '');
+
+      const w = 260, h = 86, pad = 4;
+      const vals = valid.map((p) => p.value);
+      const min = Math.min(...vals);
+      const max = Math.max(...vals);
       const span = max - min || 1;
-      const W = 320, H = 90, pad = 6;
-      const coords = points.map((p, i) => {
-        const x = pad + (i / (points.length - 1)) * (W - pad * 2);
-        const y = H - pad - (((p.value ?? min) - min) / span) * (H - pad * 2);
-        return [x.toFixed(1), y.toFixed(1)];
+
+      const coords = valid.map((p, idx) => {
+        const x = pad + (idx / (valid.length - 1)) * (w - pad * 2);
+        const y = h - pad - ((p.value - min) / span) * (h - pad * 2);
+        return x.toFixed(1) + ',' + y.toFixed(1);
       });
+
       const svgNS = 'http://www.w3.org/2000/svg';
       const svg = document.createElementNS(svgNS, 'svg');
-      svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
-      svg.setAttribute('class', 'w-full h-full');
-      svg.setAttribute('preserveAspectRatio', 'none');
+      svg.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
+      svg.setAttribute('class', 'w-full h-full overflow-visible');
 
-      const area = document.createElementNS(svgNS, 'path');
-      const dLine = coords.map((c, i) => (i === 0 ? 'M' : 'L') + c[0] + ',' + c[1]).join(' ');
-      const dArea = dLine + ' L' + coords.at(-1)[0] + ',' + (H - pad) + ' L' + coords[0][0] + ',' + (H - pad) + ' Z';
-      area.setAttribute('d', dArea);
+      const area = document.createElementNS(svgNS, 'polygon');
       area.setAttribute('fill', color);
-      area.setAttribute('fill-opacity', '0.16');
+      area.setAttribute('fill-opacity', '0.14');
+      area.setAttribute('points', pad + ',' + (h - pad) + ' ' + coords.join(' ') + ' ' + (w - pad) + ',' + (h - pad));
 
-      const line = document.createElementNS(svgNS, 'path');
-      line.setAttribute('d', dLine);
+      const line = document.createElementNS(svgNS, 'polyline');
       line.setAttribute('fill', 'none');
       line.setAttribute('stroke', color);
       line.setAttribute('stroke-width', '2');
       line.setAttribute('stroke-linejoin', 'round');
+      line.setAttribute('points', coords.join(' '));
 
       svg.append(area, line);
       host.replaceChildren(svg);
-      const latest = nums.at(-1);
-      if (valEl) valEl.textContent = latest.toFixed(latest >= 10 ? 1 : 2) + (unit ? ' ' + unit : '');
     }
 
     function simpleTable(headers, rows) {
-      const table = el('table', 'w-full text-left text-xs border-collapse');
+      const table = el('table', 'w-full text-left border-collapse text-xs');
       const thead = el('thead');
-      const htr = el('tr', 'text-gray-400 border-b border-gray-800');
-      for (const h of headers) htr.append(el('th', 'py-2 px-2 font-semibold whitespace-nowrap', h));
+      const htr = el('tr', 'border-b border-gray-800 text-[11px] text-gray-400');
+      for (const h of headers) htr.append(el('th', 'py-2 px-2.5 font-semibold', h));
       thead.append(htr);
-      const tbody = el('tbody');
-      if (rows.length === 0) {
+
+      const tbody = el('tbody', 'divide-y divide-gray-800/70');
+      if (!rows.length) {
         const tr = el('tr');
-        const td = el('td', 'py-3 px-2 text-gray-500', 'Sem dados disponíveis.');
+        const td = el('td', 'py-4 px-2.5 text-gray-500 text-center', 'Sem registros no momento.');
         td.colSpan = headers.length;
         tr.append(td);
         tbody.append(tr);
       } else {
-        for (const cells of rows) {
-          const tr = el('tr', 'border-b border-gray-800/50 hover:bg-gray-800/30');
-          for (const cell of cells) {
-            const td = el('td', 'py-2 px-2 font-mono text-[11px] whitespace-nowrap');
+        for (const r of rows) {
+          const tr = el('tr', 'hover:bg-gray-800/35');
+          for (const cell of r) {
+            const td = el('td', 'py-2 px-2.5 font-mono text-[11px] text-gray-200');
             if (cell && typeof cell === 'object' && cell.nodeType) td.append(cell);
             else td.textContent = cell === null || cell === undefined ? '—' : String(cell);
             tr.append(td);
@@ -631,18 +865,19 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
     }
 
     function barList(items, valueFn, maxVal, colorClass, labelFmt) {
-      if (!items.length) return [el('p', 'text-xs text-gray-500', 'Sem dados disponíveis.')];
+      if (!items.length) return [el('p', 'text-xs text-gray-500 py-3', 'Nenhum container correspondente.')];
       return items.map((item) => {
         const wrap = el('div', 'space-y-1');
-        const top = el('div', 'flex justify-between gap-2 text-[11px]');
-        const name = el('span', 'text-gray-200 truncate font-mono', item.name + (item.project ? ' · ' + item.project : ''));
-        const val = el('span', 'text-gray-300 font-mono whitespace-nowrap', labelFmt(item));
-        top.append(name, val);
-        const track = el('div', 'w-full h-1.5 rounded-full bg-gray-800 overflow-hidden');
-        const pct = maxVal > 0 ? Math.min(100, (valueFn(item) / maxVal) * 100) : 0;
-        const fill = el('div', 'h-full rounded-full ' + colorClass);
-        fill.style.width = pct.toFixed(1) + '%';
-        track.append(fill);
+        const top = el('div', 'flex justify-between items-center text-[11px] gap-2');
+        top.append(
+          el('span', 'text-gray-200 font-mono truncate', item.name + (item.project ? ' (' + item.project + ')' : '')),
+          el('span', 'text-gray-300 font-mono shrink-0', labelFmt(item))
+        );
+        const track = el('div', 'h-1.5 w-full rounded-full bg-gray-800 overflow-hidden');
+        const bar = el('div', 'h-full rounded-full ' + colorClass);
+        const pct = maxVal > 0 ? Math.max(2, Math.min(100, (valueFn(item) / maxVal) * 100)) : 2;
+        bar.style.width = pct.toFixed(1) + '%';
+        track.append(bar);
         wrap.append(top, track);
         return wrap;
       });
@@ -650,18 +885,63 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
 
     function buildLinkTile(item) {
       const a = linkEl(item.url, 'link-tile rounded-xl bg-gray-900/65 border border-gray-800 p-3.5 flex flex-col justify-between gap-2');
-      const head = el('div', 'flex items-center justify-between gap-2');
-      const catColor = item.category === 'grafana' ? 'text-orange-300 bg-orange-500/10 border-orange-500/25'
-        : item.category === 'coolify' ? 'text-purple-300 bg-purple-500/10 border-purple-500/25'
-        : 'text-cyan-300 bg-cyan-500/10 border-cyan-500/25';
-      const catLabel = item.category === 'grafana' ? 'Grafana' : item.category === 'coolify' ? 'Coolify' : 'Principal';
-      head.append(
+      const top = el('div', 'flex items-center justify-between gap-2');
+      top.append(
         el('strong', 'text-xs font-bold text-white', item.name),
-        el('span', 'px-1.5 py-0.5 rounded text-[10px] font-semibold border ' + catColor, catLabel)
+        el('i', 'fa-solid fa-arrow-up-right-from-square text-[11px] text-purple-400')
       );
       const desc = el('p', 'text-[11px] text-gray-400 leading-snug', item.description);
-      a.append(head, desc);
+      const urlLine = el('span', 'text-[10px] font-mono text-gray-500 truncate', item.url.replace(/^https?:\\/\\//, ''));
+      a.append(top, desc, urlLine);
       return a;
+    }
+
+    function confirmDangerous(message) {
+      if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
+        return window.confirm(message);
+      }
+      return true;
+    }
+
+    async function postJson(path, body) {
+      const res = await fetch(path, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      const data = await res.json().catch(() => ({}));
+      return { ok: res.ok && data.ok !== false, status: res.status, data };
+    }
+
+    function formatActionResult(label, res) {
+      const head = '[' + new Date().toLocaleTimeString('pt-BR') + '] ' + label + ' -> HTTP ' + res.status + (res.ok ? ' (OK)' : ' (FALHA)');
+      const parts = [head, res.data?.stdout, res.data?.stderr, res.data?.error].filter(Boolean);
+      return parts.join('\\n');
+    }
+
+    async function runOpsAction(payload, label, outputId) {
+      const out = byId(outputId || 'ops-action-output');
+      if (out) {
+        out.classList.remove('hidden');
+        out.textContent = 'Executando ' + label + '…';
+      }
+      const res = await postJson('/api/v1/ops/actions', payload);
+      if (out) out.textContent = formatActionResult(label, res);
+      if (currentTab === 'incidents') await loadOpsLive();
+      if (currentTab === 'overview' || currentTab === 'backups') await loadOverview();
+      return res;
+    }
+
+    async function runSecurityAction(payload, label, outputId) {
+      const out = byId(outputId || 'sec-action-output');
+      if (out) {
+        out.classList.remove('hidden');
+        out.textContent = 'Executando ' + label + '…';
+      }
+      const res = await postJson('/api/v1/security/actions', payload);
+      if (out) out.textContent = formatActionResult(label, res);
+      await loadSecurityLive();
+      return res;
     }
 
     function renderOverview(d) {
@@ -680,8 +960,24 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       ovB.textContent = bStatus;
       ovB.className = 'text-2xl font-bold mt-1 ' + (b.running ? 'text-cyan-300' : b.lastSuccess ? 'text-emerald-400' : 'text-rose-400');
       byId('ov-backup-sub').textContent = (b.snapshots ?? '—') + ' snapshots · ' + fmtBytes(b.repoBytes);
-      byId('ov-sec').textContent = s.crowdsecActiveDecisions !== null ? s.crowdsecActiveDecisions + ' ban(s)' : '—';
-      byId('ov-sec-sub').textContent = 'SSH fail 10m: ' + (s.sshFailures10m ?? '—');
+      const rpsText = d.traefik?.rps !== null && d.traefik?.rps !== undefined ? d.traefik.rps + ' req/s' : (s.crowdsecActiveDecisions ?? '—') + ' ban(s)';
+      byId('ov-sec').textContent = rpsText;
+      byId('ov-sec-sub').textContent = 'CrowdSec: ' + (s.crowdsecActiveDecisions ?? '—') + ' · SSH fail: ' + (s.sshFailures10m ?? '—');
+
+      const alerts = d.alerts || [];
+      const critWarn = alerts.filter((a) => a.severity === 'critical' || a.severity === 'warn');
+      const badgeEl = byId('nav-alert-badge');
+      if (badgeEl) {
+        badgeEl.textContent = String(critWarn.length);
+        badgeEl.classList.toggle('hidden', critWarn.length === 0);
+      }
+      const banner = byId('ov-alerts-banner');
+      if (banner) {
+        banner.classList.toggle('hidden', critWarn.length === 0);
+        if (critWarn.length > 0) {
+          byId('ov-alerts-text').textContent = critWarn.length + ' alerta(s) ativo(s): ' + critWarn.slice(0, 3).map((x) => x.title).join(' · ');
+        }
+      }
 
       const svcRows = (d.services || []).map((svc) => {
         const row = el('div', 'flex items-center justify-between px-3 py-2 rounded-lg bg-gray-900/60 border border-gray-800/80');
@@ -740,7 +1036,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
         const bot = el('div', 'flex justify-between text-[10px] font-mono text-gray-400 pt-1 border-t border-gray-800/70');
         bot.append(
           el('span', '', 'RAM: ' + fmtBytes(sys.memoryBytes)),
-          el('span', '', 'CPU: ' + (sys.cpuPercent ?? 0) + '%')
+          el('span', '', 'CPU: ' + (sys.cpuPercent ?? 0) + '% · Bkp: ' + (sys.backupsCount ?? 0))
         );
         a.append(top, mid, bot);
         return a;
@@ -756,7 +1052,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       byId('host-stats').replaceChildren(
         kpiCard('CPU Host (' + (h.cpuCores ?? '?') + ' vCPUs)', (h.cpuPercent ?? '—') + '%', 'Load 1m/5m/15m: ' + [h.load.m1, h.load.m5, h.load.m15].join(' / '), 'text-cyan-300'),
         kpiCard('Memória RAM', (h.memory.usedPercent ?? '—') + '%', fmtBytes(h.memory.usedBytes) + ' de ' + fmtBytes(h.memory.totalBytes), 'text-purple-300'),
-        kpiCard('Swap', (h.swap.usedPercent ?? '—') + '%', fmtBytes(h.swap.usedBytes) + ' de ' + fmtBytes(h.swap.totalBytes), 'text-amber-300'),
+        kpiCard('Swap (cryptswap_lvm)', (h.swap.usedPercent ?? '—') + '%', fmtBytes(h.swap.usedBytes) + ' de ' + fmtBytes(h.swap.totalBytes), 'text-amber-300'),
         kpiCard('Uptime do Servidor', fmtUptime(h.uptimeSeconds), 'Disco /: ' + (h.diskRoot.usedPercent ?? '—') + '% usado', 'text-emerald-300')
       );
       const memBox = el('div', 'space-y-1.5');
@@ -777,18 +1073,19 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       netBox.append(
         el('p', 'text-gray-300 font-semibold', 'Rede Externa'),
         el('p', 'font-mono text-gray-400', 'RX: ' + fmtBytes(h.network.rxBytesPerSec) + '/s'),
-        el('p', 'font-mono text-gray-400', 'TX: ' + fmtBytes(h.network.txBytesPerSec) + '/s')
+        el('p', 'font-mono text-gray-400', 'TX: ' + fmtBytes(h.network.txBytesPerSec) + '/s'),
+        el('p', 'font-mono text-gray-400', 'TCP ativos: ' + (h.network.tcpCurrEstab ?? '—'))
       );
       byId('host-breakdown').replaceChildren(memBox, diskBox, netBox);
       byId('host-nvme').replaceChildren(simpleTable(
-        ['Dispositivo', 'Temp.', 'Desgaste', 'Spare', 'Erros Mídia', 'Deslig. Inseguros', 'Status'],
+        ['Dispositivo', 'Temp.', 'Desgaste', 'Spare', 'Erros Mídia', 'I/O Busy', 'Status'],
         (h.nvme || []).map((n) => [
           n.device,
           (n.temperatureC ?? '—') + ' °C',
           (n.percentageUsed ?? '—') + ' %',
           (n.availableSpare ?? '—') + ' %',
           n.mediaErrors ?? '—',
-          n.unsafeShutdowns ?? '—',
+          n.ioUtilPercent !== null && n.ioUtilPercent !== undefined ? n.ioUtilPercent + '%' : '—',
           badge(n.smartOk !== false && (n.mediaErrors ?? 0) === 0, 'OK', 'ALERTA')
         ])
       ));
@@ -826,7 +1123,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
         kpiCard('Último Sucesso', b.lastSuccessTimestamp ? new Date(b.lastSuccessTimestamp * 1000).toLocaleDateString('pt-BR') : '—', fmtEpoch(b.lastSuccessTimestamp), 'text-emerald-300')
       );
       byId('backups-items').replaceChildren(simpleTable(
-        ['Banco / Dump', 'Lido', 'Novo no R2', 'Duração'],
+        ['Banco / Dump (' + (b.topItems || []).length + ')', 'Lido', 'Novo no R2', 'Duração'],
         (b.topItems || []).map((i) => [i.item, fmtBytes(i.readBytes), fmtBytes(i.newBytes), fmtDuration(i.durationSeconds)])
       ));
       byId('backups-coolify').replaceChildren(simpleTable(
@@ -843,7 +1140,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
         kpiCard('Falhas SSH (10m)', s.sshFailures10m ?? '—', 'Logins OK: ' + (s.sshLogins10m ?? '—'), (s.sshFailures10m ?? 0) > 20 ? 'text-amber-300' : 'text-white'),
         kpiCard('Logins SSH (10m)', s.sshLogins10m ?? '—', 'Apenas chave pública', 'text-cyan-300'),
         kpiCard('UID 0 Extras', s.extraUid0Accounts ?? '—', 'Esperado: 0', (s.extraUid0Accounts ?? 0) > 0 ? 'text-rose-400' : 'text-emerald-300'),
-        kpiCard('Arquivos Vigiados', s.watchedFiles ?? '—', 'Integridade host', 'text-purple-300'),
+        kpiCard('Arquivos Vigiados', s.watchedFiles ?? '—', 'Integridade FIM', 'text-purple-300'),
         kpiCard('Uso Disco (SOC)', (s.securityDiskPercent ?? '—') + '%', 'Threshold alerta: 85%', (s.securityDiskPercent ?? 0) >= 85 ? 'text-rose-400' : 'text-emerald-300')
       );
       const svcNodes = (s.services || []).map((x) => {
@@ -860,14 +1157,93 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       });
       byId('sec-hermes').replaceChildren(...(hNodes.length ? hNodes : [el('p', 'text-gray-500', 'Sem métricas Hermes.')]));
 
-      const evNodes = [...(s.summary || []).map((x) => ({ label: 'Resumo: ' + x.label, value: x.value, severity: 'info' })), ...(s.events || [])]
-        .slice(0, 20)
-        .map((e) => {
-          const r = el('div', 'flex justify-between items-center px-3 py-1.5 rounded-lg bg-gray-900/60 border border-gray-800/80 gap-2');
-          r.append(el('span', 'text-gray-200 text-[11px] truncate', e.label), el('span', 'font-mono text-gray-300 text-[11px]', e.value ?? '—'));
-          return r;
-        });
+      const allSecEvents = [
+        ...(s.summary || []).map((x) => ({ label: 'Resumo: ' + x.label, detail: x.detail || '', when: '', value: x.value })),
+        ...(s.events || [])
+      ];
+      const evNodes = allSecEvents.slice(0, 35).map((e) => {
+        const r = el('div', 'px-3 py-2 rounded-lg bg-gray-900/60 border border-gray-800/80 space-y-0.5');
+        const top = el('div', 'flex justify-between items-center gap-2');
+        top.append(
+          el('span', 'text-white font-semibold text-[11px]', e.label),
+          el('span', 'font-mono text-gray-400 text-[10px] shrink-0', e.when || ('val=' + (e.value ?? '1')))
+        );
+        r.append(top);
+        if (e.detail) r.append(el('p', 'font-mono text-[10px] text-gray-400 break-all', e.detail));
+        return r;
+      });
       byId('sec-events').replaceChildren(...(evNodes.length ? evNodes : [el('p', 'text-gray-500', 'Sem eventos recentes.')]));
+    }
+
+    function renderNetworkAndStorage(d) {
+      if (!d || !d.host) return;
+      const net = d.host.network || {};
+      const tr = d.traefik || {};
+      const sc = tr.statusRps || {};
+      byId('net-kpis').replaceChildren(
+        kpiCard('Throughput RX', fmtBytes(net.rxBytesPerSec) + '/s', 'Interface externa host', 'text-emerald-300'),
+        kpiCard('Throughput TX', fmtBytes(net.txBytesPerSec) + '/s', 'Saída host EVEO', 'text-cyan-300'),
+        kpiCard('Traefik Edge', (tr.rps ?? '—') + ' req/s', 'Latência p95: ' + (tr.p95Ms ?? '—') + ' ms', 'text-purple-300'),
+        kpiCard('TCP Sockets InUse', net.tcpInuse ?? '—', 'CurrEstab: ' + (net.tcpCurrEstab ?? '—'), 'text-white'),
+        kpiCard('HTTP 4xx / 5xx Edge', (sc.c4xx ?? 0) + ' / ' + (sc.c5xx ?? 0), '2xx/s: ' + (sc.c2xx ?? 0) + ' · 3xx/s: ' + (sc.c3xx ?? 0), (sc.c5xx ?? 0) > 1 ? 'text-rose-400' : 'text-amber-300'),
+        kpiCard('Retransmissões TCP', net.tcpRetransPerSec ?? '—', 'ListenOverflows/s: ' + (net.listenOverflowsPerSec ?? '—'), 'text-indigo-300')
+      );
+
+      byId('net-traefik').replaceChildren(simpleTable(
+        ['Router Traefik', 'Taxa (req/s)'],
+        (tr.topRouters || []).map((r) => [r.router, r.rps ?? '—'])
+      ));
+
+      const fwNodes = [
+        el('p', 'text-gray-300', 'Túnel Cloudflare PQC: cloudflared.service -> localhost:443 (X25519MLKEM768)'),
+        el('p', 'text-gray-300', 'SSH Admin Hardened: porta 2247/tcp · PasswordAuthentication=no · sntrup761x25519'),
+        el('p', 'text-gray-300', 'Borda Docker: chain DOCKER_EXT_GUARD (IPv4 + IPv6) + CROWDSEC_CHAIN ativa na DOCKER-USER'),
+        el('p', 'text-gray-400 font-mono text-[11px]', 'Traefik Proxy port 8080 fechada externamente (coleta apenas na rede interna coolify)')
+      ];
+      byId('net-firewall').replaceChildren(...fwNodes);
+
+      const h = d.host;
+      byId('storage-kpis').replaceChildren(
+        kpiCard('Disco Raiz / Usado', (h.diskRoot.usedPercent ?? '—') + '%', fmtBytes(h.diskRoot.usedBytes) + ' / ' + fmtBytes(h.diskRoot.totalBytes), 'text-amber-300'),
+        kpiCard('Memória Disponível', fmtBytes(h.memory.availableBytes), 'Shared: ' + fmtBytes(h.memory.sharedBytes), 'text-cyan-300'),
+        kpiCard('Swap (cryptswap_lvm)', (h.swap.usedPercent ?? '—') + '%', fmtBytes(h.swap.usedBytes) + ' de ' + fmtBytes(h.swap.totalBytes), 'text-purple-300'),
+        kpiCard('Bancos Monitorados', (d.containers?.databases || []).length, 'Dumps Restic OK: ' + (d.backups?.itemsOk ?? '—'), 'text-emerald-300')
+      );
+
+      const nvmeByShort = new Map((h.nvme || []).map((n) => [n.device.replace('/dev/', ''), n]));
+      byId('storage-disk-io').replaceChildren(simpleTable(
+        ['Dispositivo', 'Reads/s', 'Writes/s', 'I/O Busy %', 'Temp.', 'Desgaste %', 'SMART'],
+        (h.diskIo || []).map((io) => {
+          const sm = nvmeByShort.get(io.device);
+          return [
+            io.device,
+            io.readsPerSec ?? '—',
+            io.writesPerSec ?? '—',
+            (io.utilPercent ?? '—') + '%',
+            sm ? (sm.temperatureC ?? '—') + ' °C' : '—',
+            sm ? (sm.percentageUsed ?? '—') + ' %' : '—',
+            sm ? badge(sm.smartOk !== false, 'OK', 'ALERTA') : 'RAID'
+          ];
+        })
+      ));
+
+      byId('storage-dbs').replaceChildren(simpleTable(
+        ['Banco / Cache / Object Store', 'Sistema', 'RAM Working Set', 'CPU %'],
+        (d.containers?.databases || []).map((db) => [db.name, db.systemSlug, fmtBytes(db.memoryBytes), (db.cpuPercent ?? 0) + '%'])
+      ));
+
+      const alerts = d.alerts || [];
+      const aNodes = alerts.map((a) => {
+        const box = el('div', 'px-3 py-2 rounded-lg border ' + (a.severity === 'critical' ? 'log-row-error border-rose-500/30' : a.severity === 'warn' ? 'log-row-warn border-amber-500/30' : 'log-row-info border-gray-800'));
+        const top = el('div', 'flex justify-between items-center gap-2');
+        top.append(
+          el('span', 'text-white font-semibold text-[11px]', a.title),
+          el('span', 'font-mono text-[10px] text-gray-400 shrink-0', '[' + a.source + ']')
+        );
+        box.append(top, el('p', 'font-mono text-[10px] text-gray-400 mt-0.5 break-all', a.detail));
+        return box;
+      });
+      byId('ops-alerts-list')?.replaceChildren(...(aNodes.length ? aNodes : [el('p', 'text-emerald-300 text-xs', 'Nenhum alerta ativo nas fontes Prometheus/Blackbox/Dados/SOC.')]));
     }
 
     function renderPlatforms(d) {
@@ -988,12 +1364,13 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
         renderContainers(d);
         renderBackups(d);
         renderSecurity(d);
+        renderNetworkAndStorage(d);
         renderPlatforms(d);
         renderCatalog(d);
         const lu = byId('last-updated');
         if (lu) lu.textContent = new Date().toLocaleTimeString('pt-BR');
       } catch {
-        // Keep previous UI state if backend is momentarily unreachable
+        // Keep previous UI state
       }
     }
 
@@ -1002,7 +1379,9 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
         ['cpu', '#22d3ee'],
         ['ram', '#a78bfa'],
         ['load', '#fbbf24'],
-        ['net_rx', '#34d399']
+        ['net_rx', '#34d399'],
+        ['traefik_rps', '#f472b6'],
+        ['swap', '#818cf8']
       ];
       await Promise.all(defs.map(async ([metric, color]) => {
         try {
@@ -1012,6 +1391,181 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
           // ignore
         }
       }));
+    }
+
+    async function loadUptimeAndTempo() {
+      if (!hasDomLists) return;
+      try {
+        const [kuma, tempo] = await Promise.all([
+          getJson('/api/v1/observability/kuma').catch(() => ({ available: false, total: 0, up: 0, down: 0, monitors: [] })),
+          getJson('/api/v1/observability/tempo').catch(() => ({ available: false, traces: [] }))
+        ]);
+        const tr = lastOverview?.traefik || {};
+        byId('uptime-kpis').replaceChildren(
+          kpiCard('Monitores Kuma UP', kuma.available ? kuma.up + ' / ' + kuma.total : 'Indisponível', 'Offline: ' + (kuma.down ?? '—'), kuma.down > 0 ? 'text-rose-400' : 'text-emerald-300'),
+          kpiCard('Traefik Edge RPS', tr.rps ?? '—', '2xx/s: ' + (tr.statusRps?.c2xx ?? '—') + ' · 5xx/s: ' + (tr.statusRps?.c5xx ?? '—'), 'text-cyan-300'),
+          kpiCard('Latência p95 Edge', (tr.p95Ms ?? '—') + ' ms', 'Janela 5m Traefik', 'text-purple-300'),
+          kpiCard('Grafana Tempo Traces', tempo.available ? (tempo.traces?.length ?? 0) : 'Indisponível', 'OTel Collector -> Tempo:3200', 'text-amber-300')
+        );
+        byId('uptime-kuma-table').replaceChildren(simpleTable(
+          ['Monitor', 'Tipo', 'Alvo', 'Ping', 'Uptime 24h', 'Status', 'Mensagem'],
+          (kuma.monitors || []).map((m) => [
+            m.name,
+            m.type,
+            m.target,
+            m.pingMs !== null && m.pingMs !== undefined ? m.pingMs + 'ms' : '—',
+            m.uptime24h !== null && m.uptime24h !== undefined ? m.uptime24h + '%' : '—',
+            badge(m.status === 'up', 'UP', m.status === 'pending' ? 'PEND' : 'DOWN'),
+            m.message || 'OK'
+          ])
+        ));
+        byId('uptime-traefik-routers').replaceChildren(simpleTable(
+          ['Router Traefik', 'req/s'],
+          (tr.topRouters || []).map((r) => [r.router, r.rps ?? '—'])
+        ));
+        byId('uptime-tempo-traces').replaceChildren(simpleTable(
+          ['Trace ID', 'Serviço', 'Operação', 'Duração', 'Spans'],
+          (tempo.traces || []).map((t) => [t.traceId.slice(0, 12), t.service, t.operation, (t.durationMs ?? '—') + 'ms', t.spans ?? '—'])
+        ));
+      } catch {
+        // ignore
+      }
+    }
+
+    async function loadSecurityLive() {
+      if (!hasDomLists) return;
+      try {
+        const res = await getJson('/api/v1/security/live');
+        if (!res.available || !res.live) {
+          byId('sec-live-summary').textContent = 'Ops-agent indisponível: ' + (res.error || 'verifique OPS_AGENT_TOKEN');
+        } else {
+          const live = res.live;
+          const cs = live.crowdsec || {};
+          const f2b = live.fail2ban || {};
+          const fw = live.firewall || {};
+          byId('sec-live-summary').textContent =
+            'CrowdSec decisões: ' + (cs.activeDecisionsCount ?? 0) +
+            ' (bouncers: ' + (cs.bouncers?.length ?? 0) + ', chain drops: ' + (cs.chainBlockedPackets ?? 0) + ')' +
+            ' | Fail2ban sshd: ' + (f2b.currentlyBanned ?? 0) + ' ban(s), falhas totais: ' + (f2b.totalFailed ?? 0) +
+            ' | DOCKER_EXT_GUARD drops: ' + (fw.dockerExtGuardDrops ?? 0);
+
+          const maint = live.maintenance || {};
+          byId('sec-maint-status').textContent = maint.ate
+            ? 'Manutenção ativa até ' + new Date(maint.ate * 1000).toLocaleString('pt-BR')
+            : 'Modo vigilância normal (sem janela de manutenção ativa)';
+
+          const csNodes = [];
+          for (const dec of (cs.decisions || []).slice(0, 20)) {
+            const row = el('div', 'flex justify-between items-center gap-2 px-3 py-1.5 rounded-lg bg-gray-900/60 border border-gray-800/80');
+            row.append(
+              el('span', 'font-mono text-rose-300', dec.value + ' (' + dec.duration + ')'),
+              el('span', 'text-gray-400 truncate', dec.scenario || dec.origin),
+              actionButton('Desbanir', 'px-2 py-0.5 rounded bg-emerald-600/70 hover:bg-emerald-600 text-white text-[10px]', () => {
+                runSecurityAction({ action: 'crowdsec_unban', ip: String(dec.value) }, 'Desbanir ' + dec.value);
+              })
+            );
+            csNodes.push(row);
+          }
+          for (const ip of (f2b.bannedIps || [])) {
+            const row = el('div', 'flex justify-between items-center gap-2 px-3 py-1.5 rounded-lg bg-gray-900/60 border border-amber-500/30');
+            row.append(
+              el('span', 'font-mono text-amber-300', 'Fail2ban SSH: ' + ip),
+              actionButton('Desbanir SSH', 'px-2 py-0.5 rounded bg-cyan-600/70 hover:bg-cyan-600 text-white text-[10px]', () => {
+                runSecurityAction({ action: 'fail2ban_unban', ip }, 'Desbanir Fail2ban ' + ip);
+              })
+            );
+            csNodes.push(row);
+          }
+          for (const al of (cs.alerts || []).slice(0, 10)) {
+            const row = el('div', 'px-3 py-1.5 rounded-lg bg-gray-900/60 border border-gray-800/80 text-[11px]');
+            row.append(el('span', 'font-mono text-purple-300', '[' + (al.country || '?') + ' ' + (al.sourceIp || '—') + '] '), el('span', 'text-gray-300', al.scenario || 'alert'));
+            csNodes.push(row);
+          }
+          for (const kl of (fw.recentBlocks || []).slice(0, 8)) {
+            csNodes.push(el('div', 'px-2.5 py-1 rounded bg-gray-950/60 border border-gray-800/70 font-mono text-[10px] text-gray-400 break-all', kl));
+          }
+          byId('sec-crowdsec-live').replaceChildren(...(csNodes.length ? csNodes : [el('p', 'text-gray-500', 'Nenhum banimento local ou bloqueio recente.')]));
+        }
+
+        const secLogNodes = (res.logs || []).map((entry) => {
+          const row = el('div', 'px-2.5 py-1.5 rounded log-row-' + (entry.level === 'error' ? 'error' : entry.level === 'warn' ? 'warn' : 'info'));
+          const meta = el('div', 'flex gap-2 text-[10px] text-gray-400');
+          meta.append(el('span', 'text-gray-500', entry.ts.replace('T', ' ').slice(0, 19)), el('span', 'text-rose-300', entry.container));
+          row.append(meta, el('div', 'text-gray-200 break-all', entry.line));
+          return row;
+        });
+        byId('sec-loki-logs').replaceChildren(...(secLogNodes.length ? secLogNodes : [el('p', 'text-gray-500', 'Sem eventos SSH/HTTP de ameaça recentes no Loki.')]));
+      } catch {
+        // ignore
+      }
+    }
+
+    async function loadOpsLive() {
+      if (!hasDomLists) return;
+      try {
+        const res = await getJson('/api/v1/ops/live');
+        const live = res.live;
+        if (res.available && live) {
+          const mem = live.memory || {};
+          byId('ops-kpis').replaceChildren(
+            kpiCard('Containers Running', live.containersRunning + ' / ' + live.containersTotal, 'Anomalias: ' + (live.anomalies?.length ?? 0), live.anomalies?.length ? 'text-amber-300' : 'text-emerald-300'),
+            kpiCard('Systemd Failed', (live.failedServices?.length ?? 0), 'Unidades com falha', (live.failedServices?.length ?? 0) > 0 ? 'text-rose-400' : 'text-emerald-300'),
+            kpiCard('Alertas Ativos', (lastOverview?.alerts || []).filter((x) => x.severity !== 'info').length, 'Prometheus + Blackbox + Dados', 'text-amber-300'),
+            kpiCard('RAM Disponível Host', fmtBytes(mem.available), 'Swap usada: ' + fmtBytes(mem.swapUsed), 'text-cyan-300'),
+            kpiCard('Watchdog IPMI', String(live.watchdog || '').includes('Started/Running') ? 'ARMADO' : 'VERIFICAR', 'Reset hardware 120s', 'text-emerald-300'),
+            kpiCard('Registros Auditoria', (res.audit?.length ?? 0), 'Tabela ops_audit_log', 'text-purple-300')
+          );
+          byId('ops-watchdog-info').textContent = 'IPMI Watchdog: ' + String(live.watchdog || '—').replace(/\\s+/g, ' ').slice(0, 140);
+
+          const anomNodes = (live.anomalies || []).map((c) => {
+            const box = el('div', 'flex flex-wrap justify-between items-center gap-2 px-3 py-2 rounded-lg bg-gray-900/60 border border-amber-500/30');
+            const left = el('div', 'min-w-0 flex-1');
+            left.append(el('p', 'font-mono text-white font-semibold truncate', c.name), el('p', 'font-mono text-[10px] text-amber-300', c.status));
+            const btns = el('div', 'flex gap-1.5 shrink-0');
+            btns.append(
+              actionButton('Logs', 'px-2 py-1 rounded bg-gray-800 hover:bg-gray-700 text-gray-200 text-[10px]', () => {
+                runOpsAction({ action: 'container_logs', container: c.name, tail: 80 }, 'Logs ' + c.name);
+              }),
+              actionButton('Reiniciar', 'px-2 py-1 rounded bg-amber-600/80 hover:bg-amber-600 text-white text-[10px] font-semibold', () => {
+                const needsConfirm = /(postgres|timescale|redis|neo4j|db|minio|zljexo7)/i.test(c.name);
+                if (!confirmDangerous('Confirmar reinício do container "' + c.name + '"?')) return;
+                runOpsAction({ action: 'container_restart', container: c.name, ...(needsConfirm ? { confirm: 'CONFIRMAR' } : {}) }, 'Reiniciar ' + c.name);
+              })
+            );
+            box.append(left, btns);
+            return box;
+          });
+          byId('ops-anomalies').replaceChildren(...(anomNodes.length ? anomNodes : [el('p', 'text-emerald-300', 'Todos os containers essenciais em execução normal.')]));
+
+          const failNodes = (live.failedServices || []).map((s) => el('p', 'font-mono text-rose-300 text-[11px] bg-rose-500/10 px-2.5 py-1 rounded border border-rose-500/25', s));
+          byId('ops-failed-services').replaceChildren(...(failNodes.length ? failNodes : [el('p', 'text-emerald-300 text-[11px]', 'Nenhuma unidade systemd com falha reportada.')]));
+
+          const sigNodes = (live.hermesSignatures || []).slice(0, 10).map((sg) => {
+            const d = el('div', 'px-2.5 py-1.5 rounded bg-gray-900/60 border border-gray-800/80 font-mono text-gray-300 flex justify-between gap-2');
+            d.append(el('span', 'truncate', sg.signature), el('span', 'text-gray-500 shrink-0', (sg.count ?? 1) + 'x'));
+            return d;
+          });
+          byId('ops-hermes-sigs').replaceChildren(...(sigNodes.length ? sigNodes : [el('p', 'text-gray-500', 'Sem assinaturas recentes.')]));
+        } else {
+          byId('ops-anomalies').textContent = 'Ops-agent indisponível: ' + (res.error || 'verifique OPS_AGENT_TOKEN');
+        }
+
+        byId('ops-audit-table').replaceChildren(simpleTable(
+          ['Data/Hora', 'Categoria', 'Ação', 'Alvo', 'IP', 'Status', 'Duração', 'Resumo'],
+          (res.audit || []).map((row) => [
+            new Date(row.createdAt).toLocaleString('pt-BR'),
+            row.category,
+            row.action,
+            row.target,
+            row.actorIp,
+            badge(row.ok, 'OK', 'FALHA (' + row.statusCode + ')'),
+            (row.durationMs ?? 0) + 'ms',
+            String(row.outputExcerpt || '').replace(/\\s+/g, ' ').slice(0, 90)
+          ])
+        ));
+      } catch {
+        // ignore
+      }
     }
 
     async function loadLogs() {
@@ -1058,6 +1612,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       currentSystemSlug = slug;
       byId('sys-slug-crumb').textContent = slug;
       byId('sys-title').textContent = 'Carregando ' + slug + '…';
+      byId('sys-ops-output')?.classList.add('hidden');
       try {
         const d = await getJson('/api/v1/observability/systems/' + encodeURIComponent(slug));
         byId('sys-title').textContent = d.system.name;
@@ -1069,27 +1624,52 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
         } else {
           gBtn.classList.add('hidden');
         }
+        const totalBkp = (d.backups?.length || 0) + (d.coolifyBackups?.length || 0);
         byId('sys-kpis').replaceChildren(
           kpiCard('Containers Ativos', d.summary.containersCount, 'Categoria: ' + d.system.category, 'text-cyan-300'),
           kpiCard('RAM Total (Working Set)', fmtBytes(d.summary.totalMemoryBytes), 'Soma cAdvisor ao vivo', 'text-purple-300'),
           kpiCard('CPU Total', (d.summary.totalCpuPercent ?? 0) + '%', 'Taxa 2m (vCPUs)', 'text-amber-300'),
-          kpiCard('Backups Associados', (d.backups || []).length, 'Restic R2 (última exec.)', 'text-emerald-300')
+          kpiCard('Backups Associados', totalBkp, 'Restic R2 + Coolify S3', 'text-emerald-300')
         );
         byId('sys-containers').replaceChildren(simpleTable(
-          ['Container', 'Ambiente', 'RAM', 'CPU %', 'Rede RX/s', 'Rede TX/s'],
-          (d.containers || []).map((c) => [
-            c.name,
-            c.environment,
-            fmtBytes(c.memoryBytes),
-            (c.cpuPercent ?? 0) + '%',
-            fmtBytes(c.rxBytesPerSec) + '/s',
-            fmtBytes(c.txBytesPerSec) + '/s'
-          ])
+          ['Container', 'Ambiente', 'RAM', 'CPU %', 'RX/s', 'TX/s', 'Ações'],
+          (d.containers || []).map((c) => {
+            const act = el('div', 'flex gap-1.5');
+            act.append(
+              actionButton('Logs', 'px-2 py-0.5 rounded bg-gray-800 hover:bg-gray-700 text-gray-200 text-[10px]', () => {
+                runOpsAction({ action: 'container_logs', container: c.name, tail: 80 }, 'Logs ' + c.name, 'sys-ops-output');
+              }),
+              actionButton('Reiniciar', 'px-2 py-0.5 rounded bg-amber-600/80 hover:bg-amber-600 text-white text-[10px]', () => {
+                const needsConfirm = /(postgres|timescale|redis|neo4j|db|minio|zljexo7)/i.test(c.name);
+                if (!confirmDangerous('Confirmar reinício de "' + c.name + '"?')) return;
+                runOpsAction({ action: 'container_restart', container: c.name, ...(needsConfirm ? { confirm: 'CONFIRMAR' } : {}) }, 'Reiniciar ' + c.name, 'sys-ops-output');
+              })
+            );
+            return [
+              c.name,
+              c.environment,
+              fmtBytes(c.memoryBytes),
+              (c.cpuPercent ?? 0) + '%',
+              fmtBytes(c.rxBytesPerSec) + '/s',
+              fmtBytes(c.txBytesPerSec) + '/s',
+              act
+            ];
+          })
         ));
-        byId('sys-backups').replaceChildren(simpleTable(
-          ['Dump / Banco', 'Lido', 'Novo no R2', 'Duração'],
-          (d.backups || []).map((b) => [b.item, fmtBytes(b.readBytes), fmtBytes(b.newBytes), fmtDuration(b.durationSeconds)])
-        ));
+        const bNodes = [
+          simpleTable(
+            ['Dump / Banco Restic R2', 'Lido', 'Novo no R2', 'Duração'],
+            (d.backups || []).map((b) => [b.item, fmtBytes(b.readBytes), fmtBytes(b.newBytes), fmtDuration(b.durationSeconds)])
+          )
+        ];
+        if ((d.coolifyBackups || []).length) {
+          bNodes.push(simpleTable(
+            ['Rotina Coolify S3', 'Último Sucesso', 'Status'],
+            d.coolifyBackups.map((cb) => [cb.database, fmtEpoch(cb.lastSuccessTimestamp), badge(!cb.lastFailed, 'OK', 'FALHA')])
+          ));
+        }
+        byId('sys-backups').replaceChildren(...bNodes);
+
         const logNodes = (d.logs || []).map((entry) => {
           const row = el('div', 'px-2.5 py-1.5 rounded log-row-' + (entry.level === 'error' ? 'error' : entry.level === 'warn' ? 'warn' : 'info'));
           const meta = el('div', 'flex flex-wrap gap-2 text-[10px] text-gray-400');
@@ -1098,7 +1678,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
           row.append(meta, msg);
           return row;
         });
-        byId('sys-logs').replaceChildren(...(logNodes.length ? logNodes : [el('p', 'text-gray-500', 'Sem logs no Loki na última 1h para este sistema.')]));
+        byId('sys-logs').replaceChildren(...(logNodes.length ? logNodes : [el('p', 'text-gray-500', 'Sem logs no Loki nos últimos 7 dias para este sistema.')]));
       } catch {
         byId('sys-title').textContent = 'Erro ao carregar sistema ' + slug;
       }
@@ -1126,6 +1706,9 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
         history.pushState({ tab }, '', pushPath);
       }
       if (tab === 'logs') loadLogs();
+      else if (tab === 'uptime') loadUptimeAndTempo();
+      else if (tab === 'security') loadSecurityLive();
+      else if (tab === 'incidents') loadOpsLive();
     }
 
     async function refresh() {
@@ -1133,7 +1716,10 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       if (hasDomLists) {
         await Promise.all([loadOverview(), loadSeries()]);
         if (currentTab === 'logs') await loadLogs();
-        if (currentTab === 'system' && currentSystemSlug) await loadSystemDetail(currentSystemSlug);
+        else if (currentTab === 'uptime') await loadUptimeAndTempo();
+        else if (currentTab === 'security') await loadSecurityLive();
+        else if (currentTab === 'incidents') await loadOpsLive();
+        else if (currentTab === 'system' && currentSystemSlug) await loadSystemDetail(currentSystemSlug);
       }
       if (refreshTimer) clearTimeout(refreshTimer);
       if (autoEnabled) refreshTimer = setTimeout(refresh, 15000);
@@ -1164,6 +1750,12 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
         a.addEventListener('click', (e) => {
           e.preventDefault();
           setTab(a.dataset.navTab, a.getAttribute('href'));
+        });
+      });
+      document.querySelectorAll('.ops-hermes-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const p = btn.dataset.hermesProject;
+          runOpsAction({ action: 'hermes_check', project: p }, 'Guardião Hermes: ' + p);
         });
       });
       byId('sys-back')?.addEventListener('click', (e) => {
@@ -1199,6 +1791,68 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       byId('btn-fetch-logs')?.addEventListener('click', loadLogs);
       byId('log-query')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') loadLogs(); });
       byId('container-filter')?.addEventListener('input', () => { if (lastOverview) renderContainers(lastOverview); });
+
+      byId('btn-reload-uptime')?.addEventListener('click', loadUptimeAndTempo);
+      byId('btn-reload-sec')?.addEventListener('click', loadSecurityLive);
+      byId('btn-reload-ops')?.addEventListener('click', loadOpsLive);
+
+      // Cybersecurity controls
+      byId('btn-sec-cs-ban')?.addEventListener('click', () => {
+        const ip = (byId('sec-ip-input')?.value || '').trim();
+        const duration = byId('sec-ban-duration')?.value || '4h';
+        const reason = (byId('sec-ban-reason')?.value || 'painel-360-manual').trim();
+        if (!ip || !confirmDangerous('Confirmar banimento no CrowdSec do IP/CIDR "' + ip + '" por ' + duration + '?')) return;
+        runSecurityAction({ action: 'crowdsec_ban', ip, duration, reason }, 'CrowdSec Ban ' + ip);
+      });
+      byId('btn-sec-cs-unban')?.addEventListener('click', () => {
+        const ip = (byId('sec-ip-input')?.value || '').trim();
+        if (!ip) return;
+        runSecurityAction({ action: 'crowdsec_unban', ip }, 'CrowdSec Unban ' + ip);
+      });
+      byId('btn-sec-f2b-ban')?.addEventListener('click', () => {
+        const ip = (byId('sec-ip-input')?.value || '').trim();
+        if (!ip || !confirmDangerous('Confirmar banimento Fail2ban SSH do IP "' + ip + '"?')) return;
+        runSecurityAction({ action: 'fail2ban_ban', ip }, 'Fail2ban Ban ' + ip);
+      });
+      byId('btn-sec-f2b-unban')?.addEventListener('click', () => {
+        const ip = (byId('sec-ip-input')?.value || '').trim();
+        if (!ip) return;
+        runSecurityAction({ action: 'fail2ban_unban', ip }, 'Fail2ban Unban ' + ip);
+      });
+      byId('btn-sec-pqc')?.addEventListener('click', () => runSecurityAction({ action: 'pqc_audit' }, 'Auditoria PQC Enterprise'));
+      byId('btn-sec-cf-sync')?.addEventListener('click', () => runSecurityAction({ action: 'cloudflare_sync' }, 'Sync CIDRs Cloudflare'));
+      byId('btn-sec-maint-30m')?.addEventListener('click', () => runSecurityAction({ action: 'sec_maintenance', window: '30m' }, 'Manutenção 30m'));
+      byId('btn-sec-maint-2h')?.addEventListener('click', () => runSecurityAction({ action: 'sec_maintenance', window: '2h' }, 'Manutenção 2h'));
+      byId('btn-sec-maint-end')?.addEventListener('click', () => runSecurityAction({ action: 'sec_maintenance', window: 'fim' }, 'Encerrar Manutenção'));
+      byId('btn-sec-accept')?.addEventListener('click', () => {
+        if (!confirmDangerous('Aceitar a nova linha de base de arquivos/portas/containers (--aceitar)?')) return;
+        runSecurityAction({ action: 'sec_accept_baseline', confirm: 'CONFIRMAR' }, 'Aceitar Baseline SOC');
+      });
+
+      // Remediation & backup controls
+      byId('btn-ops-restart-svc')?.addEventListener('click', () => {
+        const svc = byId('ops-service-select')?.value;
+        if (!svc || !confirmDangerous('Confirmar reinício do serviço "' + svc + '.service"?')) return;
+        runOpsAction({ action: 'service_restart', service: svc, confirm: 'CONFIRMAR' }, 'Reiniciar ' + svc + '.service');
+      });
+      byId('btn-ops-prune')?.addEventListener('click', () => {
+        if (!confirmDangerous('Executar Docker Prune Seguro (imagens dangling e cache >24h, SEM volumes)?')) return;
+        runOpsAction({ action: 'docker_prune_safe', confirm: 'CONFIRMAR' }, 'Docker Prune Seguro');
+      });
+      byId('btn-ops-journal')?.addEventListener('click', () => {
+        if (!confirmDangerous('Reduzir logs antigos do journald para 500M?')) return;
+        runOpsAction({ action: 'journal_vacuum', confirm: 'CONFIRMAR' }, 'Journald Vacuum 500M');
+      });
+      byId('btn-ops-unlock')?.addEventListener('click', () => {
+        if (!confirmDangerous('Desbloquear locks órfãos do Restic (abortado se houver processo ativo)?')) return;
+        runOpsAction({ action: 'restic_unlock', confirm: 'CONFIRMAR' }, 'Restic Unlock Seguro');
+      });
+      byId('btn-bkp-factory')?.addEventListener('click', () => runOpsAction({ action: 'backup_trigger', target: 'ars-factory-restic' }, 'Backup Ars Factory Restic', 'backups-ops-output'));
+      byId('btn-bkp-colibri')?.addEventListener('click', () => runOpsAction({ action: 'backup_trigger', target: 'backup-colibri-pg' }, 'Backup Colibri PG', 'backups-ops-output'));
+      byId('btn-bkp-unlock')?.addEventListener('click', () => {
+        if (!confirmDangerous('Executar Restic Unlock Seguro?')) return;
+        runOpsAction({ action: 'restic_unlock', confirm: 'CONFIRMAR' }, 'Restic Unlock Seguro', 'backups-ops-output');
+      });
     }
 
     byId('new-task')?.addEventListener('click', () => submitDemo('tasks', 'Nome da tarefa de demonstração'));

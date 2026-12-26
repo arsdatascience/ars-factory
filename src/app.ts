@@ -10,6 +10,7 @@ import { buildRoutes } from "./routes/builds.js";
 import { healthRoutes } from "./routes/health.js";
 import { metricsRoutes } from "./routes/metrics.js";
 import { observabilityRoutes } from "./routes/observability.js";
+import { opsRoutes } from "./routes/ops.js";
 import { taskRoutes } from "./routes/tasks.js";
 import { getSystemDefinition, getViewDefinition } from "./services/observability.js";
 import { renderDashboardHtml, type InitialRouteState } from "./ui.js";
@@ -74,6 +75,7 @@ app.route("/", metricsRoutes);
 app.route("/api/v1", taskRoutes);
 app.route("/api/v1", buildRoutes);
 app.route("/", observabilityRoutes);
+app.route("/", opsRoutes);
 
 app.notFound((c) => c.json({ error: "Not Found" }, 404));
 app.onError((err, c) => {

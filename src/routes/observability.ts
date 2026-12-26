@@ -15,7 +15,7 @@ import {
 export const observabilityRoutes = new Hono();
 
 const seriesQuerySchema = z.object({
-  metric: z.enum(["cpu", "ram", "disk", "load", "net_rx", "net_tx"]).default("cpu"),
+  metric: z.enum(["cpu", "ram", "disk", "load", "net_rx", "net_tx", "swap", "traefik_rps", "disk_io"]).default("cpu"),
   range: z.enum(["1h", "6h", "24h"]).default("1h")
 });
 

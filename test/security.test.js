@@ -121,4 +121,64 @@ test("observability endpoints enforce strict parameter allowlists and expose ful
   assert.equal((await app.request("/visoes/nao-existe", { headers: { Authorization: auth } })).status, 404);
   assert.equal((await app.request("/sistemas/nao-existe", { headers: { Authorization: auth } })).status, 404);
   assert.equal((await app.request("/api/v1/observability/systems/nao-existe", { headers })).status, 404);
+
+  for (const [slug, expectedTab] of [
+    ["uptime-tracing", "uptime"],
+    ["network-pqc", "network"],
+    ["databases-storage", "storage"],
+    ["hermes-alerts", "incidents"]
+  ]) {
+    const vRes = await app.request("/visoes/" + slug, { headers: { Authorization: auth } });
+    assert.equal(vRes.status, 200, slug);
+    assert.ok((await vRes.text()).includes('data-initial-tab="' + expectedTab + '"'));
+  }
+});
+
+test("remediation and cybersecurity routes enforce auth, metrics isolation, schema allowlists, and brute-force lockout", async () => {
+  const headers = { Authorization: "Bearer " + token, "Content-Type": "application/json" };
+  const metricsHeaders = { Authorization: "Bearer " + metricsToken };
+
+  for (const [path, method] of [
+    ["/api/v1/observability/kuma", "GET"],
+    ["/api/v1/observability/tempo", "GET"],
+    ["/api/v1/security/live", "GET"],
+    ["/api/v1/security/actions", "POST"],
+    ["/api/v1/ops/live", "GET"],
+    ["/api/v1/ops/actions", "POST"],
+    ["/api/v1/ops/audit", "GET"],
+    ["/visoes/hermes-alerts", "GET"]
+  ]) {
+    assert.equal((await app.request(path, { method })).status, 401, "unauth " + path);
+    assert.equal((await app.request(path, { method, headers: metricsHeaders })).status, 401, "metrics-token " + path);
+  }
+
+  for (const badPayload of [
+    { action: "crowdsec_ban", ip: "1.2.3.4; rm -rf /", duration: "4h" },
+    { action: "sec_accept_baseline", confirm: "no" },
+    { action: "shell_exec", cmd: "id" }
+  ]) {
+    const r = await app.request("/api/v1/security/actions", { method: "POST", headers, body: JSON.stringify(badPayload) });
+    assert.equal(r.status, 400);
+  }
+
+  for (const badOps of [
+    { action: "service_restart", service: "ssh;id", confirm: "CONFIRMAR" },
+    { action: "container_logs", container: "../../etc/passwd" },
+    { action: "docker_prune_safe" }
+  ]) {
+    const r = await app.request("/api/v1/ops/actions", { method: "POST", headers, body: JSON.stringify(badOps) });
+    assert.equal(r.status, 400);
+  }
+
+  // Verify per-IP auth brute-force rate limit trips HTTP 429 cleanly
+  const attackerHeader = { "X-Forwarded-For": "203.0.113.99" };
+  let lockedOut = false;
+  for (let i = 0; i < 45; i++) {
+    const r = await app.request("/api/v1/tasks", { headers: { ...attackerHeader, Authorization: "Bearer bad-guess" } });
+    if (r.status === 429) {
+      lockedOut = true;
+      break;
+    }
+  }
+  assert.equal(lockedOut, true);
 });

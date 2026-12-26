@@ -17,11 +17,14 @@ export const config = {
   observability: {
     prometheusUrl: (process.env.PROMETHEUS_URL || "http://prometheus-uenauovgxblihpw9qyn2juln:9090").replace(/\/+$/, ""),
     lokiUrl: (process.env.LOKI_URL || "http://loki-uenauovgxblihpw9qyn2juln:3100").replace(/\/+$/, ""),
+    tempoUrl: (process.env.TEMPO_URL || "http://tempo-uenauovgxblihpw9qyn2juln:3200").replace(/\/+$/, ""),
     grafanaInternalUrl: (process.env.GRAFANA_INTERNAL_URL || "http://grafana-uenauovgxblihpw9qyn2juln:3000").replace(/\/+$/, ""),
     uptimeKumaInternalUrl: (process.env.UPTIME_KUMA_INTERNAL_URL || "http://uptime-kuma-uenauovgxblihpw9qyn2juln:3001").replace(/\/+$/, ""),
     grafanaPublicUrl: (process.env.GRAFANA_PUBLIC_URL || "https://grafana.arsdatascience.com").replace(/\/+$/, ""),
     uptimeKumaPublicUrl: (process.env.UPTIME_KUMA_PUBLIC_URL || "https://uptime.arsdatascience.com").replace(/\/+$/, ""),
     coolifyPublicUrl: (process.env.COOLIFY_PUBLIC_URL || "https://coolify.arsdatascience.com").replace(/\/+$/, ""),
+    opsAgentUrl: (process.env.OPS_AGENT_URL || "http://10.0.1.1:9455").replace(/\/+$/, ""),
+    opsAgentToken: process.env.OPS_AGENT_TOKEN || "",
     requestTimeoutMs: 4500
   }
 };

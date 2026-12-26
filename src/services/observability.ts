@@ -119,6 +119,21 @@ const SERIES_EXPRESSIONS = {
     label: "Rede TX (MB/s)",
     unit: "MB/s",
     expr: 'sum(rate(node_network_transmit_bytes_total{device!~"lo|veth.*|docker.*|br-.*"}[2m])) / 1048576'
+  },
+  swap: {
+    label: "Swap Usada (%)",
+    unit: "%",
+    expr: "(1 - (node_memory_SwapFree_bytes / clamp_min(node_memory_SwapTotal_bytes, 1))) * 100"
+  },
+  traefik_rps: {
+    label: "Traefik Edge (req/s)",
+    unit: "req/s",
+    expr: "sum(rate(traefik_entrypoint_requests_total[2m]))"
+  },
+  disk_io: {
+    label: "NVMe I/O Busy (%)",
+    unit: "%",
+    expr: 'avg(rate(node_disk_io_time_seconds_total{device=~"nvme.*"}[2m])) * 100'
   }
 } as const;
 
@@ -166,10 +181,190 @@ export function getMonitoringCatalog() {
     { name: "Uptime Kuma", container: "uptime-kuma-uenauovgxblihpw9qyn2juln", role: "Monitoramento de Uptime & SLAs" },
     { name: "Loki & Promtail", container: "loki-uenauovgxblihpw9qyn2juln", role: "Central de Agregação de Logs" },
     { name: "cAdvisor & Node Exporter", container: "cadvisor-uenauovgxblihpw9qyn2juln", role: "Telemetria de Hardware e Containers" },
-    { name: "Tempo & OpenTelemetry", container: "tempo-uenauovgxblihpw9qyn2juln", role: "Tracing distribuído de chamadas" }
+    { name: "Tempo & OpenTelemetry", container: "tempo-uenauovgxblihpw9qyn2juln", role: "Tracing distribuído de chamadas" },
+    { name: "Ars Ops Agent", container: "systemd:ars-ops-agent.service", role: "Ponte isolada 10.0.1.1:9455 (Correções & Cibersegurança)" }
   ];
 
   return { principal, grafanaDashboards, coolifyNative, observabilityStack: stack };
+}
+
+export interface ViewDefinition {
+  slug: string;
+  tab: string;
+  title: string;
+  description: string;
+}
+
+export const VIEW_DEFINITIONS: ViewDefinition[] = [
+  { slug: "visao-360", tab: "overview", title: "Visão 360° Executiva", description: "Consolidado em tempo real de host, containers, backups, segurança, edge e incidentes." },
+  { slug: "host-nvme", tab: "host", title: "Host & NVMe (Node Exporter)", description: "80 vCPUs, memória RAM, swap, disco raiz, rede e saúde SMART NVMe." },
+  { slug: "containers", tab: "containers", title: "Containers Docker (cAdvisor)", description: "Consumo por projeto e top containers por CPU e memória." },
+  { slug: "backups-r2", tab: "backups", title: "Backups Restic (R2) & Coolify S3", description: "Todos os 29 bancos Restic no Cloudflare R2, deduplicação e rotinas S3." },
+  { slug: "logs-loki", tab: "logs", title: "Central de Logs (Loki)", description: "Busca ao vivo por fonte (docker, backup, security, system) e severidade." },
+  { slug: "soc-seguranca", tab: "security", title: "SOC & Cibersegurança", description: "CrowdSec IPS, Fail2ban, SSH, integridade PQC e bloqueio ativo de invasões." },
+  { slug: "uptime-tracing", tab: "uptime", title: "Uptime Kuma, Tempo & Traefik", description: "Monitores Uptime Kuma, traces Tempo/OTel e métricas HTTP do Traefik." },
+  { slug: "network-pqc", tab: "network", title: "Rede, Borda Cloudflare & PQC", description: "Tráfego RX/TX, sockets TCP, rotas HTTP do edge, firewall DOCKER_EXT_GUARD e PQC." },
+  { slug: "databases-storage", tab: "storage", title: "Bancos & Storage NVMe", description: "Inventário dos bancos, idade de backup R2/S3, IOPS NVMe e pressão de swap." },
+  { slug: "hermes-alerts", tab: "incidents", title: "Incidentes, Hermes & Correções", description: "Motor de alertas ativos, Guardiões Hermes, ações corretivas e trilha de auditoria." },
+  { slug: "plataformas-360", tab: "platforms", title: "Plataformas 360 & Uptime", description: "Sondas HTTP/SSL Blackbox, frescor de dados e ecossistemas." },
+  { slug: "ars-factory", tab: "factory", title: "Ars Factory (Mission Control)", description: "Fila de tarefas, builds RPA e métricas do runtime Node.js." },
+  { slug: "catalogo", tab: "catalog", title: "Catálogo Completo", description: "Links diretos para Grafana, Uptime Kuma, Coolify, visões e sistemas." }
+];
+
+export interface SystemDefinition {
+  slug: string;
+  name: string;
+  description: string;
+  category: "core" | "platform" | "ai" | "infra";
+  projects: string[];
+  extraContainerRegex?: string;
+  excludeContainerRegex?: string;
+  lokiProjectRegex: string;
+  backupHint: string[];
+  grafanaPath?: string;
+}
+
+export const SYSTEM_DEFINITIONS: SystemDefinition[] = [
+  {
+    slug: "tempo-agro",
+    name: "Tempo Agro / AgroIntel",
+    description: "Plataforma agrícola, ingestão climática, satélite GOES, TimescaleDB 291 GB e agentes.",
+    category: "platform",
+    projects: ["tempo-agro"],
+    extraContainerRegex: "^agro-goes-.*",
+    lokiProjectRegex: "tempo-agro",
+    backupHint: ["euugx1qb7ubgu5iejpwsteb7", "a25cpkaxdtpt4lxw8il9bsrz", "casv4rh5nreeirfe4rfpg3qp"],
+    grafanaPath: "/d/agrointel-platform-360/"
+  },
+  {
+    slug: "legalpro-360",
+    name: "LegalPro 360 & Eveo",
+    description: "Ecossistema jurídico (produção, staging, tunnel frontend, OCR edital, TimescaleDB e workers).",
+    category: "platform",
+    projects: ["legalpro-360", "legalpro-eveo-production", "legalpro-eveo-staging"],
+    extraContainerRegex: "^legalpro-.*",
+    lokiProjectRegex: "legalpro-360|legalpro-eveo-production|legalpro-eveo-staging",
+    backupHint: ["dtxp5g8el5gllrzvmk6r1s8f", "zazepwplvrniyg9m83mpdu83", "lcy6xe4vfqlt9dmtappoeycj"]
+  },
+  {
+    slug: "contdigital",
+    name: "ContDigital",
+    description: "Plataforma contábil (microsserviços, BaaS, fiscal, gestão, Postgres lógico, Neo4j e Blackbox).",
+    category: "platform",
+    projects: ["contdigital"],
+    extraContainerRegex: "^contdigital-(production|staging)-.*",
+    lokiProjectRegex: "contdigital",
+    backupHint: ["s4mjtjtj9xrvhfnvllrjo4u2", "6imgkypmu2f5hzkc0ignk6xe", "contdigital"],
+    grafanaPath: "/d/contdigital-platform-360/"
+  },
+  {
+    slug: "sistema-insight",
+    name: "Sistema Insight",
+    description: "Análise clínica, genômica, Research Ext, MinIO KMS e bancos TimescaleDB (150 GB + 40 GB).",
+    category: "platform",
+    projects: ["sistema-insight"],
+    extraContainerRegex: "^(insight-|research-ext-|validation-|server-|clinicas-).*",
+    lokiProjectRegex: "sistema-insight",
+    backupHint: ["irudk2qrr5uwyaem2kwdrp4k", "x2cdsnxppl42hsmxeemayns0", "insight-analitico", "vzwvw97tjovwirdxi10tqdzr", "insight-neo4j", "research-ext-staging"]
+  },
+  {
+    slug: "aios-ars-matraix",
+    name: "AIOS-Ars & MatrAIx",
+    description: "Orquestração agêntica, MatrAIx Core/Operator, Hermes, REA Engine, Qdrant, Neo4j e Sandbox.",
+    category: "ai",
+    projects: ["aios-ars-matraix"],
+    lokiProjectRegex: "aios-ars-matraix",
+    backupHint: ["lllekahecjw8ntdpwihd0105", "o6hc08lhgeomtomtzw8z4wuw", "tjd4aymxqewyxpkharrtvogm"]
+  },
+  {
+    slug: "colibri-hub",
+    name: "Colibri Hub",
+    description: "Gateway, ingestão, edge, modelos locais (GLM-5.3 / Qwen-3.6) e Postgres/Redis dedicados.",
+    category: "ai",
+    projects: ["colibri-hub"],
+    lokiProjectRegex: "colibri-hub",
+    backupHint: ["colibri-postgres"]
+  },
+  {
+    slug: "ars-factory",
+    name: "Ars Factory & Observabilidade",
+    description: "Mission Control, Prometheus, Grafana, Loki, Tempo, OTel Collector, cAdvisor, Node Exporter e Uptime Kuma.",
+    category: "core",
+    projects: ["ars-factory"],
+    extraContainerRegex: "^contdigital-web-blackbox$",
+    lokiProjectRegex: "ars-factory",
+    backupHint: ["twsokwifhat66vhk477zcw9r"],
+    grafanaPath: "/d/rYdddlPWk/node-exporter-full"
+  },
+  {
+    slug: "cidade-do-agro",
+    name: "Cidade do Agro",
+    description: "Plataforma IoT LoRaWAN, EMQX MQTT, Neo4j e TimescaleDB.",
+    category: "platform",
+    projects: ["Cidade do Agro", "cidade-do-agro"],
+    lokiProjectRegex: "Cidade do Agro|cidade-do-agro",
+    backupHint: ["6tgg8emdqhtgf4ac4etemimw", "cidade_agro_neo4j"]
+  },
+  {
+    slug: "nadia-project-manager",
+    name: "Nad.IA Project Manager",
+    description: "Gestão de projetos com TimescaleDB, Neo4j e Qdrant.",
+    category: "ai",
+    projects: ["nadia-project-manager"],
+    lokiProjectRegex: "nadia-project-manager",
+    backupHint: ["4ikjersp4ihorgprqbwcplra"]
+  },
+  {
+    slug: "gestao-de-marketing",
+    name: "Gestão de Marketing",
+    description: "Automação de marketing, Neo4j, Postgres e Redis.",
+    category: "platform",
+    projects: ["gestao-de-marketing"],
+    lokiProjectRegex: "gestao-de-marketing",
+    backupHint: ["ai6kltsu13bxjkrdicnavjoa", "ph4amneclhutuvimdayxrtl0", "l0ne8d22sgqs92dzw51s6tjx"]
+  },
+  {
+    slug: "edital-reader",
+    name: "Edital Reader",
+    description: "Leitura e extração automatizada de editais.",
+    category: "ai",
+    projects: ["edital-reader"],
+    lokiProjectRegex: "edital-reader",
+    backupHint: []
+  },
+  {
+    slug: "coolify-core",
+    name: "Coolify, Proxy & Serviços Host",
+    description: "Orquestrador Coolify, Traefik Proxy e serviços de infraestrutura standalone do host EVEO.",
+    category: "infra",
+    projects: [""],
+    excludeContainerRegex: "^(agro-goes-|legalpro-|insight-|research-ext-|validation-|server-|clinicas-|contdigital-).*",
+    lokiProjectRegex: "coolify|proxy",
+    backupHint: ["coolify-db"]
+  }
+];
+
+function matchSystemForContainer(name: string, project: string): string {
+  for (const sys of SYSTEM_DEFINITIONS) {
+    if (sys.slug === "coolify-core") continue;
+    if (project && sys.projects.includes(project)) return sys.slug;
+    if (sys.extraContainerRegex && new RegExp(sys.extraContainerRegex).test(name)) return sys.slug;
+  }
+  return "coolify-core";
+}
+
+function buildContainerMetricExpr(metric: string, extraLabel: string, sys: SystemDefinition, rateWindow?: string): string {
+  const esc = (s: string) => s.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+  const wrap = (sel: string) => rateWindow ? `rate(${metric}{${sel}}[${rateWindow}])` : `${metric}{${sel}}`;
+  const baseLabel = extraLabel ? `${extraLabel},` : "";
+  if (sys.projects.length === 1 && sys.projects[0] === "") {
+    const excl = sys.excludeContainerRegex ? `,name!~"${esc(sys.excludeContainerRegex)}"` : "";
+    return wrap(`name!="",${baseLabel}project=""${excl}`);
+  }
+  const projSel = `project=~"${sys.projects.map(esc).join("|")}"`;
+  const primary = wrap(`name!="",${baseLabel}${projSel}`);
+  if (!sys.extraContainerRegex) return primary;
+  return `(${primary} or ${wrap(`name!="",${baseLabel}name=~"${esc(sys.extraContainerRegex)}"`)})`;
 }
 
 let overviewCache: { expiresAt: number; payload: unknown } | null = null;
@@ -200,13 +395,16 @@ export async function getObservabilityOverview() {
     diskAvail,
     netRxBps,
     netTxBps,
+    tcpInuse,
+    tcpCurrEstab,
+    tcpRetrans,
+    tcpListenOverflows,
     uptimeSecs,
-    activeContainers,
-    topMemRaw,
-    topCpuRaw,
-    projectsRaw,
-    projMemRaw,
-    projCpuRaw,
+    allContMemRaw,
+    allContCpuRaw,
+    diskIoPctRaw,
+    diskReadsRaw,
+    diskWritesRaw,
     nvmeTemp,
     nvmeUsedPct,
     nvmeSpare,
@@ -246,11 +444,16 @@ export async function getObservabilityOverview() {
     probesSslRaw,
     dadosAtrasadoRaw,
     dadosIdadeRaw,
-    dadosLimiteRaw
+    dadosLimiteRaw,
+    traefikRps,
+    traefikByCodeRaw,
+    traefikP95Sec,
+    traefikTopRoutersRaw
   ] = await Promise.all([
     Promise.all([
       probeService("prometheus", "Prometheus", `${config.observability.prometheusUrl}/-/ready`),
       probeService("loki", "Loki", `${config.observability.lokiUrl}/ready`),
+      probeService("tempo", "Tempo", `${config.observability.tempoUrl}/ready`),
       probeService("grafana", "Grafana", `${config.observability.grafanaInternalUrl}/api/health`),
       probeService("uptime-kuma", "Uptime Kuma", `${config.observability.uptimeKumaInternalUrl}/`)
     ]),
@@ -270,13 +473,16 @@ export async function getObservabilityOverview() {
     promScalar('node_filesystem_avail_bytes{mountpoint="/",fstype!~"tmpfs|overlay"}'),
     promScalar('sum(rate(node_network_receive_bytes_total{device!~"lo|veth.*|docker.*|br-.*"}[2m]))'),
     promScalar('sum(rate(node_network_transmit_bytes_total{device!~"lo|veth.*|docker.*|br-.*"}[2m]))'),
+    promScalar("node_sockstat_TCP_inuse"),
+    promScalar("node_netstat_Tcp_CurrEstab"),
+    promScalar("rate(node_netstat_Tcp_RetransSegs[5m])"),
+    promScalar("rate(node_netstat_TcpExt_ListenOverflows[5m])"),
     promScalar("time() - node_boot_time_seconds"),
-    promScalar('count(container_last_seen{name!="",name!~"POD"})'),
-    promQuerySafe('topk(15, container_memory_working_set_bytes{name!=""})'),
-    promQuerySafe('topk(15, rate(container_cpu_usage_seconds_total{name!=""}[2m]) * 100)'),
-    promQuerySafe('count by (project) (container_last_seen{name!=""})'),
-    promQuerySafe('sum by (project) (container_memory_working_set_bytes{name!=""})'),
-    promQuerySafe('sum by (project) (rate(container_cpu_usage_seconds_total{name!=""}[2m]) * 100)'),
+    promQuerySafe('container_memory_working_set_bytes{name!="",name!="POD"}'),
+    promQuerySafe('rate(container_cpu_usage_seconds_total{name!="",name!="POD"}[2m]) * 100'),
+    promQuerySafe('rate(node_disk_io_time_seconds_total{device=~"nvme.*|md0"}[2m]) * 100'),
+    promQuerySafe('rate(node_disk_reads_completed_total{device=~"nvme.*|md0"}[2m])'),
+    promQuerySafe('rate(node_disk_writes_completed_total{device=~"nvme.*|md0"}[2m])'),
     promQuerySafe("saude_nvme_temperature"),
     promQuerySafe("saude_nvme_percentage_used"),
     promQuerySafe("saude_nvme_available_spare"),
@@ -293,7 +499,7 @@ export async function getObservabilityOverview() {
     promScalar("backup_restic_ultima_execucao_duracao_segundos"),
     promScalar("backup_restic_ultima_execucao_fim_timestamp"),
     promScalar("backup_restic_ultimo_sucesso_timestamp"),
-    promQuerySafe("topk(12, backup_restic_item_lidos_bytes)"),
+    promQuerySafe("backup_restic_item_lidos_bytes"),
     promQuerySafe("backup_restic_item_novos_bytes"),
     promQuerySafe("backup_restic_item_duracao_segundos"),
     promQuerySafe("saude_backup_ultima_falhou"),
@@ -316,14 +522,31 @@ export async function getObservabilityOverview() {
     promQuerySafe("probe_ssl_earliest_cert_expiry"),
     promQuerySafe("dados_atrasado"),
     promQuerySafe("dados_idade_horas"),
-    promQuerySafe("dados_limite_horas")
+    promQuerySafe("dados_limite_horas"),
+    promScalar("sum(rate(traefik_entrypoint_requests_total[2m]))"),
+    promQuerySafe("sum by (code) (rate(traefik_entrypoint_requests_total[2m]))"),
+    promScalar("histogram_quantile(0.95, sum by (le) (rate(traefik_entrypoint_request_duration_seconds_bucket[5m])))"),
+    promQuerySafe("topk(12, sum by (router) (rate(traefik_router_requests_total[2m])))")
   ]);
 
   const memUsed = memTotal !== null && memAvail !== null ? memTotal - memAvail : null;
   const swapUsed = swapTotal !== null && swapFree !== null ? swapTotal - swapFree : null;
   const diskUsed = diskTotal !== null && diskAvail !== null ? diskTotal - diskAvail : null;
 
-  // Merge NVMe SMART rows by device
+  // NVMe SMART + Disk I/O
+  const diskIoMap = new Map<string, { utilPct: number | null; readsPerSec: number | null; writesPerSec: number | null }>();
+  const ensureDiskIo = (dev: string) => {
+    let d = diskIoMap.get(dev);
+    if (!d) {
+      d = { utilPct: null, readsPerSec: null, writesPerSec: null };
+      diskIoMap.set(dev, d);
+    }
+    return d;
+  };
+  for (const r of diskIoPctRaw) ensureDiskIo(r.metric.device || "unknown").utilPct = round(num(r.value[1]), 2);
+  for (const r of diskReadsRaw) ensureDiskIo(r.metric.device || "unknown").readsPerSec = round(num(r.value[1]), 1);
+  for (const r of diskWritesRaw) ensureDiskIo(r.metric.device || "unknown").writesPerSec = round(num(r.value[1]), 1);
+
   const nvmeMap = new Map<string, {
     device: string;
     temperatureC: number | null;
@@ -332,11 +555,27 @@ export async function getObservabilityOverview() {
     mediaErrors: number | null;
     smartOk: boolean | null;
     unsafeShutdowns: number | null;
+    ioUtilPercent: number | null;
+    readsPerSec: number | null;
+    writesPerSec: number | null;
   }>();
   const ensureNvme = (dev: string) => {
     let row = nvmeMap.get(dev);
+    const shortDev = dev.replace("/dev/", "");
+    const io = diskIoMap.get(shortDev);
     if (!row) {
-      row = { device: dev, temperatureC: null, percentageUsed: null, availableSpare: null, mediaErrors: null, smartOk: null, unsafeShutdowns: null };
+      row = {
+        device: dev,
+        temperatureC: null,
+        percentageUsed: null,
+        availableSpare: null,
+        mediaErrors: null,
+        smartOk: null,
+        unsafeShutdowns: null,
+        ioUtilPercent: io?.utilPct ?? null,
+        readsPerSec: io?.readsPerSec ?? null,
+        writesPerSec: io?.writesPerSec ?? null
+      };
       nvmeMap.set(dev, row);
     }
     return row;
@@ -348,22 +587,24 @@ export async function getObservabilityOverview() {
   for (const r of nvmeSmartOk) ensureNvme(r.metric.device || "unknown").smartOk = num(r.value[1]) === 1;
   for (const r of nvmeUnsafe) ensureNvme(r.metric.device || "unknown").unsafeShutdowns = num(r.value[1]);
 
-  // Merge backup items
+  // All 29 Restic backup items (no topk truncation)
   const newBytesMap = new Map<string, number | null>();
   for (const r of backupItemsNewRaw) newBytesMap.set(r.metric.item || "", num(r.value[1]));
   const durMap = new Map<string, number | null>();
   for (const r of backupItemsDurRaw) durMap.set(r.metric.item || "", num(r.value[1]));
-  const topBackupItems = backupItemsBytesRaw.map((r) => {
-    const item = r.metric.item || "unknown";
-    return {
-      item,
-      readBytes: num(r.value[1]),
-      newBytes: newBytesMap.get(item) ?? null,
-      durationSeconds: durMap.get(item) ?? null
-    };
-  });
+  const topBackupItems = backupItemsBytesRaw
+    .map((r) => {
+      const item = r.metric.item || "unknown";
+      return {
+        item,
+        readBytes: num(r.value[1]),
+        newBytes: newBytesMap.get(item) ?? null,
+        durationSeconds: durMap.get(item) ?? null
+      };
+    })
+    .sort((a, b) => (b.readBytes ?? 0) - (a.readBytes ?? 0));
 
-  // Merge Coolify S3 backups
+  // Coolify S3 backups
   const coolifyOkMap = new Map<string, number | null>();
   for (const r of coolifyBackupOkTsRaw) coolifyOkMap.set(r.metric.backup_id || r.metric.banco || "", num(r.value[1]));
   const coolifyBackups = coolifyBackupFailRaw.map((r) => {
@@ -377,7 +618,7 @@ export async function getObservabilityOverview() {
     };
   });
 
-  // Merge Blackbox probes
+  // Blackbox probes
   const probeStatusMap = new Map<string, number | null>();
   const probeDurMap = new Map<string, number | null>();
   const probeSslMap = new Map<string, number | null>();
@@ -398,7 +639,7 @@ export async function getObservabilityOverview() {
     };
   });
 
-  // Merge data freshness (dados_*)
+  // Data freshness (dados_*)
   const idadeMap = new Map<string, number | null>();
   const limiteMap = new Map<string, number | null>();
   const keyOf = (m: Record<string, string>) => m.fonte || m.tabela || m.serie || m.nome || m.dataset || JSON.stringify(m);
@@ -414,49 +655,180 @@ export async function getObservabilityOverview() {
     };
   });
 
-  const projMemMap = new Map<string, number>();
-  for (const r of projMemRaw) projMemMap.set(r.metric.project || "", num(r.value[1]) ?? 0);
-  const projCpuMap = new Map<string, number>();
-  for (const r of projCpuRaw) projCpuMap.set(r.metric.project || "", num(r.value[1]) ?? 0);
+  // Aggregate live containers cleanly (deduped by cAdvisor id/name, attributed to true systems)
+  const contMap = new Map<string, { name: string; project: string; bytes: number; cpu: number; sysSlug: string }>();
+  for (const r of allContMemRaw) {
+    const name = sanitizeContainerName(r.metric.name);
+    const project = r.metric.project || r.metric.container_label_coolify_projectName || "";
+    const key = `${name}::${r.metric.id || name}`;
+    contMap.set(key, {
+      name,
+      project,
+      bytes: num(r.value[1]) ?? 0,
+      cpu: 0,
+      sysSlug: matchSystemForContainer(name, project)
+    });
+  }
+  for (const r of allContCpuRaw) {
+    const name = sanitizeContainerName(r.metric.name);
+    const project = r.metric.project || r.metric.container_label_coolify_projectName || "";
+    const key = `${name}::${r.metric.id || name}`;
+    const existing = contMap.get(key);
+    const cpuVal = num(r.value[1]) ?? 0;
+    if (existing) {
+      existing.cpu = cpuVal;
+    } else {
+      contMap.set(key, {
+        name,
+        project,
+        bytes: 0,
+        cpu: cpuVal,
+        sysSlug: matchSystemForContainer(name, project)
+      });
+    }
+  }
 
-  const byProject = projectsRaw
-    .map((r) => {
-      const projKey = r.metric.project || r.metric.container_label_coolify_projectName || "";
-      return {
-        project: projKey || "Sem projeto / Host",
-        rawProject: projKey,
-        count: Math.round(num(r.value[1]) ?? 0),
-        memoryBytes: projMemMap.get(projKey) ?? 0,
-        cpuPercent: round(projCpuMap.get(projKey) ?? 0, 1) ?? 0
-      };
-    })
+  const allContList = [...contMap.values()];
+  const projAgg = new Map<string, { count: number; memoryBytes: number; cpuPercent: number }>();
+  const sysAgg = new Map<string, { count: number; memoryBytes: number; cpuPercent: number }>();
+  for (const item of allContList) {
+    const p = projAgg.get(item.project) ?? { count: 0, memoryBytes: 0, cpuPercent: 0 };
+    p.count += 1;
+    p.memoryBytes += item.bytes;
+    p.cpuPercent += item.cpu;
+    projAgg.set(item.project, p);
+
+    const s = sysAgg.get(item.sysSlug) ?? { count: 0, memoryBytes: 0, cpuPercent: 0 };
+    s.count += 1;
+    s.memoryBytes += item.bytes;
+    s.cpuPercent += item.cpu;
+    sysAgg.set(item.sysSlug, s);
+  }
+
+  const byProject = [...projAgg.entries()]
+    .map(([projKey, agg]) => ({
+      project: projKey || "Sem projeto / Host",
+      rawProject: projKey,
+      count: agg.count,
+      memoryBytes: agg.memoryBytes,
+      cpuPercent: round(agg.cpuPercent, 1) ?? 0
+    }))
     .sort((a, b) => b.count - a.count);
 
+  const topMemory = [...allContList]
+    .sort((a, b) => b.bytes - a.bytes)
+    .slice(0, 15)
+    .map((c) => ({ name: c.name, project: c.project, systemSlug: c.sysSlug, bytes: c.bytes }));
+
+  const topCpu = [...allContList]
+    .sort((a, b) => b.cpu - a.cpu)
+    .slice(0, 15)
+    .map((c) => ({ name: c.name, project: c.project, systemSlug: c.sysSlug, percent: round(c.cpu, 1) }));
+
   const systems = SYSTEM_DEFINITIONS.map((sys) => {
-    const matched = byProject.filter((p) => sys.projects.includes(p.rawProject));
-    const containers = matched.reduce((acc, p) => acc + p.count, 0);
-    const memoryBytes = matched.reduce((acc, p) => acc + p.memoryBytes, 0);
-    const cpuPercent = round(matched.reduce((acc, p) => acc + p.cpuPercent, 0), 1) ?? 0;
+    const agg = sysAgg.get(sys.slug) ?? { count: 0, memoryBytes: 0, cpuPercent: 0 };
+    const matchedBackups = sys.backupHint.filter((h) => topBackupItems.some((b) => b.item.includes(h))).length;
     return {
       slug: sys.slug,
       name: sys.name,
       description: sys.description,
       category: sys.category,
       grafanaUrl: sys.grafanaPath ? `${config.observability.grafanaPublicUrl}${sys.grafanaPath}` : null,
-      containers,
-      memoryBytes,
-      cpuPercent
+      containers: agg.count,
+      memoryBytes: agg.memoryBytes,
+      cpuPercent: round(agg.cpuPercent, 1) ?? 0,
+      backupsCount: matchedBackups
     };
   });
+
+  const prometheusTargets = targetsRaw.map((r) => ({
+    job: r.metric.job || "unknown",
+    instance: r.metric.instance || "unknown",
+    up: num(r.value[1]) === 1
+  }));
+
+  const secEvents = secEventsRaw
+    .map((r) => ({
+      label: r.metric.tipo || r.metric.evento || r.metric.nome || r.metric.regra || "evento",
+      detail: r.metric.detalhe || "",
+      when: r.metric.quando || "",
+      severity: r.metric.severidade || r.metric.nivel || "info",
+      value: num(r.value[1])
+    }))
+    .sort((a, b) => (b.value ?? 0) - (a.value ?? 0));
+
+  const secServices = secServicesRaw.map((r) => ({
+    name: r.metric.servico || r.metric.service || r.metric.unidade || "service",
+    active: num(r.value[1]) === 1
+  }));
+
+  const hermesGates = hermesGateRaw.map((r) => ({
+    unit: r.metric.unidade || r.metric.unit || "gate",
+    ok: num(r.value[1]) === 1
+  }));
+
+  // Synthesize actionable active alerts from all telemetry sources
+  const activeAlerts: Array<{ severity: "critical" | "warn" | "info"; source: string; title: string; detail: string }> = [];
+  for (const svc of serviceProbes) {
+    if (svc.status !== "up") activeAlerts.push({ severity: "critical", source: "stack", title: `Serviço ${svc.name} fora do ar`, detail: `Probe HTTP falhou (${svc.latencyMs}ms)` });
+  }
+  for (const t of prometheusTargets) {
+    if (!t.up) activeAlerts.push({ severity: "critical", source: "prometheus", title: `Target ${t.job} DOWN`, detail: t.instance });
+  }
+  for (const p of probes) {
+    if (!p.up) activeAlerts.push({ severity: "critical", source: "blackbox", title: `Sonda HTTP offline: ${p.instance}`, detail: `HTTP ${p.httpStatus ?? "erro"}` });
+    else if (p.sslDaysRemaining !== null && p.sslDaysRemaining < 15) {
+      activeAlerts.push({ severity: "warn", source: "ssl", title: `Certificado SSL próximo do vencimento`, detail: `${p.instance}: ${p.sslDaysRemaining} dias` });
+    }
+  }
+  for (const df of dataFreshness) {
+    if (df.delayed) activeAlerts.push({ severity: "warn", source: "dados", title: `Fonte climática atrasada: ${df.name}`, detail: `Idade ${df.ageHours ?? "—"}h (limite ${df.limitHours ?? "—"}h)` });
+  }
+  for (const cb of coolifyBackups) {
+    if (cb.lastFailed) activeAlerts.push({ severity: "critical", source: "backup", title: `Backup Coolify falhou: ${cb.database}`, detail: "Requer verificação" });
+  }
+  if (backupFailures !== null && backupFailures > 0) {
+    activeAlerts.push({ severity: "critical", source: "backup", title: `Falhas no último Backup PQC Restic`, detail: `${Math.round(backupFailures)} item(ns) falharam` });
+  }
+  for (const g of hermesGates) {
+    if (!g.ok) activeAlerts.push({ severity: "critical", source: "hermes", title: `Guardião Hermes com falha`, detail: g.unit });
+  }
+  for (const s of secServices) {
+    if (!s.active) activeAlerts.push({ severity: "warn", source: "security", title: `Serviço de segurança inativo: ${s.name}`, detail: "Verificar systemd" });
+  }
+  if (diskTotal && diskUsed !== null && (diskUsed / diskTotal) * 100 >= 85) {
+    activeAlerts.push({ severity: "warn", source: "disk", title: `Disco raiz acima de 85%`, detail: `${round((diskUsed / diskTotal) * 100, 1)}% em uso` });
+  }
+  for (const ev of secEvents.slice(0, 15)) {
+    activeAlerts.push({
+      severity: ev.label.toLowerCase().includes("porta") || ev.label.toLowerCase().includes("sem dono") ? "warn" : "info",
+      source: "soc",
+      title: `${ev.label}${ev.when ? ` (${ev.when})` : ""}`,
+      detail: ev.detail || "Evento registrado pelo coletor_seguranca"
+    });
+  }
+
+  // Traefik codes breakdown
+  const statusCodes = { c2xx: 0, c3xx: 0, c4xx: 0, c5xx: 0 };
+  for (const r of traefikByCodeRaw) {
+    const code = r.metric.code || "";
+    const val = num(r.value[1]) ?? 0;
+    if (code.startsWith("2")) statusCodes.c2xx += val;
+    else if (code.startsWith("3")) statusCodes.c3xx += val;
+    else if (code.startsWith("4")) statusCodes.c4xx += val;
+    else if (code.startsWith("5")) statusCodes.c5xx += val;
+  }
+
+  const databases = allContList
+    .filter((c) => /(postgres|timescale|redis|neo4j|qdrant|minio|db\b)/i.test(c.name))
+    .sort((a, b) => b.bytes - a.bytes)
+    .map((c) => ({ name: c.name, project: c.project, systemSlug: c.sysSlug, memoryBytes: c.bytes, cpuPercent: round(c.cpu, 1) }));
 
   const payload = {
     timestamp: now,
     services: serviceProbes,
-    prometheusTargets: targetsRaw.map((r) => ({
-      job: r.metric.job || "unknown",
-      instance: r.metric.instance || "unknown",
-      up: num(r.value[1]) === 1
-    })),
+    prometheusTargets,
+    alerts: activeAlerts,
     host: {
       cpuPercent: round(cpuPct, 1),
       cpuCores: cpuCores !== null ? Math.round(cpuCores) : null,
@@ -483,24 +855,36 @@ export async function getObservabilityOverview() {
       },
       network: {
         rxBytesPerSec: round(netRxBps, 0),
-        txBytesPerSec: round(netTxBps, 0)
+        txBytesPerSec: round(netTxBps, 0),
+        tcpInuse: tcpInuse !== null ? Math.round(tcpInuse) : null,
+        tcpCurrEstab: tcpCurrEstab !== null ? Math.round(tcpCurrEstab) : null,
+        tcpRetransPerSec: round(tcpRetrans, 2),
+        listenOverflowsPerSec: round(tcpListenOverflows, 2)
       },
       uptimeSeconds: uptimeSecs !== null ? Math.floor(uptimeSecs) : null,
-      nvme: [...nvmeMap.values()].sort((a, b) => a.device.localeCompare(b.device))
+      nvme: [...nvmeMap.values()].sort((a, b) => a.device.localeCompare(b.device)),
+      diskIo: [...diskIoMap.entries()].map(([device, d]) => ({ device, ...d })).sort((a, b) => a.device.localeCompare(b.device))
+    },
+    traefik: {
+      rps: round(traefikRps, 2),
+      p95Ms: traefikP95Sec !== null ? round(traefikP95Sec * 1000, 1) : null,
+      statusRps: {
+        c2xx: round(statusCodes.c2xx, 2),
+        c3xx: round(statusCodes.c3xx, 2),
+        c4xx: round(statusCodes.c4xx, 2),
+        c5xx: round(statusCodes.c5xx, 2)
+      },
+      topRouters: traefikTopRoutersRaw.map((r) => ({
+        router: r.metric.router || "unknown",
+        rps: round(num(r.value[1]), 2)
+      }))
     },
     containers: {
-      active: activeContainers !== null ? Math.round(activeContainers) : null,
+      active: allContList.length,
       byProject,
-      topMemory: topMemRaw.map((r) => ({
-        name: sanitizeContainerName(r.metric.name),
-        project: r.metric.project || r.metric.container_label_coolify_projectName || "",
-        bytes: num(r.value[1])
-      })),
-      topCpu: topCpuRaw.map((r) => ({
-        name: sanitizeContainerName(r.metric.name),
-        project: r.metric.project || r.metric.container_label_coolify_projectName || "",
-        percent: round(num(r.value[1]), 1)
-      }))
+      topMemory,
+      topCpu,
+      databases
     },
     systems,
     backups: {
@@ -528,23 +912,12 @@ export async function getObservabilityOverview() {
       securityDiskPercent: round(secDiskPct, 1),
       summary: secSummaryRaw.map((r) => ({
         label: r.metric.tipo || r.metric.categoria || r.metric.severidade || r.metric.item || "resumo",
+        detail: r.metric.detalhe || "",
         value: num(r.value[1])
       })),
-      events: secEventsRaw
-        .map((r) => ({
-          label: r.metric.tipo || r.metric.evento || r.metric.nome || r.metric.regra || "evento",
-          severity: r.metric.severidade || r.metric.nivel || "info",
-          value: num(r.value[1])
-        }))
-        .sort((a, b) => (b.value ?? 0) - (a.value ?? 0)),
-      services: secServicesRaw.map((r) => ({
-        name: r.metric.servico || r.metric.service || r.metric.unidade || "service",
-        active: num(r.value[1]) === 1
-      })),
-      hermesGates: hermesGateRaw.map((r) => ({
-        unit: r.metric.unidade || r.metric.unit || "gate",
-        ok: num(r.value[1]) === 1
-      }))
+      events: secEvents,
+      services: secServices,
+      hermesGates
     },
     platforms: {
       probes,
@@ -600,6 +973,46 @@ function escapeLogqlLiteral(input: string): string {
   return input.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/[\r\n]/g, " ");
 }
 
+async function queryLokiRange(query: string, secondsBack: number, limit: number): Promise<LogEntry[]> {
+  const endNs = BigInt(Date.now()) * 1_000_000n;
+  const startNs = endNs - BigInt(secondsBack) * 1_000_000_000n;
+  const params = new URLSearchParams({
+    query,
+    limit: String(limit),
+    start: startNs.toString(),
+    end: endNs.toString(),
+    direction: "backward"
+  });
+  const url = `${config.observability.lokiUrl}/loki/api/v1/query_range?${params.toString()}`;
+  const body = await fetchJsonWithTimeout<{
+    status: string;
+    data?: { result?: Array<{ stream: Record<string, string>; values: [string, string][] }> };
+  }>(url);
+
+  if (body.status !== "success") throw new Error("Loki query failed");
+
+  const entries: LogEntry[] = [];
+  for (const stream of body.data?.result ?? []) {
+    const s = stream.stream || {};
+    const container = sanitizeContainerName(s.container || s.docker_name || s.coolify_name || s.filename || s.log_type || s.job);
+    const project = (s.coolify_project || s.project || "").slice(0, 60);
+    for (const [ns, rawLine] of stream.values ?? []) {
+      const ms = Number(BigInt(ns) / 1_000_000n);
+      const line = rawLine.slice(0, 500);
+      entries.push({
+        ts: new Date(ms).toISOString(),
+        job: s.job || "unknown",
+        container,
+        project,
+        level: detectLogLevel(line, s.nivel),
+        line
+      });
+    }
+  }
+  entries.sort((a, b) => (a.ts < b.ts ? 1 : a.ts > b.ts ? -1 : 0));
+  return entries.slice(0, limit);
+}
+
 export async function getObservabilityLogs(opts: {
   job: "all" | "docker" | "backup" | "security" | "system";
   level: "all" | "error" | "warn" | "info";
@@ -613,9 +1026,6 @@ export async function getObservabilityLogs(opts: {
     "6h": 21600,
     "24h": 86400
   };
-  const endNs = BigInt(Date.now()) * 1_000_000n;
-  const startNs = endNs - BigInt(sinceSeconds[opts.since]) * 1_000_000_000n;
-
   const baseSelector = opts.job === "all"
     ? '{job=~"docker|backup|security|system"}'
     : `{job="${opts.job}"}`;
@@ -633,189 +1043,53 @@ export async function getObservabilityLogs(opts: {
     filters.push(`|= "${escapeLogqlLiteral(trimmed)}"`);
   }
   const fullQuery = `${baseSelector} ${filters.join(" ")}`.trim();
+  const entries = await queryLokiRange(fullQuery, sinceSeconds[opts.since], opts.limit);
+  return { entries, selector: fullQuery };
+}
 
-  const params = new URLSearchParams({
-    query: fullQuery,
-    limit: String(opts.limit),
-    start: startNs.toString(),
-    end: endNs.toString(),
-    direction: "backward"
-  });
-
-  const url = `${config.observability.lokiUrl}/loki/api/v1/query_range?${params.toString()}`;
-  const body = await fetchJsonWithTimeout<{
-    status: string;
-    data?: { result?: Array<{ stream: Record<string, string>; values: [string, string][] }> };
-  }>(url);
-
-  if (body.status !== "success") throw new Error("Loki query failed");
-
-  const entries: LogEntry[] = [];
-  for (const stream of body.data?.result ?? []) {
-    const s = stream.stream || {};
-    const container = sanitizeContainerName(s.container || s.docker_name || s.coolify_name || s.filename || s.job);
-    const project = (s.coolify_project || s.project || "").slice(0, 60);
-    for (const [ns, rawLine] of stream.values ?? []) {
-      const ms = Number(BigInt(ns) / 1_000_000n);
-      const line = rawLine.slice(0, 500);
-      entries.push({
-        ts: new Date(ms).toISOString(),
-        job: s.job || "unknown",
-        container,
-        project,
-        level: detectLogLevel(line, s.nivel),
-        line
-      });
-    }
+export async function getSecurityLogs(limit = 30): Promise<LogEntry[]> {
+  try {
+    const [secEntries, httpErrEntries] = await Promise.all([
+      queryLokiRange('{job="security", log_type=~"ssh_auth|fail2ban"}', 86400, limit).catch(() => [] as LogEntry[]),
+      queryLokiRange('{job="docker", container="coolify-proxy"} |~ "DownstreamStatus\\\\":(401|403|429|5)"', 3600, Math.min(15, limit)).catch(() => [] as LogEntry[])
+    ]);
+    return [...secEntries, ...httpErrEntries]
+      .sort((a, b) => (a.ts < b.ts ? 1 : a.ts > b.ts ? -1 : 0))
+      .slice(0, limit);
+  } catch {
+    return [];
   }
-  entries.sort((a, b) => (a.ts < b.ts ? 1 : a.ts > b.ts ? -1 : 0));
-  return { entries: entries.slice(0, opts.limit), selector: fullQuery };
 }
 
-
-export interface ViewDefinition {
-  slug: string;
-  tab: string;
-  title: string;
-  description: string;
-}
-
-export const VIEW_DEFINITIONS: ViewDefinition[] = [
-  { slug: "visao-360", tab: "overview", title: "Visão 360° Executiva", description: "Consolidado em tempo real de host, containers, backups, segurança e serviços." },
-  { slug: "host-nvme", tab: "host", title: "Host & NVMe (Node Exporter)", description: "80 vCPUs, memória RAM, swap, disco raiz, rede e saúde SMART NVMe." },
-  { slug: "containers", tab: "containers", title: "Containers Docker (cAdvisor)", description: "Consumo por projeto e top containers por CPU e memória." },
-  { slug: "backups-r2", tab: "backups", title: "Backups Restic (R2) & Coolify S3", description: "Snapshots criptografados, deduplicação, dumps e status diário." },
-  { slug: "logs-loki", tab: "logs", title: "Central de Logs (Loki)", description: "Busca ao vivo por fonte (docker, backup, security, system) e severidade." },
-  { slug: "soc-seguranca", tab: "security", title: "SOC & Cibersegurança", description: "CrowdSec IPS, SSH, integridade de arquivos e Guardiões Hermes." },
-  { slug: "plataformas-360", tab: "platforms", title: "Plataformas 360 & Uptime", description: "Sondas HTTP/SSL Blackbox, frescor de dados e ecossistemas." },
-  { slug: "ars-factory", tab: "factory", title: "Ars Factory (Mission Control)", description: "Fila de tarefas, builds RPA e métricas do runtime Node.js." },
-  { slug: "catalogo", tab: "catalog", title: "Catálogo Completo", description: "Links diretos para Grafana, Uptime Kuma, Coolify, visões e sistemas." }
-];
-
-export interface SystemDefinition {
-  slug: string;
-  name: string;
-  description: string;
-  category: "core" | "platform" | "ai" | "infra";
-  projects: string[];
-  lokiProjectRegex: string;
-  backupHint: string[];
-  grafanaPath?: string;
-}
-
-export const SYSTEM_DEFINITIONS: SystemDefinition[] = [
-  {
-    slug: "tempo-agro",
-    name: "Tempo Agro / AgroIntel",
-    description: "Plataforma agrícola, ingestão climática, TimescaleDB 291 GB, ML workers e agentes.",
-    category: "platform",
-    projects: ["tempo-agro"],
-    lokiProjectRegex: "tempo-agro",
-    backupHint: ["euugx1qb7ubgu5iejpwsteb7", "a25cpkaxdtpt4lxw8il9bsrz"],
-    grafanaPath: "/d/agrointel-platform-360/"
-  },
-  {
-    slug: "legalpro-360",
-    name: "LegalPro 360 & Eveo",
-    description: "Ecossistema jurídico (produção, staging, tunnel frontend, TimescaleDB e workers).",
-    category: "platform",
-    projects: ["legalpro-360", "legalpro-eveo-production", "legalpro-eveo-staging"],
-    lokiProjectRegex: "legalpro-360|legalpro-eveo-production|legalpro-eveo-staging",
-    backupHint: ["dtxp5g8el5gllrzvmk6r1s8f", "zazepwplvrniyg9m83mpdu83", "lcy6xe4vfqlt9dmtappoeycj"]
-  },
-  {
-    slug: "contdigital",
-    name: "ContDigital",
-    description: "Plataforma contábil (microsserviços, BaaS, fiscal, gestão, Postgres lógico, Neo4j e Blackbox).",
-    category: "platform",
-    projects: ["contdigital"],
-    lokiProjectRegex: "contdigital",
-    backupHint: ["s4mjtjtj9xrvhfnvllrjo4u2", "6imgkypmu2f5hzkc0ignk6xe", "contdigital"],
-    grafanaPath: "/d/contdigital-platform-360/"
-  },
-  {
-    slug: "sistema-insight",
-    name: "Sistema Insight",
-    description: "Análise clínica, genômica, ML, MinIO KMS e bancos TimescaleDB (150 GB + 40 GB).",
-    category: "platform",
-    projects: ["sistema-insight"],
-    lokiProjectRegex: "sistema-insight",
-    backupHint: ["irudk2qrr5uwyaem2kwdrp4k", "x2cdsnxppl42hsmxeemayns0", "insight-analitico", "vzwvw97tjovwirdxi10tqdzr", "insight-neo4j"]
-  },
-  {
-    slug: "aios-ars-matraix",
-    name: "AIOS-Ars & MatrAIx",
-    description: "Orquestração agêntica, MatrAIx Core/Operator, Hermes, REA Engine, Qdrant, Neo4j e Sandbox.",
-    category: "ai",
-    projects: ["aios-ars-matraix"],
-    lokiProjectRegex: "aios-ars-matraix",
-    backupHint: ["lllekahecjw8ntdpwihd0105", "o6hc08lhgeomtomtzw8z4wuw", "tjd4aymxqewyxpkharrtvogm"]
-  },
-  {
-    slug: "colibri-hub",
-    name: "Colibri Hub",
-    description: "Gateway, ingestão, edge, modelos locais (GLM-5.3 / Qwen-3.6) e Postgres/Redis dedicados.",
-    category: "ai",
-    projects: ["colibri-hub"],
-    lokiProjectRegex: "colibri-hub",
-    backupHint: ["colibri-postgres"]
-  },
-  {
-    slug: "ars-factory",
-    name: "Ars Factory & Observabilidade",
-    description: "Mission Control, Prometheus, Grafana, Loki, Tempo, OTel Collector, cAdvisor, Node Exporter e Uptime Kuma.",
-    category: "core",
-    projects: ["ars-factory"],
-    lokiProjectRegex: "ars-factory",
-    backupHint: ["twsokwifhat66vhk477zcw9r"],
-    grafanaPath: "/d/rYdddlPWk/node-exporter-full"
-  },
-  {
-    slug: "cidade-do-agro",
-    name: "Cidade do Agro",
-    description: "Plataforma IoT LoRaWAN, EMQX MQTT, Neo4j e TimescaleDB.",
-    category: "platform",
-    projects: ["Cidade do Agro", "cidade-do-agro"],
-    lokiProjectRegex: "Cidade do Agro|cidade-do-agro",
-    backupHint: ["6tgg8emdqhtgf4ac4etemimw", "cidade_agro_neo4j"]
-  },
-  {
-    slug: "nadia-project-manager",
-    name: "Nad.IA Project Manager",
-    description: "Gestão de projetos com TimescaleDB, Neo4j e Qdrant.",
-    category: "ai",
-    projects: ["nadia-project-manager"],
-    lokiProjectRegex: "nadia-project-manager",
-    backupHint: ["4ikjersp4ihorgprqbwcplra"]
-  },
-  {
-    slug: "gestao-de-marketing",
-    name: "Gestão de Marketing",
-    description: "Automação de marketing, Neo4j, Postgres e Redis.",
-    category: "platform",
-    projects: ["gestao-de-marketing"],
-    lokiProjectRegex: "gestao-de-marketing",
-    backupHint: ["ai6kltsu13bxjkrdicnavjoa", "ph4amneclhutuvimdayxrtl0", "l0ne8d22sgqs92dzw51s6tjx"]
-  },
-  {
-    slug: "edital-reader",
-    name: "Edital Reader",
-    description: "Leitura e extração automatizada de editais.",
-    category: "ai",
-    projects: ["edital-reader"],
-    lokiProjectRegex: "edital-reader",
-    backupHint: []
-  },
-  {
-    slug: "coolify-core",
-    name: "Coolify, Proxy & Serviços Host",
-    description: "Orquestrador Coolify, Traefik Proxy, Blackbox e serviços standalone do host EVEO.",
-    category: "infra",
-    projects: [""],
-    lokiProjectRegex: "coolify|proxy|standalone",
-    backupHint: ["coolify-db", "research-ext-staging"]
+export async function getTempoTraces(limit = 20) {
+  try {
+    const body = await fetchJsonWithTimeout<{
+      traces?: Array<{
+        traceID?: string;
+        rootServiceName?: string;
+        rootTraceName?: string;
+        startTimeUnixNano?: string;
+        durationMs?: number;
+        spanSet?: { matched?: number };
+      }>;
+      metrics?: { completedJobs?: number; totalJobs?: number; inspectedBytes?: number };
+    }>(`${config.observability.tempoUrl}/api/search?limit=${Math.min(Math.max(1, limit), 50)}`);
+    return {
+      available: true,
+      traces: (body.traces ?? []).map((t) => ({
+        traceId: t.traceID || "",
+        service: t.rootServiceName || "unknown",
+        operation: t.rootTraceName || "—",
+        durationMs: t.durationMs ?? null,
+        spans: t.spanSet?.matched ?? null,
+        timestamp: t.startTimeUnixNano ? new Date(Number(BigInt(t.startTimeUnixNano) / 1_000_000n)).toISOString() : null
+      })),
+      metrics: body.metrics ?? {}
+    };
+  } catch {
+    return { available: false, traces: [], metrics: {} };
   }
-];
+}
 
 export function getViewDefinition(slug: string): ViewDefinition | undefined {
   return VIEW_DEFINITIONS.find((v) => v.slug === slug);
@@ -825,61 +1099,38 @@ export function getSystemDefinition(slug: string): SystemDefinition | undefined 
   return SYSTEM_DEFINITIONS.find((s) => s.slug === slug);
 }
 
-function promProjectSelector(projects: string[]): string {
-  const escaped = projects.map((p) => p.replace(/\\/g, "\\\\").replace(/"/g, '\\"')).join("|");
-  if (projects.length === 1 && projects[0] === "") {
-    return 'project=""';
-  }
-  return `project=~"${escaped}"`;
-}
-
 export async function getSystemDetail(slug: string) {
   const sys = getSystemDefinition(slug);
   if (!sys) return null;
 
-  const sel = promProjectSelector(sys.projects);
-
-  const [memRaw, cpuRaw, rxRaw, txRaw, seenRaw, overview, logsResult] = await Promise.all([
-    promQuerySafe(`container_memory_working_set_bytes{name!="",${sel}}`),
-    promQuerySafe(`rate(container_cpu_usage_seconds_total{name!="",${sel}}[2m]) * 100`),
-    promQuerySafe(`sum by (name) (rate(container_network_receive_bytes_total{name!="",${sel}}[2m]))`),
-    promQuerySafe(`sum by (name) (rate(container_network_transmit_bytes_total{name!="",${sel}}[2m]))`),
-    promQuerySafe(`container_last_seen{name!="",${sel}}`),
+  const [memRaw, cpuVectors, rxRaw, txRaw, seenRaw, overview, logsResult] = await Promise.all([
+    promQuerySafe(buildContainerMetricExpr("container_memory_working_set_bytes", "", sys)),
+    promQuerySafe(`${buildContainerMetricExpr("container_cpu_usage_seconds_total", "", sys, "2m")} * 100`),
+    promQuerySafe(`sum by (name) (${buildContainerMetricExpr("container_network_receive_bytes_total", "", sys, "2m")})`),
+    promQuerySafe(`sum by (name) (${buildContainerMetricExpr("container_network_transmit_bytes_total", "", sys, "2m")})`),
+    promQuerySafe(buildContainerMetricExpr("container_last_seen", "", sys)),
     getObservabilityOverview() as Promise<{
-      backups?: { topItems?: Array<{ item: string; readBytes: number | null; newBytes: number | null; durationSeconds: number | null }> };
-      platforms?: { probes?: Array<{ instance: string; up: boolean; httpStatus: number | null; latencyMs: number | null; sslDaysRemaining: number | null }> };
+      backups?: {
+        topItems?: Array<{ item: string; readBytes: number | null; newBytes: number | null; durationSeconds: number | null }>;
+        coolifyS3?: Array<{ id: string; database: string; s3: boolean; lastFailed: boolean; lastSuccessTimestamp: number | null }>;
+      };
     }>,
     (async () => {
       try {
-        const endNs = BigInt(Date.now()) * 1_000_000n;
-        const startNs = endNs - 3600n * 1_000_000_000n;
         const query = sys.projects[0] === ""
           ? '{job="docker",coolify_project=""}'
           : `{job="docker",coolify_project=~"${sys.lokiProjectRegex}"}`;
-        const params = new URLSearchParams({
-          query,
-          limit: "60",
-          start: startNs.toString(),
-          end: endNs.toString(),
-          direction: "backward"
-        });
-        const body = await fetchJsonWithTimeout<{
-          status: string;
-          data?: { result?: Array<{ stream: Record<string, string>; values: [string, string][] }> };
-        }>(`${config.observability.lokiUrl}/loki/api/v1/query_range?${params.toString()}`);
-        const entries: LogEntry[] = [];
-        for (const stream of body.data?.result ?? []) {
-          const s = stream.stream || {};
-          const container = sanitizeContainerName(s.container || s.docker_name || s.coolify_name || s.job);
-          const project = (s.coolify_project || s.project || "").slice(0, 60);
-          for (const [ns, rawLine] of stream.values ?? []) {
-            const ms = Number(BigInt(ns) / 1_000_000n);
-            const line = rawLine.slice(0, 500);
-            entries.push({ ts: new Date(ms).toISOString(), job: s.job || "docker", container, project, level: detectLogLevel(line, s.nivel), line });
-          }
+        let entries = await queryLokiRange(query, 3600, 60);
+        if (entries.length < 3 && sys.extraContainerRegex) {
+          const extraEntries = await queryLokiRange(`{job="docker",docker_name=~"${sys.extraContainerRegex}"}`, 21600, 30).catch(() => [] as LogEntry[]);
+          entries = [...entries, ...extraEntries]
+            .sort((a, b) => (a.ts < b.ts ? 1 : a.ts > b.ts ? -1 : 0))
+            .slice(0, 60);
         }
-        entries.sort((a, b) => (a.ts < b.ts ? 1 : a.ts > b.ts ? -1 : 0));
-        return entries.slice(0, 60);
+        if (entries.length === 0) {
+          entries = await queryLokiRange(query, 604800, 60);
+        }
+        return entries;
       } catch {
         return [] as LogEntry[];
       }
@@ -904,7 +1155,7 @@ export async function getSystemDetail(slug: string) {
       row = {
         name: sanitizeContainerName(r.metric.name),
         environment: r.metric.environment || "—",
-        project: r.metric.project || "host/standalone",
+        project: r.metric.project || sys.slug,
         memoryBytes: null,
         cpuPercent: null,
         rxBytesPerSec: null,
@@ -918,7 +1169,7 @@ export async function getSystemDetail(slug: string) {
 
   for (const r of seenRaw) ensure(r).lastSeenEpoch = num(r.value[1]);
   for (const r of memRaw) ensure(r).memoryBytes = num(r.value[1]);
-  for (const r of cpuRaw) ensure(r).cpuPercent = round(num(r.value[1]), 2);
+  for (const r of cpuVectors) ensure(r).cpuPercent = round(num(r.value[1]), 2);
 
   const rxByName = new Map<string, number | null>();
   for (const r of rxRaw) rxByName.set(sanitizeContainerName(r.metric.name), round(num(r.value[1]), 0));
@@ -941,6 +1192,11 @@ export async function getSystemDetail(slug: string) {
     ? allBackups.filter((b) => sys.backupHint.some((h) => b.item.includes(h)))
     : [];
 
+  const allS3 = overview.backups?.coolifyS3 ?? [];
+  const coolifyBackups = sys.backupHint.length
+    ? allS3.filter((b) => sys.backupHint.some((h) => b.database.includes(h) || b.id.includes(h)))
+    : [];
+
   return {
     system: {
       slug: sys.slug,
@@ -956,6 +1212,7 @@ export async function getSystemDetail(slug: string) {
     },
     containers,
     backups,
+    coolifyBackups,
     logs: logsResult
   };
 }
