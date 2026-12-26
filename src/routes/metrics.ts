@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { jobStats } from "../services/jobs.js";
+import { getMonitoringCatalog } from "../services/observability.js";
 import { config } from "../config.js";
 
 export const metricsRoutes = new Hono();
@@ -69,62 +70,6 @@ metricsRoutes.get("/metrics", async (c) => {
 
 // Catalog of server monitoring URLs and infrastructure services
 metricsRoutes.get("/api/v1/monitoring/services", (c) => {
-  return c.json({
-    coolifyNative: [
-      {
-        name: "Fleet Metrics",
-        description: "CPU, RAM, Disk I/O de todos os containers ativos no host",
-        url: "https://coolify.arsdatascience.com/metrics"
-      },
-      {
-        name: "HTTP Traffic Analytics",
-        description: "Requisições, latência e códigos HTTP roteados pelo Traefik",
-        url: "https://coolify.arsdatascience.com/analytics"
-      },
-      {
-        name: "Host Sentinel",
-        description: "Status de saúde do nó host EVEO Cloud",
-        url: "https://coolify.arsdatascience.com/server/7p5nfb1vwriy7toqq7usgiea/sentinel"
-      },
-      {
-        name: "Terminal & Containers",
-        description: "Terminal interativo e status dos containers",
-        url: "https://coolify.arsdatascience.com/terminal"
-      }
-    ],
-    observabilityStack: [
-      {
-        name: "Prometheus",
-        container: "prometheus-uenauovgxblihpw9qyn2juln",
-        role: "Métricas Time-Series",
-        scrapeEndpoint: "/metrics"
-      },
-      {
-        name: "Grafana",
-        container: "grafana-uenauovgxblihpw9qyn2juln",
-        role: "Dashboards e Alertas"
-      },
-      {
-        name: "Uptime Kuma",
-        container: "uptime-kuma-uenauovgxblihpw9qyn2juln",
-        role: "Monitoramento de Uptime & SLAs"
-      },
-      {
-        name: "Loki & Promtail",
-        container: "loki-uenauovgxblihpw9qyn2juln",
-        role: "Central de Agregação de Logs"
-      },
-      {
-        name: "cAdvisor & Node Exporter",
-        container: "cadvisor-uenauovgxblihpw9qyn2juln",
-        role: "Telemetria de Hardware e Containers"
-      },
-      {
-        name: "Tempo & OpenTelemetry",
-        container: "tempo-uenauovgxblihpw9qyn2juln",
-        role: "Tracing distribuído de chamadas"
-      }
-    ]
-  });
+  return c.json(getMonitoringCatalog());
 });
 

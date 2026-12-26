@@ -13,7 +13,17 @@ export const config = {
   metricsSecretToken: process.env.METRICS_SECRET_TOKEN || "",
   databaseUrl: process.env.DATABASE_URL,
   demoMode: process.env.FACTORY_DEMO_MODE === "true",
-  isProduction: (process.env.NODE_ENV || "production") === "production"
+  isProduction: (process.env.NODE_ENV || "production") === "production",
+  observability: {
+    prometheusUrl: (process.env.PROMETHEUS_URL || "http://prometheus-uenauovgxblihpw9qyn2juln:9090").replace(/\/+$/, ""),
+    lokiUrl: (process.env.LOKI_URL || "http://loki-uenauovgxblihpw9qyn2juln:3100").replace(/\/+$/, ""),
+    grafanaInternalUrl: (process.env.GRAFANA_INTERNAL_URL || "http://grafana-uenauovgxblihpw9qyn2juln:3000").replace(/\/+$/, ""),
+    uptimeKumaInternalUrl: (process.env.UPTIME_KUMA_INTERNAL_URL || "http://uptime-kuma-uenauovgxblihpw9qyn2juln:3001").replace(/\/+$/, ""),
+    grafanaPublicUrl: (process.env.GRAFANA_PUBLIC_URL || "https://grafana.arsdatascience.com").replace(/\/+$/, ""),
+    uptimeKumaPublicUrl: (process.env.UPTIME_KUMA_PUBLIC_URL || "https://uptime.arsdatascience.com").replace(/\/+$/, ""),
+    coolifyPublicUrl: (process.env.COOLIFY_PUBLIC_URL || "https://coolify.arsdatascience.com").replace(/\/+$/, ""),
+    requestTimeoutMs: 4500
+  }
 };
 
 export const operatorConfigured = /^[A-Za-z0-9._~-]{32,}$/.test(config.apiSecretToken);

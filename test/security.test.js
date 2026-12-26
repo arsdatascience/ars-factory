@@ -11,6 +11,8 @@ test("operational endpoints require a valid credential", async () => {
   const routes = [
     ["/", "GET"], ["/metrics", "GET"], ["/api/v1/metrics", "GET"],
     ["/api/v1/monitoring/services", "GET"], ["/api/v1/tasks", "GET"],
+    ["/api/v1/observability/overview", "GET"], ["/api/v1/observability/series", "GET"],
+    ["/api/v1/observability/logs", "GET"],
     ["/api/v1/%74asks", "GET"], ["/api/v1/tasks", "POST"], ["/api/v1/tasks/example/cancel", "POST"],
     ["/api/v1/builds", "POST"], ["/api/v1/builds/example/artifact", "GET"]
   ];
@@ -85,4 +87,23 @@ test("the authenticated dashboard writes task and build names as text", async ()
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(nodes.get("tasks-container").children[0].children[0].textContent, marker);
   assert.equal(nodes.get("builds-container").children[0].children[0].textContent, marker);
+});
+
+test("observability endpoints enforce strict parameter allowlists and expose full catalog", async () => {
+  const headers = { Authorization: "Bearer " + token };
+  const badSeries = await app.request("/api/v1/observability/series?metric=arbitrary_promql&range=1h", { headers });
+  assert.equal(badSeries.status, 400);
+  const badRange = await app.request("/api/v1/observability/series?metric=cpu&range=99d", { headers });
+  assert.equal(badRange.status, 400);
+  const badJob = await app.request("/api/v1/observability/logs?job=evil", { headers });
+  assert.equal(badJob.status, 400);
+  const badLimit = await app.request("/api/v1/observability/logs?limit=500", { headers });
+  assert.equal(badLimit.status, 400);
+
+  const catalogRes = await app.request("/api/v1/monitoring/services", { headers });
+  assert.equal(catalogRes.status, 200);
+  const catalog = await catalogRes.json();
+  assert.equal(catalog.principal.length, 4);
+  assert.equal(catalog.grafanaDashboards.length, 7);
+  assert.equal(catalog.coolifyNative.length, 4);
 });

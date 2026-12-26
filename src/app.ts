@@ -9,6 +9,7 @@ import { logger } from "./logger.js";
 import { buildRoutes } from "./routes/builds.js";
 import { healthRoutes } from "./routes/health.js";
 import { metricsRoutes } from "./routes/metrics.js";
+import { observabilityRoutes } from "./routes/observability.js";
 import { taskRoutes } from "./routes/tasks.js";
 import { renderDashboardHtml } from "./ui.js";
 
@@ -52,6 +53,7 @@ app.route("/", healthRoutes);
 app.route("/", metricsRoutes);
 app.route("/api/v1", taskRoutes);
 app.route("/api/v1", buildRoutes);
+app.route("/", observabilityRoutes);
 
 app.notFound((c) => c.json({ error: "Not Found" }, 404));
 app.onError((err, c) => {
