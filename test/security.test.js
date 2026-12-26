@@ -12,7 +12,9 @@ test("operational endpoints require a valid credential", async () => {
     ["/", "GET"], ["/metrics", "GET"], ["/api/v1/metrics", "GET"],
     ["/api/v1/monitoring/services", "GET"], ["/api/v1/tasks", "GET"],
     ["/api/v1/observability/overview", "GET"], ["/api/v1/observability/series", "GET"],
-    ["/api/v1/observability/logs", "GET"],
+    ["/api/v1/observability/logs", "GET"], ["/api/v1/observability/systems", "GET"],
+    ["/api/v1/observability/systems/tempo-agro", "GET"],
+    ["/visoes/host-nvme", "GET"], ["/sistemas", "GET"], ["/sistemas/tempo-agro", "GET"],
     ["/api/v1/%74asks", "GET"], ["/api/v1/tasks", "POST"], ["/api/v1/tasks/example/cancel", "POST"],
     ["/api/v1/builds", "POST"], ["/api/v1/builds/example/artifact", "GET"]
   ];
@@ -106,4 +108,17 @@ test("observability endpoints enforce strict parameter allowlists and expose ful
   assert.equal(catalog.principal.length, 4);
   assert.equal(catalog.grafanaDashboards.length, 7);
   assert.equal(catalog.coolifyNative.length, 4);
+
+  const auth = "Basic " + Buffer.from("operator:" + token).toString("base64");
+  const viewOk = await app.request("/visoes/host-nvme", { headers: { Authorization: auth } });
+  assert.equal(viewOk.status, 200);
+  assert.ok((await viewOk.text()).includes('data-initial-tab="host"'));
+
+  const sysOk = await app.request("/sistemas/tempo-agro", { headers: { Authorization: auth } });
+  assert.equal(sysOk.status, 200);
+  assert.ok((await sysOk.text()).includes('data-initial-system="tempo-agro"'));
+
+  assert.equal((await app.request("/visoes/nao-existe", { headers: { Authorization: auth } })).status, 404);
+  assert.equal((await app.request("/sistemas/nao-existe", { headers: { Authorization: auth } })).status, 404);
+  assert.equal((await app.request("/api/v1/observability/systems/nao-existe", { headers })).status, 404);
 });

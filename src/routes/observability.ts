@@ -4,6 +4,10 @@ import {
   getObservabilityLogs,
   getObservabilityOverview,
   getObservabilitySeries,
+  getSystemDefinition,
+  getSystemDetail,
+  SYSTEM_DEFINITIONS,
+  VIEW_DEFINITIONS,
   type SeriesMetricKey,
   type SeriesRangeKey
 } from "../services/observability.js";
@@ -40,6 +44,30 @@ observabilityRoutes.get("/api/v1/observability/series", async (c) => {
     return c.json(data);
   } catch {
     return c.json({ error: "Prometheus range query unavailable" }, 503);
+  }
+});
+
+observabilityRoutes.get("/api/v1/observability/systems", async (c) => {
+  try {
+    const overview = (await getObservabilityOverview()) as { systems?: unknown };
+    return c.json({
+      views: VIEW_DEFINITIONS,
+      systems: overview.systems ?? SYSTEM_DEFINITIONS.map((s) => ({ slug: s.slug, name: s.name, description: s.description, category: s.category }))
+    });
+  } catch {
+    return c.json({ error: "Observability backends unavailable" }, 503);
+  }
+});
+
+observabilityRoutes.get("/api/v1/observability/systems/:slug", async (c) => {
+  const slug = c.req.param("slug");
+  if (!getSystemDefinition(slug)) return c.json({ error: "System not found" }, 404);
+  try {
+    const detail = await getSystemDetail(slug);
+    if (!detail) return c.json({ error: "System not found" }, 404);
+    return c.json(detail);
+  } catch {
+    return c.json({ error: "Observability backends unavailable" }, 503);
   }
 });
 

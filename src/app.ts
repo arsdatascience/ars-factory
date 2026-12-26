@@ -11,7 +11,8 @@ import { healthRoutes } from "./routes/health.js";
 import { metricsRoutes } from "./routes/metrics.js";
 import { observabilityRoutes } from "./routes/observability.js";
 import { taskRoutes } from "./routes/tasks.js";
-import { renderDashboardHtml } from "./ui.js";
+import { getSystemDefinition, getViewDefinition } from "./services/observability.js";
+import { renderDashboardHtml, type InitialRouteState } from "./ui.js";
 
 export const app = new Hono();
 
@@ -25,6 +26,9 @@ app.use("*", async (c, next) => {
 });
 
 app.use("/", requireOperator);
+app.use("/visoes/*", requireOperator);
+app.use("/sistemas", requireOperator);
+app.use("/sistemas/*", requireOperator);
 app.use("/metrics", requireOperator);
 app.use("/api/v1/*", requireOperator);
 app.use("/api/v1/*", async (c, next) => {
@@ -39,14 +43,30 @@ app.use("/api/v1/*", bodyLimit({
   onError: (c) => c.json({ error: "Request body exceeds 64 KiB" }, 413)
 }));
 
-app.get("/", (c) => {
+function sendDashboard(c: { header: (k: string, v: string) => void; html: (body: string) => Response | Promise<Response> }, initial: InitialRouteState) {
   const nonce = randomBytes(18).toString("base64");
   c.header("Content-Security-Policy", [
     "default-src 'self'", `script-src 'nonce-${nonce}'`,
     `style-src 'nonce-${nonce}' https://cdnjs.cloudflare.com`,
     "font-src https://cdnjs.cloudflare.com", "base-uri 'none'", "frame-ancestors 'none'", "form-action 'none'"
   ].join("; "));
-  return c.html(renderDashboardHtml(nonce, config.demoMode));
+  return c.html(renderDashboardHtml(nonce, config.demoMode, initial));
+}
+
+app.get("/", (c) => sendDashboard(c, { tab: "overview" }));
+
+app.get("/visoes/:slug", (c) => {
+  const view = getViewDefinition(c.req.param("slug"));
+  if (!view) return c.json({ error: "View not found" }, 404);
+  return sendDashboard(c, { tab: view.tab });
+});
+
+app.get("/sistemas", (c) => sendDashboard(c, { tab: "systems" }));
+
+app.get("/sistemas/:slug", (c) => {
+  const sys = getSystemDefinition(c.req.param("slug"));
+  if (!sys) return c.json({ error: "System not found" }, 404);
+  return sendDashboard(c, { tab: "system", systemSlug: sys.slug });
 });
 
 app.route("/", healthRoutes);

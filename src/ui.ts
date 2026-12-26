@@ -1,12 +1,20 @@
 import { readFileSync } from "node:fs";
 import { config } from "./config.js";
+import { SYSTEM_DEFINITIONS, VIEW_DEFINITIONS } from "./services/observability.js";
+
+export interface InitialRouteState {
+  tab: string;
+  systemSlug?: string;
+}
 
 const dashboardCss = readFileSync(new URL("../dist/ui.css", import.meta.url), "utf8");
 
-export function renderDashboardHtml(nonce: string, demoMode: boolean): string {
+export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: InitialRouteState = { tab: "overview" }): string {
   const grafana = config.observability.grafanaPublicUrl;
   const uptime = config.observability.uptimeKumaPublicUrl;
   const coolify = config.observability.coolifyPublicUrl;
+  const initTab = initial.tab || "overview";
+  const initSys = initial.systemSlug || "";
 
   return `<!DOCTYPE html>
 <html lang="pt-BR" class="dark">
@@ -17,7 +25,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean): string {
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
   <style nonce="${nonce}">${dashboardCss}</style>
 </head>
-<body class="min-h-screen flex flex-col">
+<body class="min-h-screen flex flex-col" data-initial-tab="${initTab}" data-initial-system="${initSys}">
   <!-- Topbar -->
   <header class="glass-card sticky top-0 z-50 border-b border-gray-800/80">
     <div class="max-w-[1440px] mx-auto px-4 sm:px-6 py-3 flex flex-wrap justify-between items-center gap-3">
@@ -59,15 +67,16 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean): string {
 
     <!-- Navigation Tabs -->
     <nav class="max-w-[1440px] mx-auto px-4 sm:px-6 pb-2.5 flex items-center gap-1.5 overflow-x-auto scroll-slim" aria-label="Visões do Painel 360">
-      <button type="button" class="tab-btn active" data-tab="overview"><i class="fa-solid fa-compass"></i> Visão 360°</button>
-      <button type="button" class="tab-btn" data-tab="host"><i class="fa-solid fa-microchip"></i> Host &amp; NVMe</button>
-      <button type="button" class="tab-btn" data-tab="containers"><i class="fa-solid fa-cubes"></i> Containers</button>
-      <button type="button" class="tab-btn" data-tab="backups"><i class="fa-solid fa-database"></i> Backups R2</button>
-      <button type="button" class="tab-btn" data-tab="logs"><i class="fa-solid fa-terminal"></i> Logs (Loki)</button>
-      <button type="button" class="tab-btn" data-tab="security"><i class="fa-solid fa-shield-halved"></i> SOC &amp; Segurança</button>
-      <button type="button" class="tab-btn" data-tab="platforms"><i class="fa-solid fa-diagram-project"></i> Plataformas 360</button>
-      <button type="button" class="tab-btn" data-tab="factory"><i class="fa-solid fa-industry"></i> Ars Factory</button>
-      <button type="button" class="tab-btn" data-tab="catalog"><i class="fa-solid fa-grip"></i> Catálogo</button>
+      <button type="button" class="tab-btn active" data-tab="overview" data-path="/visoes/visao-360"><i class="fa-solid fa-compass"></i> Visão 360°</button>
+      <button type="button" class="tab-btn" data-tab="systems" data-path="/sistemas"><i class="fa-solid fa-sitemap"></i> Sistemas (${SYSTEM_DEFINITIONS.length})</button>
+      <button type="button" class="tab-btn" data-tab="host" data-path="/visoes/host-nvme"><i class="fa-solid fa-microchip"></i> Host &amp; NVMe</button>
+      <button type="button" class="tab-btn" data-tab="containers" data-path="/visoes/containers"><i class="fa-solid fa-cubes"></i> Containers</button>
+      <button type="button" class="tab-btn" data-tab="backups" data-path="/visoes/backups-r2"><i class="fa-solid fa-database"></i> Backups R2</button>
+      <button type="button" class="tab-btn" data-tab="logs" data-path="/visoes/logs-loki"><i class="fa-solid fa-terminal"></i> Logs (Loki)</button>
+      <button type="button" class="tab-btn" data-tab="security" data-path="/visoes/soc-seguranca"><i class="fa-solid fa-shield-halved"></i> SOC &amp; Segurança</button>
+      <button type="button" class="tab-btn" data-tab="platforms" data-path="/visoes/plataformas-360"><i class="fa-solid fa-diagram-project"></i> Plataformas 360</button>
+      <button type="button" class="tab-btn" data-tab="factory" data-path="/visoes/ars-factory"><i class="fa-solid fa-industry"></i> Ars Factory</button>
+      <button type="button" class="tab-btn" data-tab="catalog" data-path="/visoes/catalogo"><i class="fa-solid fa-grip"></i> Catálogo</button>
     </nav>
   </header>
 
@@ -156,6 +165,15 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean): string {
         </div>
       </div>
 
+      <!-- Systems Overview Strip -->
+      <div class="glass-card rounded-xl p-5 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-sm font-bold text-white flex items-center gap-2"><i class="fa-solid fa-sitemap text-cyan-400"></i> Sistemas &amp; Ecossistemas do Servidor (Clique para abrir página dedicada)</h2>
+          <a href="/sistemas" data-nav-tab="systems" class="text-xs text-purple-300 hover:text-purple-200">Ver todos (${SYSTEM_DEFINITIONS.length}) →</a>
+        </div>
+        <div id="ov-systems-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3"></div>
+      </div>
+
       <!-- Quick Access Grid: All Grafana Dashboards + Coolify + Tools -->
       <div class="glass-card rounded-xl p-5 space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-2">
@@ -165,6 +183,50 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean): string {
           </div>
         </div>
         <div id="ov-links-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3"></div>
+      </div>
+    </section>
+
+    <!-- ================= TAB: SYSTEMS DIRECTORY ================= -->
+    <section id="tab-systems" class="tab-panel hidden space-y-5">
+      <div class="flex flex-wrap justify-between items-center gap-2">
+        <div>
+          <h2 class="text-base font-bold text-white flex items-center gap-2"><i class="fa-solid fa-sitemap text-cyan-400"></i> Todos os Sistemas &amp; Ecossistemas do Servidor EVEO</h2>
+          <p class="text-xs text-gray-400 mt-0.5">Cada sistema possui página dedicada com métricas cAdvisor, consumo de RAM/CPU, backups e logs ao vivo no Loki.</p>
+        </div>
+      </div>
+      <div id="systems-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+    </section>
+
+    <!-- ================= TAB: SINGLE SYSTEM DETAIL ================= -->
+    <section id="tab-system" class="tab-panel hidden space-y-5">
+      <div class="flex flex-wrap justify-between items-center gap-3">
+        <div>
+          <div class="flex items-center gap-2 text-xs text-gray-400 mb-1">
+            <a href="/sistemas" id="sys-back" class="hover:text-white"><i class="fa-solid fa-arrow-left mr-1"></i> Todos os Sistemas</a>
+            <span>/</span>
+            <span id="sys-slug-crumb" class="font-mono text-purple-300">—</span>
+          </div>
+          <h2 id="sys-title" class="text-lg font-bold text-white">Carregando sistema…</h2>
+          <p id="sys-desc" class="text-xs text-gray-400 mt-0.5"></p>
+        </div>
+        <div class="flex items-center gap-2">
+          <a id="sys-grafana-btn" href="${grafana}" target="_blank" rel="noopener noreferrer" class="hidden px-3 py-1.5 rounded-lg bg-orange-500/15 hover:bg-orange-500/25 text-orange-300 border border-orange-500/30 text-xs font-medium"><i class="fa-solid fa-arrow-up-right-from-square mr-1"></i> Dashboard Grafana</a>
+        </div>
+      </div>
+      <div id="sys-kpis" class="grid grid-cols-2 md:grid-cols-4 gap-4"></div>
+      <div class="glass-card rounded-xl p-4 space-y-3">
+        <h3 class="text-sm font-bold text-white">Containers do Sistema (cAdvisor / Prometheus)</h3>
+        <div id="sys-containers" class="overflow-x-auto"></div>
+      </div>
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="glass-card rounded-xl p-4 space-y-3">
+          <h3 class="text-sm font-bold text-white">Backups Restic Associados</h3>
+          <div id="sys-backups" class="overflow-x-auto"></div>
+        </div>
+        <div class="glass-card rounded-xl p-4 space-y-3">
+          <h3 class="text-sm font-bold text-white">Logs Recentes do Sistema (Loki · última 1h)</h3>
+          <div id="sys-logs" class="space-y-1 max-h-80 overflow-y-auto scroll-slim font-mono text-[11px]"></div>
+        </div>
       </div>
     </section>
 
@@ -392,6 +454,18 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean): string {
     <!-- ================= TAB: CATÁLOGO ================= -->
     <section id="tab-catalog" class="tab-panel hidden space-y-5">
       <h2 class="text-base font-bold text-white flex items-center gap-2"><i class="fa-solid fa-grip text-purple-400"></i> Catálogo Completo de Monitoramento &amp; APIs</h2>
+      <div class="glass-card rounded-xl p-5 space-y-3">
+        <h3 class="text-sm font-bold text-white">Páginas de Visões Dedicadas (/visoes/*)</h3>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs">
+          ${VIEW_DEFINITIONS.map((v) => `<a href="/visoes/${v.slug}" class="link-tile rounded-lg bg-gray-900/65 border border-gray-800 p-3 block"><strong class="text-white">${v.title}</strong><p class="text-[11px] text-gray-400 mt-1">${v.description}</p><span class="text-[10px] font-mono text-purple-300 mt-1 inline-block">/visoes/${v.slug}</span></a>`).join("")}
+        </div>
+      </div>
+      <div class="glass-card rounded-xl p-5 space-y-3">
+        <h3 class="text-sm font-bold text-white">Páginas Dedicadas por Sistema (/sistemas/*)</h3>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5 text-xs">
+          ${SYSTEM_DEFINITIONS.map((s) => `<a href="/sistemas/${s.slug}" class="link-tile rounded-lg bg-gray-900/65 border border-gray-800 p-3 block"><strong class="text-white">${s.name}</strong><p class="text-[11px] text-gray-400 mt-1">${s.description}</p><span class="text-[10px] font-mono text-cyan-300 mt-1 inline-block">/sistemas/${s.slug}</span></a>`).join("")}
+        </div>
+      </div>
       <div id="catalog-sections" class="space-y-5"></div>
     </section>
   </main>
@@ -413,6 +487,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean): string {
     const hasSvg = typeof document.createElementNS === 'function';
 
     let currentTab = 'overview';
+    let currentSystemSlug = '';
     let currentRange = '1h';
     let autoEnabled = true;
     let lastOverview = null;
@@ -648,6 +723,31 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean): string {
         ...(d.catalog?.coolifyNative || [])
       ];
       byId('ov-links-grid').replaceChildren(...allLinks.map(buildLinkTile));
+
+      const sysTile = (sys) => {
+        const a = el('a', 'link-tile rounded-xl bg-gray-900/65 border border-gray-800 p-3.5 flex flex-col justify-between gap-2');
+        a.href = '/sistemas/' + sys.slug;
+        a.addEventListener('click', (e) => {
+          e.preventDefault();
+          openSystem(sys.slug, true);
+        });
+        const top = el('div', 'flex items-center justify-between gap-2');
+        top.append(
+          el('strong', 'text-xs font-bold text-white truncate', sys.name),
+          el('span', 'px-1.5 py-0.5 rounded text-[10px] font-mono bg-cyan-500/10 text-cyan-300 border border-cyan-500/25', sys.containers + ' cnt')
+        );
+        const mid = el('p', 'text-[11px] text-gray-400 leading-snug', sys.description);
+        const bot = el('div', 'flex justify-between text-[10px] font-mono text-gray-400 pt-1 border-t border-gray-800/70');
+        bot.append(
+          el('span', '', 'RAM: ' + fmtBytes(sys.memoryBytes)),
+          el('span', '', 'CPU: ' + (sys.cpuPercent ?? 0) + '%')
+        );
+        a.append(top, mid, bot);
+        return a;
+      };
+      const sysList = d.systems || [];
+      byId('ov-systems-grid')?.replaceChildren(...sysList.map(sysTile));
+      byId('systems-grid')?.replaceChildren(...sysList.map(sysTile));
     }
 
     function renderHost(d) {
@@ -953,15 +1053,78 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean): string {
       }
     }
 
-    function setTab(tab) {
+    async function loadSystemDetail(slug) {
+      if (!hasDomLists || !slug) return;
+      currentSystemSlug = slug;
+      byId('sys-slug-crumb').textContent = slug;
+      byId('sys-title').textContent = 'Carregando ' + slug + '…';
+      try {
+        const d = await getJson('/api/v1/observability/systems/' + encodeURIComponent(slug));
+        byId('sys-title').textContent = d.system.name;
+        byId('sys-desc').textContent = d.system.description;
+        const gBtn = byId('sys-grafana-btn');
+        if (d.system.grafanaUrl) {
+          gBtn.href = d.system.grafanaUrl;
+          gBtn.classList.remove('hidden');
+        } else {
+          gBtn.classList.add('hidden');
+        }
+        byId('sys-kpis').replaceChildren(
+          kpiCard('Containers Ativos', d.summary.containersCount, 'Categoria: ' + d.system.category, 'text-cyan-300'),
+          kpiCard('RAM Total (Working Set)', fmtBytes(d.summary.totalMemoryBytes), 'Soma cAdvisor ao vivo', 'text-purple-300'),
+          kpiCard('CPU Total', (d.summary.totalCpuPercent ?? 0) + '%', 'Taxa 2m (vCPUs)', 'text-amber-300'),
+          kpiCard('Backups Associados', (d.backups || []).length, 'Restic R2 (última exec.)', 'text-emerald-300')
+        );
+        byId('sys-containers').replaceChildren(simpleTable(
+          ['Container', 'Ambiente', 'RAM', 'CPU %', 'Rede RX/s', 'Rede TX/s'],
+          (d.containers || []).map((c) => [
+            c.name,
+            c.environment,
+            fmtBytes(c.memoryBytes),
+            (c.cpuPercent ?? 0) + '%',
+            fmtBytes(c.rxBytesPerSec) + '/s',
+            fmtBytes(c.txBytesPerSec) + '/s'
+          ])
+        ));
+        byId('sys-backups').replaceChildren(simpleTable(
+          ['Dump / Banco', 'Lido', 'Novo no R2', 'Duração'],
+          (d.backups || []).map((b) => [b.item, fmtBytes(b.readBytes), fmtBytes(b.newBytes), fmtDuration(b.durationSeconds)])
+        ));
+        const logNodes = (d.logs || []).map((entry) => {
+          const row = el('div', 'px-2.5 py-1.5 rounded log-row-' + (entry.level === 'error' ? 'error' : entry.level === 'warn' ? 'warn' : 'info'));
+          const meta = el('div', 'flex flex-wrap gap-2 text-[10px] text-gray-400');
+          meta.append(el('span', 'text-gray-500', entry.ts.replace('T', ' ').slice(0, 19)), el('span', 'text-cyan-300', entry.container));
+          const msg = el('div', 'text-gray-200 break-all whitespace-pre-wrap mt-0.5', entry.line);
+          row.append(meta, msg);
+          return row;
+        });
+        byId('sys-logs').replaceChildren(...(logNodes.length ? logNodes : [el('p', 'text-gray-500', 'Sem logs no Loki na última 1h para este sistema.')]));
+      } catch {
+        byId('sys-title').textContent = 'Erro ao carregar sistema ' + slug;
+      }
+    }
+
+    function openSystem(slug, push) {
+      currentSystemSlug = slug;
+      setTab('system', false);
+      if (push && typeof history !== 'undefined' && history.pushState) {
+        history.pushState({ tab: 'system', systemSlug: slug }, '', '/sistemas/' + slug);
+      }
+      loadSystemDetail(slug);
+    }
+
+    function setTab(tab, pushPath) {
       currentTab = tab;
       if (!hasDomLists) return;
       document.querySelectorAll('.tab-btn').forEach((btn) => {
-        btn.classList.toggle('active', btn.dataset.tab === tab);
+        btn.classList.toggle('active', btn.dataset.tab === tab || (tab === 'system' && btn.dataset.tab === 'systems'));
       });
       document.querySelectorAll('.tab-panel').forEach((panel) => {
         panel.classList.toggle('hidden', panel.id !== 'tab-' + tab);
       });
+      if (pushPath && typeof history !== 'undefined' && history.pushState) {
+        history.pushState({ tab }, '', pushPath);
+      }
       if (tab === 'logs') loadLogs();
     }
 
@@ -970,6 +1133,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean): string {
       if (hasDomLists) {
         await Promise.all([loadOverview(), loadSeries()]);
         if (currentTab === 'logs') await loadLogs();
+        if (currentTab === 'system' && currentSystemSlug) await loadSystemDetail(currentSystemSlug);
       }
       if (refreshTimer) clearTimeout(refreshTimer);
       if (autoEnabled) refreshTimer = setTimeout(refresh, 15000);
@@ -994,8 +1158,30 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean): string {
 
     if (hasDomLists) {
       document.querySelectorAll('.tab-btn').forEach((btn) => {
-        btn.addEventListener('click', () => setTab(btn.dataset.tab));
+        btn.addEventListener('click', () => setTab(btn.dataset.tab, btn.dataset.path));
       });
+      document.querySelectorAll('[data-nav-tab]').forEach((a) => {
+        a.addEventListener('click', (e) => {
+          e.preventDefault();
+          setTab(a.dataset.navTab, a.getAttribute('href'));
+        });
+      });
+      byId('sys-back')?.addEventListener('click', (e) => {
+        e.preventDefault();
+        setTab('systems', '/sistemas');
+      });
+      if (typeof window !== 'undefined' && window.addEventListener) {
+        window.addEventListener('popstate', (ev) => {
+          const st = ev.state;
+          if (st?.tab === 'system' && st.systemSlug) openSystem(st.systemSlug, false);
+          else if (st?.tab) setTab(st.tab, false);
+        });
+      }
+      const initTab = document.body?.dataset?.initialTab || 'overview';
+      const initSys = document.body?.dataset?.initialSystem || '';
+      if (initTab === 'system' && initSys) openSystem(initSys, false);
+      else if (initTab !== 'overview') setTab(initTab, false);
+
       document.querySelectorAll('.range-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
           currentRange = btn.dataset.range;
