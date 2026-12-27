@@ -13,21 +13,27 @@ export interface PaletteModeColors {
   series: [string, string, string, string, string, string];
 }
 
+export type GenericPaletteId = "slate-blue" | "emerald-mineral" | "warm-sand" | "indigo-quartz" | "high-contrast";
+
 export interface PaletteSpec {
-  id: "clinical-slate" | "nordic-biotech" | "warm-paper" | "biotech-indigo" | "okabe-ito";
+  id: GenericPaletteId;
   order: number;
   label: string;
+  labelEn: string;
   description: string;
+  descriptionEn: string;
   light: PaletteModeColors;
   dark: PaletteModeColors;
 }
 
 export const PALETTES: PaletteSpec[] = [
   {
-    id: "clinical-slate",
+    id: "slate-blue",
     order: 1,
-    label: "1 · ArsvitA Clinical Slate",
-    description: "Ardósia clínica fresca com azul hospitalar e alto contraste em cartões.",
+    label: "1 · Azul Ardósia",
+    labelEn: "1 · Slate Blue",
+    description: "Ardósia fria com azul corporativo e alto contraste em cartões.",
+    descriptionEn: "Crisp cool slate canvas with steel blue and sharp card separation.",
     light: {
       primary: "#2573B8",
       secondary: "#15806B",
@@ -50,10 +56,12 @@ export const PALETTES: PaletteSpec[] = [
     }
   },
   {
-    id: "nordic-biotech",
+    id: "emerald-mineral",
     order: 2,
-    label: "2 · Nordic Biotech",
-    description: "Eucalipto mineral e verde-pinho botânico suave para uso prolongado.",
+    label: "2 · Verde Mineral",
+    labelEn: "2 · Mineral Emerald",
+    description: "Eucalipto mineral e verde-pinho suave para uso prolongado.",
+    descriptionEn: "Mineral eucalyptus surfaces with soft pine-emerald accents.",
     light: {
       primary: "#0F8266",
       secondary: "#2B8040",
@@ -76,10 +84,12 @@ export const PALETTES: PaletteSpec[] = [
     }
   },
   {
-    id: "warm-paper",
+    id: "warm-sand",
     order: 3,
-    label: "3 · Warm Clinical Paper",
-    description: "Pergaminho oftálmico quente com terracota e menor emissão azul.",
+    label: "3 · Areia & Terracota",
+    labelEn: "3 · Warm Sand",
+    description: "Tom areia quente com acentos terracota e menor emissão azul.",
+    descriptionEn: "Warm sand-parchment surface with terracotta accents and reduced blue light.",
     light: {
       primary: "#B55022",
       secondary: "#267848",
@@ -102,10 +112,12 @@ export const PALETTES: PaletteSpec[] = [
     }
   },
   {
-    id: "biotech-indigo",
+    id: "indigo-quartz",
     order: 4,
-    label: "4 · Biotech Indigo & Mineral",
-    description: "Quartzo lavanda claro com índigo profundo para painéis operacionais.",
+    label: "4 · Índigo Quartzo",
+    labelEn: "4 · Indigo Quartz",
+    description: "Base quartzo suave com índigo profundo para painéis analíticos.",
+    descriptionEn: "Soft lavender-quartz canvas with deep indigo accents for analytics panels.",
     light: {
       primary: "#5644C4",
       secondary: "#128088",
@@ -128,10 +140,12 @@ export const PALETTES: PaletteSpec[] = [
     }
   },
   {
-    id: "okabe-ito",
+    id: "high-contrast",
     order: 5,
-    label: "5 · Okabe-Ito High Contrast",
-    description: "Papel neutro de alto contraste com padrão Nature seguro para daltonismo.",
+    label: "5 · Neutro Alto Contraste",
+    labelEn: "5 · Neutral High Contrast",
+    description: "Fundo neutro de alto contraste com série segura para daltonismo.",
+    descriptionEn: "High-contrast neutral canvas with colorblind-safe chart series.",
     light: {
       primary: "#0072B2",
       secondary: "#00805C",
@@ -162,7 +176,7 @@ export const FAVICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0
 </svg>`;
 
 export function renderPrePaintScript(nonce: string): string {
-  return `<script nonce="${nonce}">(function(){try{var p=localStorage.getItem("ars-factory-palette")||localStorage.getItem("arsvita-genomics-palette");var ok={"clinical-slate":1,"nordic-biotech":1,"warm-paper":1,"biotech-indigo":1,"okabe-ito":1};document.documentElement.dataset.palette=(p&&ok[p])?p:"clinical-slate";var t=localStorage.getItem("ars-factory-theme")||localStorage.getItem("theme")||"system";var dark=t==="dark"||(t==="system"&&window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.classList.remove("light","dark");document.documentElement.classList.add(dark?"dark":"light");document.documentElement.style.colorScheme=dark?"dark":"light";}catch(e){document.documentElement.dataset.palette="clinical-slate";document.documentElement.classList.add("dark");}})();</script>`;
+  return `<script nonce="${nonce}">(function(){try{var p=localStorage.getItem("ars-ui-palette")||localStorage.getItem("ars-factory-palette");var legacy={"clinical-slate":"slate-blue","nordic-biotech":"emerald-mineral","warm-paper":"warm-sand","biotech-indigo":"indigo-quartz","okabe-ito":"high-contrast"};if(p&&legacy[p])p=legacy[p];var ok={"slate-blue":1,"emerald-mineral":1,"warm-sand":1,"indigo-quartz":1,"high-contrast":1};document.documentElement.dataset.palette=(p&&ok[p])?p:"slate-blue";var t=localStorage.getItem("ars-ui-theme")||localStorage.getItem("ars-factory-theme")||localStorage.getItem("theme")||"system";var dark=t==="dark"||(t==="system"&&window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.classList.remove("light","dark");document.documentElement.classList.add(dark?"dark":"light");document.documentElement.style.colorScheme=dark?"dark":"light";}catch(e){document.documentElement.dataset.palette="slate-blue";document.documentElement.classList.add("dark");}})();</script>`;
 }
 
 export function renderPalettePickerMarkup(): string {

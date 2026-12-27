@@ -108,7 +108,7 @@ export function renderLoginHtml(nonce: string, demoMode: boolean, sessionExpired
     const byId = (id) => document.getElementById(id);
 
     function getCurrentPalette() {
-      const p = document.documentElement.dataset.palette || 'clinical-slate';
+      const p = document.documentElement.dataset.palette || 'slate-blue';
       return PALETTES.find((x) => x.id === p) || PALETTES[0];
     }
 
@@ -170,8 +170,8 @@ export function renderLoginHtml(nonce: string, demoMode: boolean, sessionExpired
         btn.addEventListener('click', () => {
           document.documentElement.dataset.palette = p.id;
           try {
+            localStorage.setItem('ars-ui-palette', p.id);
             localStorage.setItem('ars-factory-palette', p.id);
-            localStorage.setItem('arsvita-genomics-palette', p.id);
           } catch {}
           byId('palette-popover')?.classList.add('hidden');
           byId('btn-palette-toggle')?.setAttribute('aria-expanded', 'false');

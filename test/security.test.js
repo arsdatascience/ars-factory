@@ -244,12 +244,16 @@ test("ArsvitA /login split-screen, signed HttpOnly cookie session, static fonts,
   assert.ok(setCookie.includes("Secure"));
   const cookiePair = setCookie.split(";")[0];
 
-  // Signed session cookie unlocks dashboard routes & APIs, including palette markup
+  // Signed session cookie unlocks dashboard routes & APIs, including generic palette markup
   const dashRes = await app.request("/", { headers: { Cookie: cookiePair } });
   assert.equal(dashRes.status, 200);
   const dashHtml = await dashRes.text();
   assert.ok(dashHtml.includes("workspace-sidebar"));
   assert.ok(dashHtml.includes("btn-palette-toggle"));
+  for (const pid of ["slate-blue", "emerald-mineral", "warm-sand", "indigo-quartz", "high-contrast"]) {
+    assert.ok(dashHtml.includes(pid), "missing generic palette " + pid);
+  }
+  assert.ok(dashHtml.includes("Azul Ardósia"));
 
   assert.equal((await app.request("/api/v1/monitoring/services", { headers: { Cookie: cookiePair } })).status, 200);
   assert.equal((await app.request("/metrics", { headers: { Cookie: cookiePair } })).status, 401);

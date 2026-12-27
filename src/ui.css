@@ -56,8 +56,9 @@
 @tailwind components;
 @tailwind utilities;
 
-/* 5 Scientific Palettes synced verbatim from ArsvitA Genomics (sistema-insight) */
+/* 5 Paletas de Cores Universais (Claro / Escuro + Series Acessiveis) */
 :root,
+[data-palette="slate-blue"],
 [data-palette="clinical-slate"] {
   color-scheme: light;
   --background: #e8eff6;
@@ -93,6 +94,7 @@
 }
 
 .dark,
+.dark[data-palette="slate-blue"],
 .dark[data-palette="clinical-slate"] {
   color-scheme: dark;
   --background: #0d1520;
@@ -127,6 +129,7 @@
   --rgb-status-danger: 240 124 134;
 }
 
+:root[data-palette="emerald-mineral"],
 :root[data-palette="nordic-biotech"] {
   color-scheme: light;
   --background: #e1ede7;
@@ -161,6 +164,7 @@
   --rgb-status-danger: 168 50 66;
 }
 
+.dark[data-palette="emerald-mineral"],
 .dark[data-palette="nordic-biotech"] {
   color-scheme: dark;
   --background: #141b1f;
@@ -195,6 +199,7 @@
   --rgb-status-danger: 232 122 134;
 }
 
+:root[data-palette="warm-sand"],
 :root[data-palette="warm-paper"] {
   color-scheme: light;
   --background: #efe6d5;
@@ -229,6 +234,7 @@
   --rgb-status-danger: 168 44 44;
 }
 
+.dark[data-palette="warm-sand"],
 .dark[data-palette="warm-paper"] {
   color-scheme: dark;
   --background: #171411;
@@ -263,6 +269,7 @@
   --rgb-status-danger: 232 122 124;
 }
 
+:root[data-palette="indigo-quartz"],
 :root[data-palette="biotech-indigo"] {
   color-scheme: light;
   --background: #e7e9f6;
@@ -297,6 +304,7 @@
   --rgb-status-danger: 173 38 77;
 }
 
+.dark[data-palette="indigo-quartz"],
 .dark[data-palette="biotech-indigo"] {
   color-scheme: dark;
   --background: #111420;
@@ -331,6 +339,7 @@
   --rgb-status-danger: 245 130 152;
 }
 
+:root[data-palette="high-contrast"],
 :root[data-palette="okabe-ito"] {
   color-scheme: light;
   --background: #eceef2;
@@ -365,6 +374,7 @@
   --rgb-status-danger: 181 68 0;
 }
 
+.dark[data-palette="high-contrast"],
 .dark[data-palette="okabe-ito"] {
   color-scheme: dark;
   --background: #10161d;

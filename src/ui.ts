@@ -882,7 +882,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
     let dgState = { disk: null, config: null, activeDeploys: null, candidates: [], selected: new Set() };
 
     function getCurrentPalette() {
-      const p = (typeof document !== 'undefined' && document.documentElement && document.documentElement.dataset && document.documentElement.dataset.palette) || 'clinical-slate';
+      const p = (typeof document !== 'undefined' && document.documentElement && document.documentElement.dataset && document.documentElement.dataset.palette) || 'slate-blue';
       return PALETTES.find((x) => x.id === p) || PALETTES[0];
     }
 
@@ -981,8 +981,8 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
         btn.addEventListener('click', () => {
           document.documentElement.dataset.palette = p.id;
           try {
+            localStorage.setItem('ars-ui-palette', p.id);
             localStorage.setItem('ars-factory-palette', p.id);
-            localStorage.setItem('arsvita-genomics-palette', p.id);
           } catch {}
           byId('palette-popover')?.classList.add('hidden');
           byId('btn-palette-toggle')?.setAttribute('aria-expanded', 'false');
