@@ -341,6 +341,7 @@ test("ArsvitA /login split-screen, signed HttpOnly cookie session, static fonts,
     capturedTempoUrl = String(url);
     return new Response(JSON.stringify({
       traces: [
+        { traceID: "000111222333444555666", rootServiceName: "ars-factory", rootTraceName: "GET /ready", startTimeUnixNano: "1798380040000000000", durationMs: 1, spanSet: { matched: 1 } },
         { traceID: "aaa111222333444555666", rootServiceName: "ars-factory", rootTraceName: "GET /older", startTimeUnixNano: "1798380000000000000", durationMs: 4, spanSet: { matched: 1 } },
         { traceID: "bbb111222333444555666", rootServiceName: "ars-factory", rootTraceName: "GET /newer", startTimeUnixNano: "1798380030000000000", durationMs: 12, spanSets: [{ matched: 3 }] }
       ],
@@ -350,7 +351,7 @@ test("ArsvitA /login split-screen, signed HttpOnly cookie session, static fonts,
   try {
     const tempoRes = await app.request("/api/v1/observability/tempo?limit=10", { headers: { Cookie: cookiePair } });
     assert.equal(tempoRes.status, 200);
-    assert.ok(capturedTempoUrl.includes("q=%7B%7D"), "Tempo search must pass q={} so spanSet/spanSets counts populate");
+    assert.ok(capturedTempoUrl.includes("q=%7B%7D") && capturedTempoUrl.includes("limit=200"), "Tempo search must pass q={} & wide limit window");
     const tempoJson = await tempoRes.json();
     assert.equal(tempoJson.available, true);
     assert.equal(tempoJson.traces.length, 2);

@@ -962,14 +962,16 @@ async function computeObservabilityOverview() {
     else if (code.startsWith("5")) statusCodes.c5xx += val;
   }
 
-  type DbDiskAgg = { total: number | null; volumes: number; binds: number; rw: number };
+  type DbDiskAgg = { system: string; total: number | null; volumes: number; binds: number; rw: number };
   const dbDiskMap = new Map<string, DbDiskAgg>();
   for (const r of dbDiskRaw) {
     const cname = r.metric.container || "";
     const kind = r.metric.kind || "";
+    const sys = r.metric.system || "";
     const val = num(r.value[1]);
     if (!cname || val === null) continue;
-    const entry = dbDiskMap.get(cname) ?? { total: null, volumes: 0, binds: 0, rw: 0 };
+    const entry = dbDiskMap.get(cname) ?? { system: sys, total: null, volumes: 0, binds: 0, rw: 0 };
+    if (sys && !entry.system) entry.system = sys;
     if (kind === "total") entry.total = val;
     else if (kind === "volumes") entry.volumes = val;
     else if (kind === "binds") entry.binds = val;
@@ -977,21 +979,38 @@ async function computeObservabilityOverview() {
     dbDiskMap.set(cname, entry);
   }
 
-  const resolveDbDisk = (c: { name: string; composeService: string; composeProject: string }): DbDiskAgg | undefined => {
-    const direct =
-      dbDiskMap.get(c.name) ??
-      (c.composeService ? dbDiskMap.get(c.composeService) : undefined) ??
-      (c.composeProject ? dbDiskMap.get(c.composeProject) : undefined) ??
-      (c.composeProject ? dbDiskMap.get(`${c.name}-${c.composeProject}`) : undefined);
-    if (direct) return direct;
-    if (c.composeProject) {
-      const prefixMatch = [...dbDiskMap.entries()].find(
-        ([k]) => (k.startsWith(c.name) && k.includes(c.composeProject)) || k === `${c.name}-${c.composeProject}`
-      );
-      if (prefixMatch) return prefixMatch[1];
-      const byProj = [...dbDiskMap.entries()].filter(([k]) => k.includes(c.composeProject));
-      if (byProj.length === 1) return byProj[0][1];
+  const DB_TOKEN_RE = /(postgres|timescale|pgbouncer|redis|valkey|neo4j|qdrant|minio|silo|emqx|mongo|mariadb|mysql|clickhouse)/i;
+  const resolveDbDisk = (c: { name: string; env: string; sysSlug: string; composeService: string; composeProject: string }): DbDiskAgg | undefined => {
+    const directCandidates = [
+      c.name,
+      c.composeService,
+      c.composeProject,
+      c.composeProject ? `${c.name}-${c.composeProject}` : "",
+      c.composeService && c.composeProject ? `${c.composeService}-${c.composeProject}` : "",
+      c.env ? `${c.sysSlug}-${c.env}-${c.name}` : "",
+      `${c.sysSlug}-${c.name}`
+    ].filter(Boolean);
+    for (const cand of directCandidates) {
+      const hit = dbDiskMap.get(cand);
+      if (hit) return hit;
     }
+    const entries = [...dbDiskMap.entries()];
+    if (c.composeProject) {
+      const tok = DB_TOKEN_RE.exec(c.name)?.[1]?.toLowerCase() ?? DB_TOKEN_RE.exec(c.composeService)?.[1]?.toLowerCase();
+      const projMatches = entries.filter(([k]) => k.includes(c.composeProject));
+      const typedProjMatch = projMatches.find(([k]) => (k.startsWith(c.name) || (c.composeService && k.startsWith(c.composeService))) || (tok && k.toLowerCase().includes(tok)));
+      if (typedProjMatch) return typedProjMatch[1];
+      if (projMatches.length === 1) return projMatches[0][1];
+    }
+    const nameTok = DB_TOKEN_RE.exec(c.name)?.[1]?.toLowerCase() ?? DB_TOKEN_RE.exec(c.composeService)?.[1]?.toLowerCase();
+    const sysMatches = entries.filter(([k, v]) => {
+      if (v.system !== c.sysSlug) return false;
+      if (c.env && /(production|staging)/i.test(k) && !k.toLowerCase().includes(c.env.toLowerCase())) return false;
+      const cleanK = k.toLowerCase().replace(/[^a-z0-9]/g, "");
+      const cleanN = c.name.toLowerCase().replace(/[^a-z0-9]/g, "");
+      return cleanK.includes(cleanN) || (nameTok ? cleanK.includes(nameTok) : false);
+    });
+    if (sysMatches.length === 1) return sysMatches[0][1];
     return undefined;
   };
 
@@ -1266,6 +1285,7 @@ export async function getSecurityLogs(limit = 30): Promise<LogEntry[]> {
 
 export async function getTempoTraces(limit = 20) {
   const safeLimit = Math.min(Math.max(1, limit), 50);
+  const fetchLimit = Math.max(safeLimit * 10, 200);
   try {
     const body = await traceSpan("tempo.search", { "tempo.limit": safeLimit }, () =>
       fetchJsonWithTimeout<{
@@ -1279,13 +1299,16 @@ export async function getTempoTraces(limit = 20) {
           spanSets?: Array<{ matched?: number }>;
         }>;
         metrics?: { completedJobs?: number; totalJobs?: number; inspectedBytes?: number | string };
-      }>(`${config.observability.tempoUrl}/api/search?q=${encodeURIComponent("{}")}&limit=${safeLimit}`)
+      }>(`${config.observability.tempoUrl}/api/search?q=${encodeURIComponent("{}")}&limit=${fetchLimit}`)
     );
-    const sortedTraces = [...(body.traces ?? [])].sort((a, b) => {
-      const ta = BigInt(a.startTimeUnixNano || "0");
-      const tb = BigInt(b.startTimeUnixNano || "0");
-      return tb > ta ? 1 : tb < ta ? -1 : 0;
-    });
+    const sortedTraces = [...(body.traces ?? [])]
+      .filter((t) => !String(t.rootTraceName || "").includes("/ready"))
+      .sort((a, b) => {
+        const ta = BigInt(a.startTimeUnixNano || "0");
+        const tb = BigInt(b.startTimeUnixNano || "0");
+        return tb > ta ? 1 : tb < ta ? -1 : 0;
+      })
+      .slice(0, safeLimit);
     return {
       available: true,
       traces: sortedTraces.map((t) => ({
