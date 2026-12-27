@@ -43,7 +43,7 @@ app.use("*", secureHeaders({ strictTransportSecurity: false }));
 app.use("*", async (c, next) => {
   const start = Date.now();
   const path = c.req.path;
-  const shouldTrace = path !== "/health" && path !== "/metrics" && path !== "/favicon.svg" && !path.startsWith("/assets/");
+  const shouldTrace = path !== "/health" && path !== "/ready" && path !== "/metrics" && path !== "/favicon.svg" && !path.startsWith("/assets/");
   if (shouldTrace) {
     await runWithHttpTrace(c.req.method, path, async () => {
       await next();

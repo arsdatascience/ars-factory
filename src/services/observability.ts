@@ -754,14 +754,29 @@ async function computeObservabilityOverview() {
   });
 
   // Aggregate live containers cleanly (deduped by cAdvisor id/name, attributed to true systems)
-  const contMap = new Map<string, { name: string; project: string; bytes: number; cpu: number; sysSlug: string }>();
+  const contMap = new Map<string, {
+    name: string;
+    project: string;
+    env: string;
+    composeService: string;
+    composeProject: string;
+    bytes: number;
+    cpu: number;
+    sysSlug: string;
+  }>();
   for (const r of allContMemRaw) {
     const name = sanitizeContainerName(r.metric.name);
     const project = r.metric.project || r.metric.container_label_coolify_projectName || "";
+    const env = (r.metric.environment || r.metric.container_label_coolify_environmentName || "").trim();
+    const composeService = (r.metric.container_label_com_docker_compose_service || "").trim();
+    const composeProject = (r.metric.container_label_com_docker_compose_project || "").trim();
     const key = `${name}::${r.metric.id || name}`;
     contMap.set(key, {
       name,
       project,
+      env,
+      composeService,
+      composeProject,
       bytes: num(r.value[1]) ?? 0,
       cpu: 0,
       sysSlug: matchSystemForContainer(name, project)
@@ -770,6 +785,9 @@ async function computeObservabilityOverview() {
   for (const r of allContCpuRaw) {
     const name = sanitizeContainerName(r.metric.name);
     const project = r.metric.project || r.metric.container_label_coolify_projectName || "";
+    const env = (r.metric.environment || r.metric.container_label_coolify_environmentName || "").trim();
+    const composeService = (r.metric.container_label_com_docker_compose_service || "").trim();
+    const composeProject = (r.metric.container_label_com_docker_compose_project || "").trim();
     const key = `${name}::${r.metric.id || name}`;
     const existing = contMap.get(key);
     const cpuVal = num(r.value[1]) ?? 0;
@@ -779,6 +797,9 @@ async function computeObservabilityOverview() {
       contMap.set(key, {
         name,
         project,
+        env,
+        composeService,
+        composeProject,
         bytes: 0,
         cpu: cpuVal,
         sysSlug: matchSystemForContainer(name, project)
@@ -956,14 +977,33 @@ async function computeObservabilityOverview() {
     dbDiskMap.set(cname, entry);
   }
 
+  const resolveDbDisk = (c: { name: string; composeService: string; composeProject: string }): DbDiskAgg | undefined => {
+    const direct =
+      dbDiskMap.get(c.name) ??
+      (c.composeService ? dbDiskMap.get(c.composeService) : undefined) ??
+      (c.composeProject ? dbDiskMap.get(c.composeProject) : undefined) ??
+      (c.composeProject ? dbDiskMap.get(`${c.name}-${c.composeProject}`) : undefined);
+    if (direct) return direct;
+    if (c.composeProject) {
+      const prefixMatch = [...dbDiskMap.entries()].find(
+        ([k]) => (k.startsWith(c.name) && k.includes(c.composeProject)) || k === `${c.name}-${c.composeProject}`
+      );
+      if (prefixMatch) return prefixMatch[1];
+      const byProj = [...dbDiskMap.entries()].filter(([k]) => k.includes(c.composeProject));
+      if (byProj.length === 1) return byProj[0][1];
+    }
+    return undefined;
+  };
+
   const sysOrder = new Map(SYSTEM_DEFINITIONS.map((s, idx) => [s.slug, idx]));
   const databases = allContList
     .filter((c) => /(postgres|timescale|pgbouncer|redis|valkey|neo4j|qdrant|minio|emqx|mongo|mariadb|mysql|clickhouse|db\b)/i.test(c.name))
     .map((c) => {
       const meta = getSystemMeta(c.sysSlug);
-      const dd = dbDiskMap.get(c.name);
+      const dd = resolveDbDisk(c);
       return {
         name: c.name,
+        environment: c.env || null,
         project: c.project,
         systemSlug: c.sysSlug,
         systemName: meta.name,

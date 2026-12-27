@@ -1817,7 +1817,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
               if ((db.diskBindsBytes || 0) > 0) dp.push('Dirs ' + fmtBytes(db.diskBindsBytes));
               if ((db.diskContainersBytes || 0) > 0) dp.push('RW ' + fmtBytes(db.diskContainersBytes));
               return [
-                db.name,
+                db.name + (db.environment ? ' (' + db.environment + ')' : ''),
                 fmtBytes(db.memoryBytes),
                 (db.cpuPercent ?? 0) + '%',
                 el('span', 'font-mono font-semibold text-foreground', db.diskBytes != null ? fmtBytes(db.diskBytes) : '—'),
