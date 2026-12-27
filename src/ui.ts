@@ -1321,6 +1321,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
           byId('palette-chevron')?.classList.remove('rotate-180');
           renderPaletteChrome();
           redrawCachedSparklines();
+          persistWorkspacePrefs();
         });
         return btn;
       });
@@ -1853,15 +1854,29 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
     function renderSecurityEvents() {
       const box = byId('sec-events');
       if (!box) return;
+      const loc = localeCode();
       const s = lastOverview?.security || {};
       const promEvents = [
         ...(s.summary || []).map((x) => ({ label: t('Resumo: ', 'Summary: ') + x.label, detail: x.detail || '', when: '', value: x.value })),
         ...(s.events || [])
       ];
       const historyEvents = parseCollectorStateEvents(lastSecLive?.live?.collectorState);
+      const dbEvents = (lastSecLive?.persistedEvents || []).map((pe) => {
+        const d = pe.details || {};
+        const when = d.when || new Date(pe.timestamp).toLocaleString(loc);
+        const title = d.title || pe.eventType;
+        const det = d.detail || (pe.sourceIp && pe.sourceIp !== '127.0.0.1' ? ('IP: ' + pe.sourceIp + (pe.targetService ? ' · ' + pe.targetService : '') + ' · ' + pe.actionTaken) : (pe.targetService || pe.actionTaken || ''));
+        return {
+          when,
+          severity: pe.severity,
+          label: '[DB · ' + pe.severity + '] ' + title,
+          detail: det,
+          value: 1
+        };
+      });
       const combined = [];
       const seen = new Set();
-      for (const ev of [...promEvents, ...historyEvents]) {
+      for (const ev of [...promEvents, ...historyEvents, ...dbEvents]) {
         const sig = (ev.when || '') + '|' + (ev.detail || ev.label || '');
         if (seen.has(sig)) continue;
         seen.add(sig);
@@ -2321,11 +2336,14 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
         const cs = live.crowdsec || {};
         const f2b = live.fail2ban || {};
         const fw = live.firewall || {};
+        const dbBlacklist = res.blacklistedIps || [];
+        const dbActiveCount = dbBlacklist.filter((b) => b.isActive).length;
         byId('sec-live-summary').textContent =
           t('CrowdSec decisões: ', 'CrowdSec decisions: ') + (cs.activeDecisionsCount ?? 0) +
           ' (bouncers: ' + (cs.bouncers?.length ?? 0) + ', chain drops: ' + (cs.chainBlockedPackets ?? 0) + ')' +
           t(' | Fail2ban sshd: ', ' | Fail2ban sshd: ') + (f2b.currentlyBanned ?? 0) + t(' ban(s), falhas totais: ', ' ban(s), total failures: ') + (f2b.totalFailed ?? 0) +
-          ' | DOCKER_EXT_GUARD drops: ' + (fw.dockerExtGuardDrops ?? 0);
+          ' | DOCKER_EXT_GUARD drops: ' + (fw.dockerExtGuardDrops ?? 0) +
+          t(' | Blacklist DB: ', ' | DB Blacklist: ') + dbActiveCount + t(' ativo(s)', ' active');
 
         const maint = live.maintenance || {};
         byId('sec-maint-status').textContent = maint.ate
@@ -2351,6 +2369,15 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
             actionButton(t('Desbanir SSH', 'Unban SSH'), 'px-2 py-0.5 rounded bg-clinical-btn hover:bg-clinical-btn-hover text-white text-[10px]', () => {
               runSecurityAction({ action: 'fail2ban_unban', ip }, t('Desbanir Fail2ban ', 'Unban Fail2ban ') + ip);
             })
+          );
+          csNodes.push(row);
+        }
+        for (const bl of dbBlacklist.slice(0, 15)) {
+          const row = el('div', 'flex justify-between items-center gap-2 px-3 py-1.5 rounded-lg bg-muted/35 border border-border/80 text-[11px]');
+          row.append(
+            el('span', 'font-mono ' + (bl.isActive ? 'text-status-danger' : 'text-muted-foreground'), '[DB Blacklist] ' + bl.ipAddress + ' (' + bl.offenseCount + 'x)'),
+            el('span', 'text-muted-foreground truncate', bl.reason || '—'),
+            badge(bl.isActive, t('ATIVO', 'ACTIVE'), t('HISTÓRICO', 'EXPIRED'))
           );
           csNodes.push(row);
         }
@@ -3149,7 +3176,72 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       if (lastSystemDetail && currentSystemSlug) renderSystemDetail(lastSystemDetail);
     }
 
-    function setLanguage(next) {
+    function currentWorkspacePrefs() {
+      let theme = 'dark', side = 'left';
+      try {
+        theme = localStorage.getItem('ars-ui-theme') || (isDarkMode() ? 'dark' : 'light');
+        side = localStorage.getItem('ars-factory-sidebar-side') || 'left';
+      } catch {}
+      if (theme !== 'light' && theme !== 'dark' && theme !== 'system') theme = isDarkMode() ? 'dark' : 'light';
+      return {
+        palette: getCurrentPalette().id,
+        theme,
+        language: getLang(),
+        sidebarSide: side === 'right' ? 'right' : 'left'
+      };
+    }
+
+    let prefsSaveTimer = null;
+    function persistWorkspacePrefs() {
+      if (!hasDomLists) return;
+      if (prefsSaveTimer) clearTimeout(prefsSaveTimer);
+      prefsSaveTimer = setTimeout(() => {
+        fetch('/api/v1/preferences', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(currentWorkspacePrefs())
+        }).catch(() => {});
+      }, 150);
+    }
+
+    async function hydrateWorkspacePrefs() {
+      if (!hasDomLists) return;
+      try {
+        const p = await getJson('/api/v1/preferences');
+        if (!p || !p.persisted) return;
+        if (p.palette && PALETTES.some((x) => x.id === p.palette)) {
+          document.documentElement.dataset.palette = p.palette;
+          try {
+            localStorage.setItem('ars-ui-palette', p.palette);
+            localStorage.setItem('ars-factory-palette', p.palette);
+          } catch {}
+        }
+        if (p.theme === 'light' || p.theme === 'dark') {
+          document.documentElement.classList.remove('light', 'dark');
+          document.documentElement.classList.add(p.theme);
+          document.documentElement.style.colorScheme = p.theme;
+          try {
+            localStorage.setItem('ars-ui-theme', p.theme);
+            localStorage.setItem('ars-factory-theme', p.theme);
+            localStorage.setItem('theme', p.theme);
+          } catch {}
+        }
+        if (p.sidebarSide === 'left' || p.sidebarSide === 'right') {
+          try { localStorage.setItem('ars-factory-sidebar-side', p.sidebarSide); } catch {}
+          applySidebarSide(p.sidebarSide);
+        }
+        if ((p.language === 'en' || p.language === 'pt') && p.language !== getLang()) {
+          setLanguage(p.language, true);
+          return;
+        }
+        renderPaletteChrome();
+        redrawCachedSparklines();
+      } catch {
+        // fallback cleanly to localStorage
+      }
+    }
+
+    function setLanguage(next, skipPersist) {
       if (!hasDomLists) return;
       const clean = next === 'en' ? 'en' : 'pt';
       if (document.documentElement) {
@@ -3162,6 +3254,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
         localStorage.setItem('arsvita-genomics-language', clean);
       } catch {}
       rerenderOnLangChange();
+      if (!skipPersist) persistWorkspacePrefs();
       try {
         if (typeof window !== 'undefined' && typeof CustomEvent === 'function') {
           window.dispatchEvent(new CustomEvent('ars-ui-language-changed', { detail: { language: clean } }));
@@ -3256,6 +3349,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
         } catch {}
         renderPaletteChrome();
         redrawCachedSparklines();
+        persistWorkspacePrefs();
       });
 
       byId('btn-sidebar-side')?.addEventListener('click', () => {
@@ -3265,6 +3359,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
           localStorage.setItem('ars-factory-sidebar-side', next);
         } catch {}
         applySidebarSide(next);
+        persistWorkspacePrefs();
       });
 
       byId('btn-logout')?.addEventListener('click', async () => {
@@ -3517,6 +3612,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
 
     byId('new-task')?.addEventListener('click', () => submitDemo('tasks', t('Nome da tarefa de demonstração', 'Demo task name')));
     byId('new-build')?.addEventListener('click', () => submitDemo('builds', t('Nome do build de demonstração', 'Demo build name')));
+    if (hasDomLists) void hydrateWorkspacePrefs();
     refresh();
   </script>
 </body>

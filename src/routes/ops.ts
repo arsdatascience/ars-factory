@@ -4,6 +4,21 @@ import { clientIpFromHeaders } from "../auth.js";
 import { listOpsAudit, recordOpsAudit } from "../services/audit.js";
 import { getSecurityLogs, getSystemDefinition, getTempoTraces } from "../services/observability.js";
 import { callOpsAgent } from "../services/ops.js";
+import {
+  getPersistenceSummary,
+  getWorkspacePreferences,
+  listActiveBlacklistedIps,
+  listMemoryPolicies,
+  listRecentSecurityEvents,
+  parseDurationToExpiresAt,
+  recordMonitoringLog,
+  recordSecurityThreatEvent,
+  saveWorkspacePreferences,
+  syncBlacklistBan,
+  syncBlacklistUnban,
+  upsertGuardPolicy,
+  upsertMemoryPolicy
+} from "../services/persistence.js";
 
 export const opsRoutes = new Hono();
 
@@ -121,18 +136,45 @@ opsRoutes.get("/api/v1/observability/tempo", async (c) => {
   return c.json(await getTempoTraces(Number.isFinite(limit) ? limit : 20));
 });
 
+opsRoutes.get("/api/v1/preferences", async (c) => {
+  return c.json(await getWorkspacePreferences());
+});
+
+const workspacePrefsSchema = z.object({
+  palette: z.enum(["slate-blue", "emerald-mineral", "warm-sand", "indigo-quartz", "high-contrast"]).default("slate-blue"),
+  theme: z.enum(["light", "dark", "system"]).default("dark"),
+  language: z.enum(["pt", "en"]).default("pt"),
+  sidebarSide: z.enum(["left", "right"]).default("left")
+});
+
+opsRoutes.put("/api/v1/preferences", async (c) => {
+  const raw = await c.req.json();
+  const parsed = workspacePrefsSchema.safeParse(raw);
+  if (!parsed.success) return c.json({ error: "Invalid workspace preferences payload" }, 400);
+  const saved = await saveWorkspacePreferences(parsed.data);
+  return c.json({ ok: true, ...saved });
+});
+
+opsRoutes.get("/api/v1/observability/persistence", async (c) => {
+  return c.json(await getPersistenceSummary());
+});
+
 opsRoutes.get("/api/v1/security/live", async (c) => {
-  const [agentRes, securityLogs, audit] = await Promise.all([
+  const [agentRes, securityLogs, audit, persistedEvents, blacklistedIps] = await Promise.all([
     callOpsAgent("/v1/security/status", { timeoutMs: 12000 }),
     getSecurityLogs(30),
-    listOpsAudit(25)
+    listOpsAudit(25),
+    listRecentSecurityEvents(45),
+    listActiveBlacklistedIps(60)
   ]);
   return c.json({
     available: agentRes.available,
     error: agentRes.error,
     live: agentRes.data ?? null,
     logs: securityLogs,
-    audit: audit.filter((a) => a.category === "security")
+    audit: audit.filter((a) => a.category === "security"),
+    persistedEvents,
+    blacklistedIps
   });
 });
 
@@ -170,6 +212,62 @@ opsRoutes.post("/api/v1/security/actions", async (c) => {
     params: { ...body, confirm: undefined },
     outputExcerpt: excerpt
   });
+
+  if (ok) {
+    if (body.action === "crowdsec_ban") {
+      await Promise.all([
+        syncBlacklistBan({
+          ip: body.ip,
+          reason: body.reason,
+          severity: "CRITICAL",
+          expiresAt: parseDurationToExpiresAt(body.duration),
+          notes: `manual:${actorIp}`
+        }),
+        recordSecurityThreatEvent({
+          eventType: "manual_ban",
+          sourceIp: body.ip,
+          targetService: "crowdsec",
+          severity: "CRITICAL",
+          actionTaken: "BANNED",
+          details: { actorIp, duration: body.duration, reason: body.reason }
+        }),
+        recordMonitoringLog({ level: "WARN", source: "soc-panel", message: `CrowdSec ban ${body.ip} (${body.duration}): ${body.reason}` })
+      ]);
+    } else if (body.action === "fail2ban_ban") {
+      await Promise.all([
+        syncBlacklistBan({ ip: body.ip, reason: "fail2ban:sshd:manual", severity: "HIGH", notes: `manual:${actorIp}` }),
+        recordSecurityThreatEvent({
+          eventType: "ssh_manual_ban",
+          sourceIp: body.ip,
+          targetService: "sshd",
+          severity: "HIGH",
+          actionTaken: "BANNED",
+          details: { actorIp }
+        }),
+        recordMonitoringLog({ level: "WARN", source: "soc-panel", message: `Fail2ban SSH ban ${body.ip}` })
+      ]);
+    } else if (body.action === "crowdsec_unban" || body.action === "fail2ban_unban") {
+      await Promise.all([
+        syncBlacklistUnban(body.ip, `manual:${body.action}:${actorIp}`),
+        recordSecurityThreatEvent({
+          eventType: "manual_unban",
+          sourceIp: body.ip,
+          targetService: body.action === "crowdsec_unban" ? "crowdsec" : "sshd",
+          severity: "INFO",
+          actionTaken: "UNBANNED",
+          details: { actorIp }
+        }),
+        recordMonitoringLog({ level: "INFO", source: "soc-panel", message: `${body.action} ${body.ip}` })
+      ]);
+    } else {
+      await recordMonitoringLog({
+        level: "INFO",
+        source: "soc-panel",
+        message: `Security action ${body.action} (${target})`,
+        metadata: { actorIp }
+      });
+    }
+  }
 
   if (!agentRes.available) {
     return c.json({ error: agentRes.error || "Ops agent unavailable", ok: false }, 503);
@@ -297,6 +395,22 @@ opsRoutes.post("/api/v1/ops/disk-guard/config", async (c) => {
     outputExcerpt: agentRes.data?.stdout || agentRes.error || ""
   });
 
+  if (ok) {
+    const cfg = (agentRes.data?.config as Record<string, unknown> | undefined) ?? parsed.data;
+    await Promise.all([
+      upsertGuardPolicy("disk_guard", cfg, {
+        lastStatus: parsed.data.armed ? "armed" : "disarmed",
+        lastMessage: agentRes.data?.stdout ?? (parsed.data.armed ? "Guardião ARMADO" : "Guardião DESARMADO")
+      }),
+      recordMonitoringLog({
+        level: "INFO",
+        source: "ars-disk-guard",
+        message: agentRes.data?.stdout || `Disk Guard ${parsed.data.armed ? "armed" : "disarmed"}`,
+        metadata: parsed.data
+      })
+    ]);
+  }
+
   if (!agentRes.available) return c.json({ error: agentRes.error || "Ops agent unavailable", ok: false }, 503);
   return c.json(agentRes.data ?? { ok }, agentRes.status as 200 | 400 | 500);
 });
@@ -325,6 +439,15 @@ opsRoutes.post("/api/v1/ops/disk-guard/execute", async (c) => {
     params: { count: parsed.data.itemIds.length, sample: parsed.data.itemIds.slice(0, 15), allowDuringDeploy: parsed.data.allowDuringDeploy },
     outputExcerpt: [agentRes.data?.stdout, agentRes.data?.error, agentRes.error].filter(Boolean).join("\n").slice(0, 4000)
   });
+
+  if (ok) {
+    await recordMonitoringLog({
+      level: "INFO",
+      source: "ars-disk-guard",
+      message: `Selective cleanup executed (${parsed.data.itemIds.length} items, freed=${agentRes.data?.freedBytes ?? 0}B)`,
+      metadata: { processed: agentRes.data?.processed, freedBytes: agentRes.data?.freedBytes }
+    });
+  }
 
   if (!agentRes.available) return c.json({ error: agentRes.error || "Ops agent unavailable", ok: false }, 503);
   return c.json(agentRes.data ?? { ok }, agentRes.status as 200 | 207 | 409 | 500);
@@ -371,6 +494,14 @@ opsRoutes.get("/api/v1/ops/memory-guard", async (c) => {
   return c.json({ available: true, ...(res.data as Record<string, unknown>) });
 });
 
+opsRoutes.get("/api/v1/ops/memory-policies", async (c) => {
+  const sysParam = c.req.query("system")?.trim();
+  if (sysParam && !getSystemDefinition(sysParam)) {
+    return c.json({ error: "Unknown system slug" }, 400);
+  }
+  return c.json({ items: await listMemoryPolicies(sysParam) });
+});
+
 opsRoutes.post("/api/v1/ops/memory-guard/update", async (c) => {
   const raw = await c.req.json();
   const parsed = memoryUpdateSchema.safeParse(raw);
@@ -396,6 +527,25 @@ opsRoutes.post("/api/v1/ops/memory-guard/update", async (c) => {
     params: { ...body, confirm: undefined },
     outputExcerpt: [agentRes.data?.stdout, agentRes.data?.error, agentRes.error].filter(Boolean).join("\n").slice(0, 4000)
   });
+
+  if (ok) {
+    await Promise.all([
+      upsertMemoryPolicy({
+        containerName: body.container,
+        memoryMb: body.memoryMb,
+        reservationMb: body.reservationMb,
+        swapTotalMb: body.swapTotalMb,
+        swappiness: body.swappiness ?? null,
+        source: "manual"
+      }),
+      recordMonitoringLog({
+        level: "INFO",
+        source: "ars-memory-guard",
+        message: agentRes.data?.stdout || `Updated ${body.container} -> ${body.memoryMb}M`,
+        metadata: { ...body, confirm: undefined }
+      })
+    ]);
+  }
 
   if (!agentRes.available) return c.json({ error: agentRes.error || "Ops agent unavailable", ok: false }, 503);
   return c.json(agentRes.data ?? { ok }, agentRes.status as 200 | 400 | 404 | 409 | 500);
@@ -431,6 +581,14 @@ opsRoutes.post("/api/v1/ops/memory-guard/system-profile", async (c) => {
       params: { ...body, confirm: undefined },
       outputExcerpt: [agentRes.data?.stdout, agentRes.data?.error, agentRes.error].filter(Boolean).join("\n").slice(0, 4000)
     });
+    if (ok) {
+      await recordMonitoringLog({
+        level: "INFO",
+        source: "ars-memory-guard",
+        project: body.systemSlug,
+        message: `Batch memory profile ${body.mode} applied to ${body.systemSlug} (${agentRes.data?.applied ?? 0} containers)`
+      });
+    }
   }
 
   if (!agentRes.available) return c.json({ error: agentRes.error || "Ops agent unavailable", ok: false }, 503);
@@ -462,6 +620,14 @@ opsRoutes.post("/api/v1/ops/memory-guard/swap-flush", async (c) => {
     params: { minReserveGb: body.minReserveGb, allowDuringDeploy: body.allowDuringDeploy },
     outputExcerpt: [agentRes.data?.stdout, agentRes.data?.error, agentRes.error].filter(Boolean).join("\n").slice(0, 4000)
   });
+
+  if (ok) {
+    await recordMonitoringLog({
+      level: "INFO",
+      source: "ars-memory-guard",
+      message: agentRes.data?.stdout || "Analytical swap drain executed"
+    });
+  }
 
   if (!agentRes.available) return c.json({ error: agentRes.error || "Ops agent unavailable", ok: false }, 503);
   return c.json(agentRes.data ?? { ok }, agentRes.status as 200 | 400 | 409 | 500);

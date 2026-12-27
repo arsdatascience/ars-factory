@@ -308,6 +308,12 @@ test("ArsvitA /login split-screen, signed HttpOnly cookie session, static fonts,
   const dashRes = await app.request("/", { headers: { Cookie: cookiePair } });
   assert.equal(dashRes.status, 200);
   const dashHtml = await dashRes.text();
+  const dashScripts = [...dashHtml.matchAll(/<script nonce="([^"]+)">([\s\S]*?)<\/script>/g)];
+  assert.equal(dashScripts.length, 2);
+  new vm.Script(dashScripts[1][2]);
+  assert.ok(dashHtml.includes("hydrateWorkspacePrefs"));
+  assert.ok(dashHtml.includes("persistWorkspacePrefs"));
+  assert.ok(dashHtml.includes("DB Blacklist"));
   assert.ok(dashHtml.includes("workspace-sidebar"));
   assert.ok(dashHtml.includes("btn-palette-toggle"));
   assert.ok(dashHtml.includes("btn-lang-toggle"));
@@ -401,6 +407,42 @@ test("ArsvitA /login split-screen, signed HttpOnly cookie session, static fonts,
   } finally {
     globalThis.fetch = origFetch;
   }
+
+  // Persistence & workspace preference endpoints enforce auth and strict Zod validation
+  assert.equal((await app.request("/api/v1/preferences")).status, 401);
+  assert.equal((await app.request("/api/v1/observability/persistence")).status, 401);
+  assert.equal((await app.request("/api/v1/ops/memory-policies")).status, 401);
+
+  const prefsGet = await app.request("/api/v1/preferences", { headers: { Cookie: cookiePair } });
+  assert.equal(prefsGet.status, 200);
+  const prefsBody = await prefsGet.json();
+  assert.equal(prefsBody.palette, "slate-blue");
+  assert.equal(prefsBody.persisted, false);
+
+  const badPrefs = await app.request("/api/v1/preferences", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", Cookie: cookiePair },
+    body: JSON.stringify({ palette: "evil-palette", theme: "dark", language: "pt", sidebarSide: "left" })
+  });
+  assert.equal(badPrefs.status, 400);
+
+  const okPrefs = await app.request("/api/v1/preferences", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", Cookie: cookiePair },
+    body: JSON.stringify({ palette: "emerald-mineral", theme: "light", language: "en", sidebarSide: "right" })
+  });
+  assert.equal(okPrefs.status, 200);
+  const savedPrefs = await okPrefs.json();
+  assert.equal(savedPrefs.ok, true);
+  assert.equal(savedPrefs.palette, "emerald-mineral");
+  assert.equal(savedPrefs.sidebarSide, "right");
+
+  const persistSummary = await app.request("/api/v1/observability/persistence", { headers: { Cookie: cookiePair } });
+  assert.equal(persistSummary.status, 200);
+  assert.equal((await persistSummary.json()).available, false);
+
+  assert.equal((await app.request("/api/v1/ops/memory-policies?system=../../etc", { headers: { Cookie: cookiePair } })).status, 400);
+  assert.equal((await app.request("/api/v1/ops/memory-policies?system=tempo-agro", { headers: { Cookie: cookiePair } })).status, 200);
 
   // Logout expires cookie
   const logoutRes = await app.request("/api/v1/auth/logout", {

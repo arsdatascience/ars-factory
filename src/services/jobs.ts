@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { query } from "../db/index.js";
+import { recordRpaTaskAudit } from "./persistence.js";
 
 type JobKind = "task" | "build";
 type JobStatus = "queued" | "simulated" | "cancelled";
@@ -36,6 +37,15 @@ export async function createJob(kind: JobKind, name: string, target: string, inp
      VALUES ($1, $2, $3, $4, $5) RETURNING ${summary}`,
     [randomUUID(), kind, name, target, JSON.stringify(input)]
   );
+  if (rows[0]) {
+    void recordRpaTaskAudit({
+      taskId: rows[0].id,
+      robotId: `factory-${kind}:${target}`,
+      status: "queued",
+      resultSummary: `Queued ${kind} ${name}`,
+      payload: input
+    });
+  }
   return jobResponse(rows[0]);
 }
 
@@ -66,17 +76,36 @@ export async function cancelTask(id: string) {
      WHERE kind = 'task' AND id = $1 AND status = 'queued'`,
     [id]
   );
+  if (rowCount === 1) {
+    void recordRpaTaskAudit({
+      taskId: id,
+      robotId: "factory-task",
+      status: "cancelled",
+      resultSummary: "Task cancelled by operator"
+    });
+  }
   return rowCount === 1;
 }
 
 // Demo jobs have no external effects. A single atomic transition prevents
 // duplicate execution by replicas and avoids leaving a job in flight on restart.
 export async function simulateNextJob() {
-  await query(`UPDATE factory_jobs SET status = 'simulated', finished_at = clock_timestamp()
+  const { rows } = await query<{ id: string; kind: JobKind; name: string; target: string }>(
+    `UPDATE factory_jobs SET status = 'simulated', finished_at = clock_timestamp()
     WHERE id = (
       SELECT id FROM factory_jobs WHERE status = 'queued'
       ORDER BY created_at, id LIMIT 1 FOR UPDATE SKIP LOCKED
-    )`);
+    )
+    RETURNING id, kind, name, target`
+  );
+  if (rows[0]) {
+    void recordRpaTaskAudit({
+      taskId: rows[0].id,
+      robotId: `factory-demo-${rows[0].kind}:${rows[0].target}`,
+      status: "simulated",
+      resultSummary: `Simulated ${rows[0].kind} ${rows[0].name}`
+    });
+  }
 }
 
 export async function jobStats() {

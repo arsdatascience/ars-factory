@@ -5,6 +5,7 @@ import { config, operatorConfigured } from "./config.js";
 import { databaseReady, pool } from "./db/index.js";
 import { logger } from "./logger.js";
 import { simulateNextJob } from "./services/jobs.js";
+import { startPersistenceCollector } from "./services/persistence.js";
 
 const stop = new AbortController();
 const server = serve({ fetch: app.fetch, port: config.port, hostname: config.host }, ({ port, address }) => {
@@ -23,10 +24,11 @@ async function runDemoWorker() {
 }
 
 const worker = config.demoMode && operatorConfigured ? runDemoWorker() : Promise.resolve();
+const persistenceWorker = pool && !config.demoMode ? startPersistenceCollector(stop.signal) : Promise.resolve();
 async function shutdown() {
   if (stop.signal.aborted) return;
   stop.abort();
-  await Promise.all([worker, new Promise<void>((resolve) => server.close(() => resolve()))]);
+  await Promise.all([worker, persistenceWorker, new Promise<void>((resolve) => server.close(() => resolve()))]);
   await pool?.end();
 }
 
