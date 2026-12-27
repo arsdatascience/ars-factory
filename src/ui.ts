@@ -742,12 +742,42 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
     <!-- ================= TAB: PLATAFORMAS 360 ================= -->
     <section id="tab-platforms" class="tab-panel hidden space-y-5">
       <div class="flex flex-wrap justify-between items-center gap-2">
-        <h2 class="text-base font-bold text-foreground flex items-center gap-2"><i class="fa-solid fa-diagram-project text-clinical-500"></i> <span data-en="360 Platforms — AgroIntel, ContDigital & Uptime">Plataformas 360 — AgroIntel, ContDigital &amp; Uptime</span></h2>
+        <h2 class="text-base font-bold text-foreground flex items-center gap-2"><i class="fa-solid fa-diagram-project text-clinical-500"></i> <span data-en="360° Platforms — All 11 Systems + EVEO Infra">Plataformas 360° — Todos os 11 Sistemas + Infra EVEO</span></h2>
         <div class="flex flex-wrap gap-2">
-          <a href="${grafana}/d/agrointel-platform-360/" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg bg-status-success/15 hover:bg-status-success/25 text-status-success border border-status-success/30 text-xs font-medium">AgroIntel 360</a>
-          <a href="${grafana}/d/contdigital-platform-360/" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg bg-clinical-500/12 hover:bg-clinical-500/20 text-clinical-600 dark:text-clinical-500 border border-clinical-500/35 text-xs font-medium">ContDigital 360</a>
+          <a href="${grafana}/d/eveo-all-systems-360/" target="_blank" rel="noopener noreferrer" data-en="Global 360° Overview" class="px-3 py-1.5 rounded-lg bg-status-success/15 hover:bg-status-success/25 text-status-success border border-status-success/30 text-xs font-medium">Visão Global 360°</a>
+          <a href="${grafana}/d/eveo-infra-platform-360/" target="_blank" rel="noopener noreferrer" data-en="EVEO Infra 360°" class="px-3 py-1.5 rounded-lg bg-clinical-500/12 hover:bg-clinical-500/20 text-clinical-600 dark:text-clinical-500 border border-clinical-500/35 text-xs font-medium">Infra EVEO 360°</a>
+          <a href="${grafana}/d/docker-logs-explorer/" target="_blank" rel="noopener noreferrer" data-en="Loki Logs" class="px-3 py-1.5 rounded-lg glass-card hover:bg-muted text-xs text-foreground">Logs Loki</a>
+          <a href="${grafana}/d/cybersecurity-threat-soc/" target="_blank" rel="noopener noreferrer" data-en="Cybersecurity SOC" class="px-3 py-1.5 rounded-lg glass-card hover:bg-muted text-xs text-foreground">SOC Cibersegurança</a>
           <a href="${coolify}/analytics" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg glass-card hover:bg-muted text-xs text-foreground">HTTP Analytics</a>
           <a href="${uptime}" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg glass-card hover:bg-muted text-xs text-foreground">Uptime Kuma</a>
+        </div>
+      </div>
+      <div class="glass-card rounded-2xl p-4 space-y-3">
+        <div class="flex flex-wrap justify-between items-center gap-2">
+          <h3 class="text-sm font-bold text-foreground flex items-center gap-2"><i class="fa-solid fa-layer-group text-clinical-500"></i> <span data-en="Grafana 360° &amp; Internal Console by Ecosystem (11 Systems + EVEO Infra)">Dashboards Grafana 360° &amp; Painel Interno por Ecossistema (11 Sistemas + Infra EVEO)</span></h3>
+          <span class="text-[11px] font-mono text-muted-foreground" data-en="Live health + direct links">Saúde ao vivo + links diretos</span>
+        </div>
+        <div id="plat-grafana-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 text-xs">
+          <a href="${grafana}/d/eveo-all-systems-360/" target="_blank" rel="noopener noreferrer" class="link-tile rounded-xl bg-clinical-500/10 border border-clinical-500/35 p-3 block">
+            <div class="flex items-center justify-between gap-2">
+              <strong class="text-foreground" data-en="Global 360° (12 Ecosystems)">Visão Global 360° (12 Ecossistemas)</strong>
+              <span class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-clinical-500/15 text-clinical-600 dark:text-clinical-500">Grafana</span>
+            </div>
+            <p class="text-[11px] text-muted-foreground mt-1" data-en="Consolidated fleet health, HTTP probes, containers and alerts across the entire server.">Matriz consolidada de saúde, sondas HTTP, containers e alertas de todo o servidor.</p>
+          </a>
+          ${SYSTEM_DEFINITIONS.map((s) => `<div class="rounded-xl bg-muted/35 border border-border p-3 flex flex-col justify-between gap-2">
+            <div>
+              <div class="flex items-center justify-between gap-2">
+                <strong class="text-foreground" data-en="${escAttr(s.nameEn || s.name)}">${s.name}</strong>
+                <span class="text-[10px] font-mono text-muted-foreground">${s.slug}</span>
+              </div>
+              <p class="text-[11px] text-muted-foreground mt-1" data-en="${escAttr(s.descriptionEn || s.description)}">${s.description}</p>
+            </div>
+            <div class="flex items-center gap-2 pt-1">
+              <a href="${grafana}${s.grafanaPath}" target="_blank" rel="noopener noreferrer" class="px-2 py-1 rounded bg-clinical-500/12 hover:bg-clinical-500/20 text-clinical-600 dark:text-clinical-500 border border-clinical-500/30 text-[10px] font-mono">Grafana 360°</a>
+              <a href="/sistemas/${s.slug}" class="px-2 py-1 rounded glass-card hover:bg-muted text-[10px] font-mono text-foreground" data-en="360° Detail">Detalhe 360°</a>
+            </div>
+          </div>`).join("")}
         </div>
       </div>
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -1668,17 +1698,67 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
 
     function renderPlatforms(d) {
       if (!d || !d.platforms) return;
-      const pNodes = (d.platforms.probes || []).map((p) => {
+      const en = getLang() === 'en';
+      const grafanaBase = ((d.catalog && d.catalog.principal) || []).find((x) => String(x.url || '').includes('grafana'))?.url || 'https://grafana.arsdatascience.com';
+      const probes = d.platforms.probes || [];
+      const gridHost = byId('plat-grafana-grid');
+      if (gridHost && Array.isArray(d.systems) && d.systems.length) {
+        const gTiles = [];
+        const globalCard = el('a', 'link-tile rounded-xl bg-clinical-500/10 border border-clinical-500/35 p-3 block');
+        globalCard.href = grafanaBase + '/d/eveo-all-systems-360/';
+        globalCard.target = '_blank';
+        globalCard.rel = 'noopener noreferrer';
+        const gTop = el('div', 'flex items-center justify-between gap-2');
+        gTop.append(
+          el('strong', 'text-foreground', t('Visão Global 360° (12 Ecossistemas)', 'Global 360° (12 Ecosystems)')),
+          badge(probes.every((p) => p.up), probes.length + ' PROBES', 'ALERTA')
+        );
+        globalCard.append(gTop, el('p', 'text-[11px] text-muted-foreground mt-1', t('Matriz consolidada de saúde, sondas HTTP, containers e alertas de todo o servidor.', 'Consolidated fleet health, HTTP probes, containers and alerts across the entire server.')));
+        gTiles.push(globalCard);
+
+        for (const sys of d.systems) {
+          const sysProbes = probes.filter((p) => p.system === sys.slug);
+          const probesOk = sysProbes.length ? sysProbes.every((p) => p.up) : true;
+          const card = el('div', 'rounded-xl bg-muted/35 border border-border p-3 flex flex-col justify-between gap-2');
+          const top = el('div', '');
+          const hdr = el('div', 'flex items-center justify-between gap-2');
+          hdr.append(
+            el('strong', 'text-foreground truncate', en ? (sys.nameEn || sys.name) : sys.name),
+            badge(sys.running > 0 && probesOk, sys.running + ' UP', sys.running === 0 ? 'DOWN' : 'DEGRADED')
+          );
+          const sub = el('p', 'text-[11px] text-muted-foreground mt-1',
+            (sys.running || 0) + ' ' + t('containers', 'containers') + ' · ' +
+            fmtBytes(sys.memoryBytes || 0) + ' · ' +
+            sysProbes.length + ' ' + t('sondas', 'probes')
+          );
+          top.append(hdr, sub);
+          const acts = el('div', 'flex flex-wrap items-center gap-2 pt-1');
+          const ga = el('a', 'px-2 py-1 rounded bg-clinical-500/12 hover:bg-clinical-500/20 text-clinical-600 dark:text-clinical-500 border border-clinical-500/30 text-[10px] font-mono', 'Grafana 360°');
+          ga.href = grafanaBase + (sys.grafanaPath || '/d/eveo-all-systems-360/');
+          ga.target = '_blank';
+          ga.rel = 'noopener noreferrer';
+          const sa = el('a', 'px-2 py-1 rounded glass-card hover:bg-muted text-[10px] font-mono text-foreground', t('Detalhe 360°', '360° Detail'));
+          sa.href = '/sistemas/' + sys.slug;
+          acts.append(ga, sa);
+          card.append(top, acts);
+          gTiles.push(card);
+        }
+        gridHost.replaceChildren(...gTiles);
+      }
+
+      const pNodes = probes.map((p) => {
         const r = el('div', 'flex flex-wrap justify-between items-center gap-2 px-3 py-2 rounded-lg bg-muted/35 border border-border/80');
-        r.append(el('span', 'text-foreground font-mono text-[11px] truncate', p.instance));
-        const right = el('div', 'flex items-center gap-2 font-mono text-[10px]');
+        const left = el('div', 'flex items-center gap-2 min-w-0 flex-1');
+        if (p.system) left.append(el('span', 'px-1.5 py-0.5 rounded bg-clinical-500/12 text-clinical-600 dark:text-clinical-500 border border-clinical-500/25 font-mono text-[10px] shrink-0', p.system));
+        left.append(el('span', 'text-foreground font-mono text-[11px] truncate', p.instance));
+        const right = el('div', 'flex items-center gap-2 font-mono text-[10px] shrink-0');
         right.append(
           el('span', 'text-muted-foreground', 'HTTP ' + (p.httpStatus ?? '—')),
           el('span', 'text-muted-foreground', (p.latencyMs ?? '—') + 'ms'),
           el('span', 'text-muted-foreground', 'SSL ' + (p.sslDaysRemaining ?? '—') + 'd'),
           badge(p.up, 'ONLINE', 'OFFLINE')
         );
-        r.append(right);
+        r.append(left, right);
         return r;
       });
       byId('plat-probes').replaceChildren(...(pNodes.length ? pNodes : [el('p', 'text-muted-foreground', t('Sem sondas configuradas.', 'No probes configured.'))]));
@@ -1722,10 +1802,12 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
           (d.catalog.observabilityStack || []).map((s) => [s.name, s.container, en ? (s.roleEn || s.role) : s.role, s.scrapeEndpoint || t('interno', 'internal')])
         )
       );
+      const gDash = d.catalog.grafanaDashboards || [];
+      const cNative = d.catalog.coolifyNative || [];
       host.replaceChildren(
         section(t('Principais', 'Primary Consoles'), d.catalog.principal || []),
-        section(t('Dashboards do Grafana (7)', 'Grafana Dashboards (7)'), d.catalog.grafanaDashboards || []),
-        section(t('Painéis Nativos do Coolify (4)', 'Coolify Native Panels (4)'), d.catalog.coolifyNative || []),
+        section(t('Dashboards do Grafana', 'Grafana Dashboards') + ' (' + gDash.length + ')', gDash),
+        section(t('Painéis Nativos do Coolify', 'Coolify Native Panels') + ' (' + cNative.length + ')', cNative),
         stackWrap
       );
     }

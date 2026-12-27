@@ -106,7 +106,7 @@ test("observability endpoints enforce strict parameter allowlists and expose ful
   assert.equal(catalogRes.status, 200);
   const catalog = await catalogRes.json();
   assert.equal(catalog.principal.length, 4);
-  assert.equal(catalog.grafanaDashboards.length, 7);
+  assert.ok(catalog.grafanaDashboards.length >= 18);
   assert.equal(catalog.coolifyNative.length, 4);
 
   const auth = "Basic " + Buffer.from("operator:" + token).toString("base64");
@@ -114,9 +114,24 @@ test("observability endpoints enforce strict parameter allowlists and expose ful
   assert.equal(viewOk.status, 200);
   assert.ok((await viewOk.text()).includes('data-initial-tab="host"'));
 
-  const sysOk = await app.request("/sistemas/tempo-agro", { headers: { Authorization: auth } });
-  assert.equal(sysOk.status, 200);
-  assert.ok((await sysOk.text()).includes('data-initial-system="tempo-agro"'));
+  for (const slug of [
+    "tempo-agro",
+    "legalpro-360",
+    "contdigital",
+    "sistema-insight",
+    "aios-ars-matraix",
+    "colibri-hub",
+    "ars-factory",
+    "cidade-do-agro",
+    "nadia-project-manager",
+    "gestao-de-marketing",
+    "edital-reader",
+    "coolify-core"
+  ]) {
+    const sysOk = await app.request("/sistemas/" + slug, { headers: { Authorization: auth } });
+    assert.equal(sysOk.status, 200, "system route " + slug);
+    assert.ok((await sysOk.text()).includes('data-initial-system="' + slug + '"'), "system attr " + slug);
+  }
 
   assert.equal((await app.request("/visoes/nao-existe", { headers: { Authorization: auth } })).status, 404);
   assert.equal((await app.request("/sistemas/nao-existe", { headers: { Authorization: auth } })).status, 404);
@@ -265,12 +280,34 @@ test("ArsvitA /login split-screen, signed HttpOnly cookie session, static fonts,
   for (const pid of ["slate-blue", "emerald-mineral", "warm-sand", "indigo-quartz", "high-contrast"]) {
     assert.ok(dashHtml.includes(pid), "missing generic palette " + pid);
   }
+  assert.ok(dashHtml.includes("plat-grafana-grid"));
+  assert.ok(dashHtml.includes("/d/eveo-all-systems-360/"));
+  assert.ok(dashHtml.includes("/d/legalpro-platform-360/"));
+  assert.ok(dashHtml.includes("/d/eveo-infra-platform-360/"));
   assert.ok(dashHtml.includes("Azul Ardósia"));
 
   const monRes = await app.request("/api/v1/monitoring/services", { headers: { Cookie: cookiePair } });
   assert.equal(monRes.status, 200);
   const monJson = await monRes.json();
-  assert.ok(Array.isArray(monJson.grafanaDashboards) && monJson.grafanaDashboards.some((d) => Boolean(d.descriptionEn)));
+  assert.ok(Array.isArray(monJson.grafanaDashboards) && monJson.grafanaDashboards.length >= 18);
+  assert.ok(monJson.grafanaDashboards.some((d) => Boolean(d.descriptionEn)));
+  for (const uid of [
+    "eveo-all-systems-360",
+    "eveo-infra-platform-360",
+    "agrointel-platform-360",
+    "contdigital-platform-360",
+    "legalpro-platform-360",
+    "insight-platform-360",
+    "aios-matraix-platform-360",
+    "colibri-platform-360",
+    "ars-factory-platform-360",
+    "cidade-do-agro-platform-360",
+    "nadia-platform-360",
+    "marketing-platform-360",
+    "edital-reader-platform-360"
+  ]) {
+    assert.ok(monJson.grafanaDashboards.some((d) => String(d.url || "").includes(uid)), "missing grafana dashboard " + uid);
+  }
   assert.ok(Array.isArray(monJson.observabilityStack) && monJson.observabilityStack.some((s) => Boolean(s.roleEn)));
   assert.equal((await app.request("/metrics", { headers: { Cookie: cookiePair } })).status, 401);
 

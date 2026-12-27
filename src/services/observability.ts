@@ -161,13 +161,24 @@ export function getMonitoringCatalog() {
   ];
 
   const grafanaDashboards: MonitoringCatalogLink[] = [
+    { id: "eveo-all-360", uid: "eveo-all-systems-360", name: "Global 360° — Todos os 11 Sistemas + Infra", nameEn: "Global 360° — All 11 Systems + Infra", description: "Visão consolidada no Grafana de todos os 11 sistemas, infra EVEO, Blackbox e Loki", descriptionEn: "Consolidated Grafana view across all 11 systems, EVEO infra, Blackbox, and Loki", url: `${grafana}/d/eveo-all-systems-360/`, category: "grafana" },
     { id: "node-exporter", uid: "rYdddlPWk", name: "Node Exporter Full", description: "CPU (80 vCPUs), RAM, Swap, Rede, I/O e discos do host", descriptionEn: "CPU (80 vCPUs), RAM, Swap, network, I/O, and host disks", url: `${grafana}/d/rYdddlPWk/node-exporter-full`, category: "grafana" },
     { id: "cadvisor", uid: "pMEd7m0Mz", name: "cAdvisor Exporter", description: "Consumo de CPU, memória e rede por container Docker", descriptionEn: "CPU, memory, and network usage per Docker container", url: `${grafana}/d/pMEd7m0Mz/cadvisor-exporter`, category: "grafana" },
     { id: "loki-logs", uid: "docker-logs-explorer", name: "Central de Logs (Loki)", nameEn: "Logs Explorer (Loki)", description: "Busca agregada de logs (docker, backup, security, system)", descriptionEn: "Aggregated log search across docker, backup, security, and system", url: `${grafana}/d/docker-logs-explorer/`, category: "grafana" },
     { id: "soc", uid: "cybersecurity-threat-soc", name: "SOC & Cybersecurity", description: "Ameaças SSH, CrowdSec, integridade e eventos de segurança", descriptionEn: "SSH threats, CrowdSec bans, file integrity, and security events", url: `${grafana}/d/cybersecurity-threat-soc/`, category: "grafana" },
     { id: "backups-r2", uid: "backups-pqc-r2", name: "Backups — Restic (R2) e Coolify", nameEn: "Backups — Restic (R2) & Coolify", description: "Snapshots criptografados, retenção, deduplicação e dumps", descriptionEn: "Encrypted snapshots, retention policy, deduplication, and dumps", url: `${grafana}/d/backups-pqc-r2/`, category: "grafana" },
+    { id: "eveo-infra-360", uid: "eveo-infra-platform-360", name: "Infra EVEO, Coolify & Borda PQC 360", nameEn: "EVEO Infra, Coolify & PQC Edge 360", description: "Coolify PaaS, Traefik Edge, Cloudflared PQC, SMART NVMe e Host EVEO", descriptionEn: "Coolify PaaS, Traefik Edge, Cloudflared PQC, NVMe SMART, and EVEO Host", url: `${grafana}/d/eveo-infra-platform-360/`, category: "grafana" },
+    { id: "agrointel-360", uid: "agrointel-platform-360", name: "Tempo Agro / AgroIntel 360", description: "Operações, ingestão climática, Blackbox e Loki da plataforma Agro", descriptionEn: "Operations, climate ingestion, Blackbox, and Loki for Tempo Agro", url: `${grafana}/d/agrointel-platform-360/`, category: "grafana" },
     { id: "contdigital-360", uid: "contdigital-platform-360", name: "ContDigital Platform 360", description: "Saúde dos microsserviços e sondas HTTP do ContDigital", descriptionEn: "Microservice health and HTTP probes for ContDigital", url: `${grafana}/d/contdigital-platform-360/`, category: "grafana" },
-    { id: "agrointel-360", uid: "agrointel-platform-360", name: "Agrointel / Tempo Agro 360", description: "Operações, ingestão e observabilidade da plataforma Agro", descriptionEn: "Operations, climate ingestion, and Agro platform observability", url: `${grafana}/d/agrointel-platform-360/`, category: "grafana" }
+    { id: "legalpro-360", uid: "legalpro-platform-360", name: "LegalPro 360 & Eveo", description: "Ecossistema jurídico Prod/Stg, ArsClaw, Hermes, DataJus e bancos", descriptionEn: "Legal ecosystem Prod/Stg, ArsClaw, Hermes, DataJus, and databases", url: `${grafana}/d/legalpro-platform-360/`, category: "grafana" },
+    { id: "insight-360", uid: "insight-platform-360", name: "Sistema Insight 360", description: "ArsvitA Web Genomics, API Insight, Research Ext, Validation e MinIO", descriptionEn: "ArsvitA Web Genomics, Insight API, Research Ext, Validation, and MinIO", url: `${grafana}/d/insight-platform-360/`, category: "grafana" },
+    { id: "aios-matraix-360", uid: "aios-matraix-platform-360", name: "AIOS-Ars & MatrAIx 360", description: "AIOS Web/API, MatrAIx Core/Operator, Hermes, REA, Qdrant e Sandbox", descriptionEn: "AIOS Web/API, MatrAIx Core/Operator, Hermes, REA, Qdrant, and Sandbox", url: `${grafana}/d/aios-matraix-platform-360/`, category: "grafana" },
+    { id: "colibri-360", uid: "colibri-platform-360", name: "Colibri Hub 360", description: "Colibri Edge, Hub Gateway, Ingest, Pools LLM e Postgres/Redis", descriptionEn: "Colibri Edge, Hub Gateway, Ingest, LLM Pools, and Postgres/Redis", url: `${grafana}/d/colibri-platform-360/`, category: "grafana" },
+    { id: "ars-factory-360", uid: "ars-factory-platform-360", name: "Ars Factory & Observabilidade 360", description: "Mission Control, Prometheus, Grafana, Loki, Tempo, OTel e Uptime Kuma", descriptionEn: "Mission Control, Prometheus, Grafana, Loki, Tempo, OTel, and Uptime Kuma", url: `${grafana}/d/ars-factory-platform-360/`, category: "grafana" },
+    { id: "cidade-do-agro-360", uid: "cidade-do-agro-platform-360", name: "Cidade do Agro 360", description: "API Core, Frontend, EMQX MQTT AU915, Hermes, Neo4j e PgBouncer", descriptionEn: "API Core, Frontend, EMQX MQTT AU915, Hermes, Neo4j, and PgBouncer", url: `${grafana}/d/cidade-do-agro-platform-360/`, category: "grafana" },
+    { id: "nadia-360", uid: "nadia-platform-360", name: "Nad.IA Project Manager 360", description: "Backend, Frontend, TimescaleDB, Neo4j e Qdrant do Nad.IA", descriptionEn: "Backend, Frontend, TimescaleDB, Neo4j, and Qdrant for Nad.IA", url: `${grafana}/d/nadia-platform-360/`, category: "grafana" },
+    { id: "marketing-360", uid: "marketing-platform-360", name: "Gestão de Marketing 360", nameEn: "Marketing Management 360", description: "MarketingHub API, AI Engine, Workers, Hermes, MinIO e Neo4j", descriptionEn: "MarketingHub API, AI Engine, Workers, Hermes, MinIO, and Neo4j", url: `${grafana}/d/marketing-platform-360/`, category: "grafana" },
+    { id: "edital-reader-360", uid: "edital-reader-platform-360", name: "Edital Reader 360", description: "Aplicação Edital Reader, sonda HTTPS e stream de logs Loki", descriptionEn: "Edital Reader app, HTTPS probe, and live Loki log stream", url: `${grafana}/d/edital-reader-platform-360/`, category: "grafana" }
   ];
 
   const coolifyNative: MonitoringCatalogLink[] = [
@@ -252,7 +263,8 @@ export const SYSTEM_DEFINITIONS: SystemDefinition[] = [
     projects: ["legalpro-360", "legalpro-eveo-production", "legalpro-eveo-staging"],
     extraContainerRegex: "^legalpro-.*",
     lokiProjectRegex: "legalpro-360|legalpro-eveo-production|legalpro-eveo-staging",
-    backupHint: ["dtxp5g8el5gllrzvmk6r1s8f", "zazepwplvrniyg9m83mpdu83", "lcy6xe4vfqlt9dmtappoeycj"]
+    backupHint: ["dtxp5g8el5gllrzvmk6r1s8f", "zazepwplvrniyg9m83mpdu83", "lcy6xe4vfqlt9dmtappoeycj"],
+    grafanaPath: "/d/legalpro-platform-360/"
   },
   {
     slug: "contdigital",
@@ -275,7 +287,8 @@ export const SYSTEM_DEFINITIONS: SystemDefinition[] = [
     projects: ["sistema-insight"],
     extraContainerRegex: "^(insight-|research-ext-|validation-|server-|clinicas-).*",
     lokiProjectRegex: "sistema-insight",
-    backupHint: ["irudk2qrr5uwyaem2kwdrp4k", "x2cdsnxppl42hsmxeemayns0", "insight-analitico", "vzwvw97tjovwirdxi10tqdzr", "insight-neo4j", "research-ext-staging"]
+    backupHint: ["irudk2qrr5uwyaem2kwdrp4k", "x2cdsnxppl42hsmxeemayns0", "insight-analitico", "vzwvw97tjovwirdxi10tqdzr", "insight-neo4j", "research-ext-staging"],
+    grafanaPath: "/d/insight-platform-360/"
   },
   {
     slug: "aios-ars-matraix",
@@ -284,8 +297,10 @@ export const SYSTEM_DEFINITIONS: SystemDefinition[] = [
     descriptionEn: "Agentic orchestration, MatrAIx Core/Operator, Hermes, REA Engine, Qdrant, Neo4j, and Sandbox.",
     category: "ai",
     projects: ["aios-ars-matraix"],
+    extraContainerRegex: "^aios-preview.*",
     lokiProjectRegex: "aios-ars-matraix",
-    backupHint: ["lllekahecjw8ntdpwihd0105", "o6hc08lhgeomtomtzw8z4wuw", "tjd4aymxqewyxpkharrtvogm"]
+    backupHint: ["lllekahecjw8ntdpwihd0105", "o6hc08lhgeomtomtzw8z4wuw", "tjd4aymxqewyxpkharrtvogm"],
+    grafanaPath: "/d/aios-matraix-platform-360/"
   },
   {
     slug: "colibri-hub",
@@ -295,7 +310,8 @@ export const SYSTEM_DEFINITIONS: SystemDefinition[] = [
     category: "ai",
     projects: ["colibri-hub"],
     lokiProjectRegex: "colibri-hub",
-    backupHint: ["colibri-postgres"]
+    backupHint: ["colibri-postgres"],
+    grafanaPath: "/d/colibri-platform-360/"
   },
   {
     slug: "ars-factory",
@@ -308,7 +324,7 @@ export const SYSTEM_DEFINITIONS: SystemDefinition[] = [
     extraContainerRegex: "^contdigital-web-blackbox$",
     lokiProjectRegex: "ars-factory",
     backupHint: ["twsokwifhat66vhk477zcw9r"],
-    grafanaPath: "/d/rYdddlPWk/node-exporter-full"
+    grafanaPath: "/d/ars-factory-platform-360/"
   },
   {
     slug: "cidade-do-agro",
@@ -318,7 +334,8 @@ export const SYSTEM_DEFINITIONS: SystemDefinition[] = [
     category: "platform",
     projects: ["Cidade do Agro", "cidade-do-agro"],
     lokiProjectRegex: "Cidade do Agro|cidade-do-agro",
-    backupHint: ["6tgg8emdqhtgf4ac4etemimw", "cidade_agro_neo4j"]
+    backupHint: ["6tgg8emdqhtgf4ac4etemimw", "cidade_agro_neo4j"],
+    grafanaPath: "/d/cidade-do-agro-platform-360/"
   },
   {
     slug: "nadia-project-manager",
@@ -328,7 +345,8 @@ export const SYSTEM_DEFINITIONS: SystemDefinition[] = [
     category: "ai",
     projects: ["nadia-project-manager"],
     lokiProjectRegex: "nadia-project-manager",
-    backupHint: ["4ikjersp4ihorgprqbwcplra"]
+    backupHint: ["4ikjersp4ihorgprqbwcplra"],
+    grafanaPath: "/d/nadia-platform-360/"
   },
   {
     slug: "gestao-de-marketing",
@@ -339,7 +357,8 @@ export const SYSTEM_DEFINITIONS: SystemDefinition[] = [
     category: "platform",
     projects: ["gestao-de-marketing"],
     lokiProjectRegex: "gestao-de-marketing",
-    backupHint: ["ai6kltsu13bxjkrdicnavjoa", "ph4amneclhutuvimdayxrtl0", "l0ne8d22sgqs92dzw51s6tjx"]
+    backupHint: ["ai6kltsu13bxjkrdicnavjoa", "ph4amneclhutuvimdayxrtl0", "l0ne8d22sgqs92dzw51s6tjx"],
+    grafanaPath: "/d/marketing-platform-360/"
   },
   {
     slug: "edital-reader",
@@ -349,19 +368,21 @@ export const SYSTEM_DEFINITIONS: SystemDefinition[] = [
     category: "ai",
     projects: ["edital-reader"],
     lokiProjectRegex: "edital-reader",
-    backupHint: []
+    backupHint: [],
+    grafanaPath: "/d/edital-reader-platform-360/"
   },
   {
     slug: "coolify-core",
-    name: "Coolify, Proxy & Serviços Host",
-    nameEn: "Coolify, Proxy & Host Services",
-    description: "Orquestrador Coolify, Traefik Proxy e serviços de infraestrutura standalone do host EVEO.",
-    descriptionEn: "Coolify orchestrator, Traefik Proxy, and standalone EVEO host infrastructure services.",
+    name: "Infra EVEO, Coolify & Proxy",
+    nameEn: "EVEO Infra, Coolify & Proxy",
+    description: "Orquestrador Coolify, Traefik Proxy, túnel PQC e serviços de infraestrutura standalone do host EVEO.",
+    descriptionEn: "Coolify orchestrator, Traefik Proxy, PQC tunnel, and standalone EVEO host infrastructure services.",
     category: "infra",
     projects: [""],
-    excludeContainerRegex: "^(agro-goes-|legalpro-|insight-|research-ext-|validation-|server-|clinicas-|contdigital-).*",
+    excludeContainerRegex: "^(agro-goes-|legalpro-|insight-|research-ext-|validation-|server-|clinicas-|contdigital-|aios-preview|contdigital-web-blackbox).*",
     lokiProjectRegex: "coolify|proxy",
-    backupHint: ["coolify-db"]
+    backupHint: ["coolify-db"],
+    grafanaPath: "/d/eveo-infra-platform-360/"
   }
 ];
 
@@ -639,26 +660,43 @@ export async function getObservabilityOverview() {
     };
   });
 
-  // Blackbox probes
+  // Blackbox probes (dedup by instance, preferring non-null system label)
   const probeStatusMap = new Map<string, number | null>();
   const probeDurMap = new Map<string, number | null>();
   const probeSslMap = new Map<string, number | null>();
   for (const r of probesStatusRaw) probeStatusMap.set(r.metric.instance || "", num(r.value[1]));
   for (const r of probesDurationRaw) probeDurMap.set(r.metric.instance || "", num(r.value[1]));
   for (const r of probesSslRaw) probeSslMap.set(r.metric.instance || "", num(r.value[1]));
-  const probes = probesSuccessRaw.map((r) => {
+  const probeByInstance = new Map<string, {
+    instance: string;
+    job: string;
+    system: string | null;
+    up: boolean;
+    httpStatus: number | null;
+    latencyMs: number | null;
+    sslDaysRemaining: number | null;
+  }>();
+  for (const r of probesSuccessRaw) {
     const instance = r.metric.instance || "unknown";
+    const job = r.metric.job || "probe";
+    const system = r.metric.system || null;
+    const prev = probeByInstance.get(instance);
+    if (prev && prev.system && (!system || job === "contdigital-web-probe")) continue;
     const sslExpiry = probeSslMap.get(instance) ?? null;
     const sslDays = sslExpiry ? Math.floor((sslExpiry - Date.now() / 1000) / 86400) : null;
-    return {
+    probeByInstance.set(instance, {
       instance,
-      job: r.metric.job || "probe",
+      job,
+      system,
       up: num(r.value[1]) === 1,
       httpStatus: probeStatusMap.get(instance) ?? null,
       latencyMs: round((probeDurMap.get(instance) ?? 0) * 1000, 1),
       sslDaysRemaining: sslDays
-    };
-  });
+    });
+  }
+  const probes = Array.from(probeByInstance.values()).sort((a, b) =>
+    `${a.system || "zzz"}|${a.instance}`.localeCompare(`${b.system || "zzz"}|${b.instance}`)
+  );
 
   // Data freshness (dados_*)
   const idadeMap = new Map<string, number | null>();
