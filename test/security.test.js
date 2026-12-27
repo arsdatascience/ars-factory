@@ -281,6 +281,10 @@ test("ArsvitA /login split-screen, signed HttpOnly cookie session, static fonts,
     assert.ok(dashHtml.includes(pid), "missing generic palette " + pid);
   }
   assert.ok(dashHtml.includes("plat-grafana-grid"));
+  assert.ok(dashHtml.includes("sys.containers"));
+  assert.ok(dashHtml.includes("sys.grafanaUrl"));
+  assert.ok(!dashHtml.includes("sys.running"));
+  assert.ok(!dashHtml.includes("sys.grafanaPath"));
   assert.ok(dashHtml.includes("/d/eveo-all-systems-360/"));
   assert.ok(dashHtml.includes("/d/legalpro-platform-360/"));
   assert.ok(dashHtml.includes("/d/eveo-infra-platform-360/"));

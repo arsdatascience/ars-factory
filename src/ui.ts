@@ -1717,6 +1717,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
         gTiles.push(globalCard);
 
         for (const sys of d.systems) {
+          const cnt = sys.containers ?? 0;
           const sysProbes = probes.filter((p) => p.system === sys.slug);
           const probesOk = sysProbes.length ? sysProbes.every((p) => p.up) : true;
           const card = el('div', 'rounded-xl bg-muted/35 border border-border p-3 flex flex-col justify-between gap-2');
@@ -1724,17 +1725,18 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
           const hdr = el('div', 'flex items-center justify-between gap-2');
           hdr.append(
             el('strong', 'text-foreground truncate', en ? (sys.nameEn || sys.name) : sys.name),
-            badge(sys.running > 0 && probesOk, sys.running + ' UP', sys.running === 0 ? 'DOWN' : 'DEGRADED')
+            badge(cnt > 0 && probesOk, cnt + ' UP', cnt === 0 ? 'DOWN' : 'DEGRADED')
           );
           const sub = el('p', 'text-[11px] text-muted-foreground mt-1',
-            (sys.running || 0) + ' ' + t('containers', 'containers') + ' · ' +
+            cnt + ' ' + t('containers', 'containers') + ' · ' +
+            (sys.cpuPercent ?? 0) + '% CPU · ' +
             fmtBytes(sys.memoryBytes || 0) + ' · ' +
             sysProbes.length + ' ' + t('sondas', 'probes')
           );
           top.append(hdr, sub);
           const acts = el('div', 'flex flex-wrap items-center gap-2 pt-1');
           const ga = el('a', 'px-2 py-1 rounded bg-clinical-500/12 hover:bg-clinical-500/20 text-clinical-600 dark:text-clinical-500 border border-clinical-500/30 text-[10px] font-mono', 'Grafana 360°');
-          ga.href = grafanaBase + (sys.grafanaPath || '/d/eveo-all-systems-360/');
+          ga.href = sys.grafanaUrl || (grafanaBase + '/d/eveo-all-systems-360/');
           ga.target = '_blank';
           ga.rel = 'noopener noreferrer';
           const sa = el('a', 'px-2 py-1 rounded glass-card hover:bg-muted text-[10px] font-mono text-foreground', t('Detalhe 360°', '360° Detail'));
