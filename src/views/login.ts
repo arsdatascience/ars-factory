@@ -87,6 +87,7 @@ export function renderLoginHtml(nonce: string, demoMode: boolean, sessionExpired
           <div id="login-error" role="alert" class="hidden p-3 rounded-xl bg-status-danger/10 border border-status-danger/35 text-xs font-semibold text-status-danger"></div>
 
           <form id="login-form" method="post" action="/api/v1/auth/login" class="space-y-4">
+            <input type="text" name="username" value="operator" autocomplete="username" class="sr-only" tabindex="-1" aria-hidden="true">
             <div>
               <label for="login-token" data-i18n="login.tokenLabel" class="text-xs font-bold uppercase text-muted-foreground block mb-1.5">Token do Operador</label>
               <input id="login-token" name="token" type="password" autocomplete="current-password" required autofocus data-i18n-placeholder="login.tokenPlaceholder" placeholder="Token de operador (API_SECRET_TOKEN)" class="w-full px-3.5 py-2.5 rounded-xl border border-border bg-background text-foreground text-sm font-mono focus:ring-2 focus:ring-clinical-500/30">

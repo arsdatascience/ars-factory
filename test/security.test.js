@@ -225,6 +225,11 @@ test("ArsvitA /login split-screen, signed HttpOnly cookie session, static fonts,
   const csp = loginPage.headers.get("content-security-policy") || "";
   assert.ok(csp.includes("font-src 'self' https://cdnjs.cloudflare.com"));
   const loginHtml = await loginPage.text();
+  assert.ok(!/\sstyle\s*=/.test(loginHtml), "/login must not emit inline style attributes that violate style-src CSP");
+  assert.ok(loginHtml.includes('name="username"') && loginHtml.includes('autocomplete="username"'));
+  const loginScripts = [...loginHtml.matchAll(/<script nonce="([^"]+)">([\s\S]*?)<\/script>/g)];
+  assert.equal(loginScripts.length, 2);
+  new vm.Script(loginScripts[1][2]);
   assert.ok(loginHtml.includes("bg-insight-navy"));
   assert.ok(loginHtml.includes("btn-palette-toggle"));
   assert.ok(loginHtml.includes("btn-lang-toggle"));
@@ -286,6 +291,11 @@ test("ArsvitA /login split-screen, signed HttpOnly cookie session, static fonts,
   assert.ok(dashHtml.includes("ov-targets-count"));
   assert.ok(dashHtml.includes("ov-nh-count"));
   assert.ok(dashHtml.includes("max-h-[222px] overflow-y-auto"));
+  assert.ok(!/\sstyle\s*=/.test(dashHtml), "dashboard HTML must not emit inline style attributes that violate style-src CSP");
+  assert.ok(dashHtml.includes("parseCollectorStateEvents"));
+  assert.ok(dashHtml.includes("renderSecurityEvents"));
+  assert.ok(dashHtml.includes("collectorState"));
+  assert.ok(dashHtml.includes("otel-collector:4318/v1/traces"));
   assert.ok(dashHtml.includes("sys.diskBytes"));
   assert.ok(dashHtml.includes("sys.diskVolumesBytes"));
   assert.ok(dashHtml.includes("db.diskVolumesBytes"));
@@ -323,6 +333,33 @@ test("ArsvitA /login split-screen, signed HttpOnly cookie session, static fonts,
   }
   assert.ok(Array.isArray(monJson.observabilityStack) && monJson.observabilityStack.some((s) => Boolean(s.roleEn)));
   assert.equal((await app.request("/metrics", { headers: { Cookie: cookiePair } })).status, 401);
+
+  // Tempo TraceQL q={} search parses spanSet/spanSets & sorts newest first
+  const origFetch = globalThis.fetch;
+  let capturedTempoUrl = "";
+  globalThis.fetch = async (url) => {
+    capturedTempoUrl = String(url);
+    return new Response(JSON.stringify({
+      traces: [
+        { traceID: "aaa111222333444555666", rootServiceName: "ars-factory", rootTraceName: "GET /older", startTimeUnixNano: "1798380000000000000", durationMs: 4, spanSet: { matched: 1 } },
+        { traceID: "bbb111222333444555666", rootServiceName: "ars-factory", rootTraceName: "GET /newer", startTimeUnixNano: "1798380030000000000", durationMs: 12, spanSets: [{ matched: 3 }] }
+      ],
+      metrics: { completedJobs: 1, totalJobs: 1 }
+    }), { status: 200, headers: { "Content-Type": "application/json" } });
+  };
+  try {
+    const tempoRes = await app.request("/api/v1/observability/tempo?limit=10", { headers: { Cookie: cookiePair } });
+    assert.equal(tempoRes.status, 200);
+    assert.ok(capturedTempoUrl.includes("q=%7B%7D"), "Tempo search must pass q={} so spanSet/spanSets counts populate");
+    const tempoJson = await tempoRes.json();
+    assert.equal(tempoJson.available, true);
+    assert.equal(tempoJson.traces.length, 2);
+    assert.equal(tempoJson.traces[0].traceId, "bbb111222333444555666");
+    assert.equal(tempoJson.traces[0].spans, 3);
+    assert.equal(tempoJson.traces[1].spans, 1);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
 
   // Logout expires cookie
   const logoutRes = await app.request("/api/v1/auth/logout", {

@@ -1,4 +1,5 @@
 import { config } from "../config.js";
+import { traceSpan } from "./otel.js";
 
 type PromVectorItem = { metric: Record<string, string>; value: [number, string] };
 type PromMatrixItem = { metric: Record<string, string>; values: [number, string][] };
@@ -436,7 +437,10 @@ export async function getObservabilityOverview() {
   if (overviewCache && Date.now() < overviewCache.expiresAt) {
     return overviewCache.payload;
   }
+  return traceSpan("observability.overview", { "cache.hit": false }, () => computeObservabilityOverview());
+}
 
+async function computeObservabilityOverview() {
   const now = new Date().toISOString();
 
   const [
@@ -1131,43 +1135,45 @@ function escapeLogqlLiteral(input: string): string {
 }
 
 async function queryLokiRange(query: string, secondsBack: number, limit: number): Promise<LogEntry[]> {
-  const endNs = BigInt(Date.now()) * 1_000_000n;
-  const startNs = endNs - BigInt(secondsBack) * 1_000_000_000n;
-  const params = new URLSearchParams({
-    query,
-    limit: String(limit),
-    start: startNs.toString(),
-    end: endNs.toString(),
-    direction: "backward"
-  });
-  const url = `${config.observability.lokiUrl}/loki/api/v1/query_range?${params.toString()}`;
-  const body = await fetchJsonWithTimeout<{
-    status: string;
-    data?: { result?: Array<{ stream: Record<string, string>; values: [string, string][] }> };
-  }>(url);
+  return traceSpan("loki.query_range", { "loki.limit": limit, "loki.window_s": secondsBack }, async () => {
+    const endNs = BigInt(Date.now()) * 1_000_000n;
+    const startNs = endNs - BigInt(secondsBack) * 1_000_000_000n;
+    const params = new URLSearchParams({
+      query,
+      limit: String(limit),
+      start: startNs.toString(),
+      end: endNs.toString(),
+      direction: "backward"
+    });
+    const url = `${config.observability.lokiUrl}/loki/api/v1/query_range?${params.toString()}`;
+    const body = await fetchJsonWithTimeout<{
+      status: string;
+      data?: { result?: Array<{ stream: Record<string, string>; values: [string, string][] }> };
+    }>(url);
 
-  if (body.status !== "success") throw new Error("Loki query failed");
+    if (body.status !== "success") throw new Error("Loki query failed");
 
-  const entries: LogEntry[] = [];
-  for (const stream of body.data?.result ?? []) {
-    const s = stream.stream || {};
-    const container = sanitizeContainerName(s.container || s.docker_name || s.coolify_name || s.filename || s.log_type || s.job);
-    const project = (s.coolify_project || s.project || "").slice(0, 60);
-    for (const [ns, rawLine] of stream.values ?? []) {
-      const ms = Number(BigInt(ns) / 1_000_000n);
-      const line = rawLine.slice(0, 500);
-      entries.push({
-        ts: new Date(ms).toISOString(),
-        job: s.job || "unknown",
-        container,
-        project,
-        level: detectLogLevel(line, s.nivel),
-        line
-      });
+    const entries: LogEntry[] = [];
+    for (const stream of body.data?.result ?? []) {
+      const s = stream.stream || {};
+      const container = sanitizeContainerName(s.container || s.docker_name || s.coolify_name || s.filename || s.log_type || s.job);
+      const project = (s.coolify_project || s.project || "").slice(0, 60);
+      for (const [ns, rawLine] of stream.values ?? []) {
+        const ms = Number(BigInt(ns) / 1_000_000n);
+        const line = rawLine.slice(0, 500);
+        entries.push({
+          ts: new Date(ms).toISOString(),
+          job: s.job || "unknown",
+          container,
+          project,
+          level: detectLogLevel(line, s.nivel),
+          line
+        });
+      }
     }
-  }
-  entries.sort((a, b) => (a.ts < b.ts ? 1 : a.ts > b.ts ? -1 : 0));
-  return entries.slice(0, limit);
+    entries.sort((a, b) => (a.ts < b.ts ? 1 : a.ts > b.ts ? -1 : 0));
+    return entries.slice(0, limit);
+  });
 }
 
 export async function getObservabilityLogs(opts: {
@@ -1219,26 +1225,35 @@ export async function getSecurityLogs(limit = 30): Promise<LogEntry[]> {
 }
 
 export async function getTempoTraces(limit = 20) {
+  const safeLimit = Math.min(Math.max(1, limit), 50);
   try {
-    const body = await fetchJsonWithTimeout<{
-      traces?: Array<{
-        traceID?: string;
-        rootServiceName?: string;
-        rootTraceName?: string;
-        startTimeUnixNano?: string;
-        durationMs?: number;
-        spanSet?: { matched?: number };
-      }>;
-      metrics?: { completedJobs?: number; totalJobs?: number; inspectedBytes?: number };
-    }>(`${config.observability.tempoUrl}/api/search?limit=${Math.min(Math.max(1, limit), 50)}`);
+    const body = await traceSpan("tempo.search", { "tempo.limit": safeLimit }, () =>
+      fetchJsonWithTimeout<{
+        traces?: Array<{
+          traceID?: string;
+          rootServiceName?: string;
+          rootTraceName?: string;
+          startTimeUnixNano?: string;
+          durationMs?: number;
+          spanSet?: { matched?: number };
+          spanSets?: Array<{ matched?: number }>;
+        }>;
+        metrics?: { completedJobs?: number; totalJobs?: number; inspectedBytes?: number | string };
+      }>(`${config.observability.tempoUrl}/api/search?q=${encodeURIComponent("{}")}&limit=${safeLimit}`)
+    );
+    const sortedTraces = [...(body.traces ?? [])].sort((a, b) => {
+      const ta = BigInt(a.startTimeUnixNano || "0");
+      const tb = BigInt(b.startTimeUnixNano || "0");
+      return tb > ta ? 1 : tb < ta ? -1 : 0;
+    });
     return {
       available: true,
-      traces: (body.traces ?? []).map((t) => ({
+      traces: sortedTraces.map((t) => ({
         traceId: t.traceID || "",
         service: t.rootServiceName || "unknown",
         operation: t.rootTraceName || "—",
         durationMs: t.durationMs ?? null,
-        spans: t.spanSet?.matched ?? null,
+        spans: t.spanSet?.matched ?? t.spanSets?.[0]?.matched ?? null,
         timestamp: t.startTimeUnixNano ? new Date(Number(BigInt(t.startTimeUnixNano) / 1_000_000n)).toISOString() : null
       })),
       metrics: body.metrics ?? {}

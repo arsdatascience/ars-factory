@@ -185,8 +185,8 @@ export function renderPalettePickerMarkup(): string {
     <button id="btn-palette-toggle" type="button" aria-expanded="false" aria-haspopup="dialog" aria-label="Paleta de cores" title="Alterar paleta de cores" data-i18n-aria-label="palette.buttonAria" data-i18n-title="palette.buttonTitle" class="px-2.5 py-1.5 rounded-xl border border-border bg-card hover:bg-muted/70 text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer">
       <i class="fa-solid fa-palette text-clinical-500 text-[12px]"></i>
       <span class="inline-flex items-center shrink-0" aria-hidden="true">
-        <span id="palette-dot-a" class="w-2.5 h-2.5 rounded-full border border-white/60 shadow-2xs" style="background-color:${defaultP.dark.primary}"></span>
-        <span id="palette-dot-b" class="-ml-1 w-2 h-2 rounded-full border border-white/60" style="background-color:${defaultP.dark.series[2]}"></span>
+        <span id="palette-dot-a" class="w-2.5 h-2.5 rounded-full border border-white/60 shadow-2xs bg-clinical-500"></span>
+        <span id="palette-dot-b" class="-ml-1 w-2 h-2 rounded-full border border-white/60 bg-status-warning"></span>
       </span>
       <span id="palette-order-label" class="font-mono text-[11px]">${defaultP.order}</span>
       <i id="palette-chevron" class="fa-solid fa-chevron-down text-[10px] text-muted-foreground transition-transform"></i>

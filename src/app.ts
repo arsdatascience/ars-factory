@@ -25,6 +25,7 @@ import { observabilityRoutes } from "./routes/observability.js";
 import { opsRoutes } from "./routes/ops.js";
 import { taskRoutes } from "./routes/tasks.js";
 import { getSystemDefinition, getViewDefinition } from "./services/observability.js";
+import { runWithHttpTrace } from "./services/otel.js";
 import { FAVICON_SVG } from "./theme.js";
 import { renderDashboardHtml, type InitialRouteState } from "./ui.js";
 import { renderLoginHtml } from "./views/login.js";
@@ -41,8 +42,17 @@ export const app = new Hono();
 app.use("*", secureHeaders({ strictTransportSecurity: false }));
 app.use("*", async (c, next) => {
   const start = Date.now();
-  await next();
-  if (c.req.path !== "/health" && c.req.path !== "/metrics") {
+  const path = c.req.path;
+  const shouldTrace = path !== "/health" && path !== "/metrics" && path !== "/favicon.svg" && !path.startsWith("/assets/");
+  if (shouldTrace) {
+    await runWithHttpTrace(c.req.method, path, async () => {
+      await next();
+      return c.res.status;
+    });
+  } else {
+    await next();
+  }
+  if (path !== "/health" && path !== "/metrics") {
     logger.info({ method: c.req.method, status: c.res.status, durationMs: Date.now() - start }, "HTTP request");
   }
 });

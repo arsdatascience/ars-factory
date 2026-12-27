@@ -589,7 +589,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
         </div>
         <div class="glass-card rounded-2xl p-4 space-y-3">
           <h3 class="text-sm font-bold text-foreground" data-en="Grafana Tempo — Recent Traces (OTel)">Grafana Tempo — Traces Recentes (OTel)</h3>
-          <div id="uptime-tempo-traces" class="overflow-x-auto"></div>
+          <div id="uptime-tempo-traces" class="overflow-x-auto max-h-72 overflow-y-auto scroll-slim"></div>
         </div>
       </div>
     </section>
@@ -1648,11 +1648,58 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       });
       byId('sec-hermes').replaceChildren(...(hNodes.length ? hNodes : [el('p', 'text-muted-foreground', t('Sem métricas Hermes.', 'No Hermes metrics.'))]));
 
-      const allSecEvents = [
+      renderSecurityEvents();
+    }
+
+    function parseCollectorStateEvents(rawState) {
+      if (!rawState || typeof rawState !== 'string') return [];
+      const lines = rawState.split(/\\r?\\n/).map((l) => l.trim()).filter(Boolean).reverse();
+      const parsed = [];
+      for (const line of lines) {
+        if (/^manutencao:/i.test(line)) continue;
+        const m = /^(\\d{2}\\/\\d{2}\\s+\\d{2}:\\d{2})\\s+(\\S+)\\s+([^|]+?)(?:\\s+\\|\\s+(.*))?$/.exec(line);
+        if (m) {
+          const sev = m[2].trim();
+          const title = m[3].trim();
+          const detail = (m[4] || '').trim();
+          parsed.push({
+            when: m[1],
+            severity: sev,
+            label: '[' + sev + '] ' + title,
+            detail,
+            value: 1
+          });
+        } else {
+          parsed.push({
+            when: '',
+            severity: 'info',
+            label: t('Histórico Coletor', 'Collector History'),
+            detail: line,
+            value: 1
+          });
+        }
+      }
+      return parsed;
+    }
+
+    function renderSecurityEvents() {
+      const box = byId('sec-events');
+      if (!box) return;
+      const s = lastOverview?.security || {};
+      const promEvents = [
         ...(s.summary || []).map((x) => ({ label: t('Resumo: ', 'Summary: ') + x.label, detail: x.detail || '', when: '', value: x.value })),
         ...(s.events || [])
       ];
-      const evNodes = allSecEvents.slice(0, 35).map((e) => {
+      const historyEvents = parseCollectorStateEvents(lastSecLive?.live?.collectorState);
+      const combined = [];
+      const seen = new Set();
+      for (const ev of [...promEvents, ...historyEvents]) {
+        const sig = (ev.when || '') + '|' + (ev.detail || ev.label || '');
+        if (seen.has(sig)) continue;
+        seen.add(sig);
+        combined.push(ev);
+      }
+      const evNodes = combined.slice(0, 45).map((e) => {
         const r = el('div', 'px-3 py-2 rounded-lg bg-muted/35 border border-border/80 space-y-0.5');
         const top = el('div', 'flex justify-between items-center gap-2');
         top.append(
@@ -1663,7 +1710,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
         if (e.detail) r.append(el('p', 'font-mono text-[10px] text-muted-foreground break-all', e.detail));
         return r;
       });
-      byId('sec-events').replaceChildren(...(evNodes.length ? evNodes : [el('p', 'text-muted-foreground', t('Sem eventos recentes.', 'No recent events.'))]));
+      box.replaceChildren(...(evNodes.length ? evNodes : [el('p', 'text-muted-foreground', t('Sem eventos SOC recentes ou guardados.', 'No recent or archived SOC events.'))]));
     }
 
     function renderNetworkAndStorage(d) {
@@ -2052,10 +2099,34 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
         [t('Router Traefik', 'Traefik Router'), 'req/s'],
         (tr.topRouters || []).map((r) => [r.router, r.rps ?? '—'])
       ));
-      byId('uptime-tempo-traces').replaceChildren(simpleTable(
-        ['Trace ID', t('Serviço', 'Service'), t('Operação', 'Operation'), t('Duração', 'Duration'), 'Spans'],
-        (tempo.traces || []).map((trItem) => [trItem.traceId.slice(0, 12), trItem.service, trItem.operation, (trItem.durationMs ?? '—') + 'ms', trItem.spans ?? '—'])
-      ));
+      const traceRows = (tempo.traces || []).map((trItem) => {
+        let tm = '—';
+        if (trItem.timestamp) {
+          try {
+            tm = new Date(trItem.timestamp).toLocaleTimeString(localeCode(), { hour12: false });
+          } catch {
+            tm = String(trItem.timestamp).slice(11, 19);
+          }
+        }
+        return [
+          trItem.traceId.slice(0, 12),
+          trItem.service,
+          trItem.operation,
+          (trItem.durationMs ?? '—') + 'ms',
+          trItem.spans ?? '—',
+          tm
+        ];
+      });
+      if (!tempo.available) {
+        byId('uptime-tempo-traces').replaceChildren(el('p', 'text-xs text-status-warning py-3', t('Grafana Tempo indisponível no endpoint interno (:3200).', 'Grafana Tempo unavailable on internal endpoint (:3200).')));
+      } else if (!traceRows.length) {
+        byId('uptime-tempo-traces').replaceChildren(el('p', 'text-xs text-muted-foreground py-3', t('Aguardando primeiros spans OTLP em otel-collector:4318/v1/traces.', 'Waiting for first OTLP spans on otel-collector:4318/v1/traces.')));
+      } else {
+        byId('uptime-tempo-traces').replaceChildren(simpleTable(
+          ['Trace ID', t('Serviço', 'Service'), t('Operação', 'Operation'), t('Duração', 'Duration'), 'Spans', t('Hora', 'Time')],
+          traceRows
+        ));
+      }
     }
 
     async function loadUptimeAndTempo() {
@@ -2134,6 +2205,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
         return row;
       });
       byId('sec-loki-logs').replaceChildren(...(secLogNodes.length ? secLogNodes : [el('p', 'text-muted-foreground', t('Sem eventos SSH/HTTP de ameaça recentes no Loki.', 'No recent SSH/HTTP threat events in Loki.'))]));
+      renderSecurityEvents();
     }
 
     async function loadSecurityLive() {

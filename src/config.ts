@@ -18,6 +18,7 @@ export const config = {
     prometheusUrl: (process.env.PROMETHEUS_URL || "http://prometheus-uenauovgxblihpw9qyn2juln:9090").replace(/\/+$/, ""),
     lokiUrl: (process.env.LOKI_URL || "http://loki-uenauovgxblihpw9qyn2juln:3100").replace(/\/+$/, ""),
     tempoUrl: (process.env.TEMPO_URL || "http://tempo-uenauovgxblihpw9qyn2juln:3200").replace(/\/+$/, ""),
+    otelTracesUrl: (process.env.OTEL_TRACES_URL || "http://otel-collector-uenauovgxblihpw9qyn2juln:4318/v1/traces").replace(/\/+$/, ""),
     grafanaInternalUrl: (process.env.GRAFANA_INTERNAL_URL || "http://grafana-uenauovgxblihpw9qyn2juln:3000").replace(/\/+$/, ""),
     uptimeKumaInternalUrl: (process.env.UPTIME_KUMA_INTERNAL_URL || "http://uptime-kuma-uenauovgxblihpw9qyn2juln:3001").replace(/\/+$/, ""),
     grafanaPublicUrl: (process.env.GRAFANA_PUBLIC_URL || "https://grafana.arsdatascience.com").replace(/\/+$/, ""),
