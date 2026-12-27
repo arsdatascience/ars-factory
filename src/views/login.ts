@@ -38,17 +38,17 @@ export function renderLoginHtml(nonce: string, demoMode: boolean, sessionExpired
       </div>
 
       <div class="relative z-10 space-y-4 max-w-lg">
-        <h1 class="text-3xl font-black tracking-tight leading-tight">
+        <h1 data-i18n="login.heroTitle" class="text-3xl font-black tracking-tight leading-tight">
           Plataforma Unificada de Observabilidade, Operação &amp; Cibersegurança
         </h1>
-        <p class="text-sm text-white/80 leading-relaxed">
+        <p data-i18n="login.heroDesc" class="text-sm text-white/80 leading-relaxed">
           Telemetria Prometheus, logs Loki, traces Tempo, monitoramento Uptime Kuma, resposta SOC CrowdSec &amp; Fail2ban, conformidade PQC Enterprise e guarda armada de armazenamento com limpeza seletiva na EVEO Cloud.
         </p>
       </div>
 
       <div class="relative z-10 flex items-center gap-2 text-xs text-white/80">
         <i class="fa-solid fa-shield-halved text-white/90"></i>
-        <span>EVEO Cloud · Zero-Trust PQC Enterprise · ${demoMode ? "Modo Demonstrativo" : "Operação &amp; Controle"}</span>
+        <span data-i18n="${demoMode ? "login.heroFooterDemo" : "login.heroFooterOps"}">EVEO Cloud · Zero-Trust PQC Enterprise · ${demoMode ? "Modo Demonstrativo" : "Operação &amp; Controle"}</span>
       </div>
     </div>
 
@@ -62,7 +62,11 @@ export function renderLoginHtml(nonce: string, demoMode: boolean, sessionExpired
           </div>
           <div class="flex items-center gap-2 ml-auto">
             ${renderPalettePickerMarkup()}
-            <button id="btn-theme-toggle" type="button" aria-label="Alternar tema claro / escuro" title="Alternar tema claro / escuro" class="p-2 rounded-xl border border-border bg-card hover:bg-muted/70 text-foreground cursor-pointer transition-colors">
+            <button id="btn-lang-toggle" type="button" aria-label="Mudar idioma para Inglês (Switch to English)" title="Mudar idioma / Switch language" class="px-2.5 py-1.5 rounded-xl border border-border bg-card hover:bg-muted/70 text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer">
+              <i class="fa-solid fa-globe text-clinical-500 text-[11px]"></i>
+              <span id="lang-code-label" class="font-mono text-[11px]">PT</span>
+            </button>
+            <button id="btn-theme-toggle" type="button" aria-label="Alternar tema claro / escuro" title="Alternar tema claro / escuro" data-i18n-aria-label="theme.toggle" data-i18n-title="theme.toggle" class="p-2 rounded-xl border border-border bg-card hover:bg-muted/70 text-foreground cursor-pointer transition-colors">
               <i id="theme-icon" class="fa-solid fa-sun text-xs"></i>
             </button>
           </div>
@@ -70,13 +74,13 @@ export function renderLoginHtml(nonce: string, demoMode: boolean, sessionExpired
 
         <div class="p-8 rounded-2xl bg-card border border-border shadow-sm space-y-6">
           <div>
-            <h2 class="text-2xl font-black text-card-foreground">Entrar no Painel 360°</h2>
+            <h2 data-i18n="login.heading" class="text-2xl font-black text-card-foreground">Entrar no Painel 360°</h2>
             <p class="text-xs text-muted-foreground mt-1">
-              Informe o token de operador configurado no serviço <span class="font-mono font-semibold">${config.serviceName}</span>.
+              <span data-i18n="login.subtitlePrefix">Informe o token de operador configurado no serviço</span> <span class="font-mono font-semibold">${config.serviceName}</span>.
             </p>
           </div>
 
-          ${sessionExpired ? `<div id="login-expired" role="status" class="p-3 rounded-xl bg-status-warning/10 border border-status-warning/35 text-xs font-semibold text-status-warning">
+          ${sessionExpired ? `<div id="login-expired" data-i18n="login.expired" role="status" class="p-3 rounded-xl bg-status-warning/10 border border-status-warning/35 text-xs font-semibold text-status-warning">
             Sua sessão expirou. Autentique novamente para continuar.
           </div>` : ""}
 
@@ -84,19 +88,19 @@ export function renderLoginHtml(nonce: string, demoMode: boolean, sessionExpired
 
           <form id="login-form" method="post" action="/api/v1/auth/login" class="space-y-4">
             <div>
-              <label for="login-token" class="text-xs font-bold uppercase text-muted-foreground block mb-1.5">Token do Operador</label>
-              <input id="login-token" name="token" type="password" autocomplete="current-password" required autofocus placeholder="Token de operador (API_SECRET_TOKEN)" class="w-full px-3.5 py-2.5 rounded-xl border border-border bg-background text-foreground text-sm font-mono focus:ring-2 focus:ring-clinical-500/30">
+              <label for="login-token" data-i18n="login.tokenLabel" class="text-xs font-bold uppercase text-muted-foreground block mb-1.5">Token do Operador</label>
+              <input id="login-token" name="token" type="password" autocomplete="current-password" required autofocus data-i18n-placeholder="login.tokenPlaceholder" placeholder="Token de operador (API_SECRET_TOKEN)" class="w-full px-3.5 py-2.5 rounded-xl border border-border bg-background text-foreground text-sm font-mono focus:ring-2 focus:ring-clinical-500/30">
             </div>
             <button id="btn-login-submit" type="submit" class="w-full py-2.5 rounded-xl bg-clinical-btn hover:bg-clinical-btn-hover text-white text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50">
               <i id="login-spinner" class="fa-solid fa-spinner fa-spin hidden"></i>
               <i id="login-arrow" class="fa-solid fa-right-to-bracket"></i>
-              <span>Acessar Painel 360°</span>
+              <span data-i18n="login.submit">Acessar Painel 360°</span>
             </button>
           </form>
 
           <div class="pt-3 border-t border-border/70 text-[11px] text-muted-foreground space-y-1">
-            <p>Sessão protegida via cookie <span class="font-mono">HttpOnly</span> assinado com HMAC-SHA256.</p>
-            <p>Integrações de API também aceitam <span class="font-mono">Authorization: Bearer</span> e <span class="font-mono">Basic operator:&lt;token&gt;</span>.</p>
+            <p><span data-i18n="login.cookiePart1">Sessão protegida via cookie</span> <span class="font-mono">HttpOnly</span> <span data-i18n="login.cookiePart2">assinado com HMAC-SHA256.</span></p>
+            <p><span data-i18n="login.apiPart1">Integrações de API também aceitam</span> <span class="font-mono">Authorization: Bearer</span> <span data-i18n="login.apiPart2">e</span> <span class="font-mono">Basic operator:&lt;token&gt;</span>.</p>
           </div>
         </div>
       </div>
@@ -106,6 +110,85 @@ export function renderLoginHtml(nonce: string, demoMode: boolean, sessionExpired
   <script nonce="${nonce}">
     const PALETTES = ${palettesJson};
     const byId = (id) => document.getElementById(id);
+
+    const LOGIN_I18N = {
+      'login.heroTitle': ['Plataforma Unificada de Observabilidade, Operação & Cibersegurança', 'Unified Observability, Operations & Cybersecurity Platform'],
+      'login.heroDesc': ['Telemetria Prometheus, logs Loki, traces Tempo, monitoramento Uptime Kuma, resposta SOC CrowdSec & Fail2ban, conformidade PQC Enterprise e guarda armada de armazenamento com limpeza seletiva na EVEO Cloud.', 'Prometheus telemetry, Loki logs, Tempo traces, Uptime Kuma monitoring, CrowdSec & Fail2ban SOC response, Enterprise PQC compliance, and armed storage guard with selective cleanup on EVEO Cloud.'],
+      'login.heroFooterDemo': ['EVEO Cloud · Zero-Trust PQC Enterprise · Modo Demonstrativo', 'EVEO Cloud · Zero-Trust PQC Enterprise · Demo Mode'],
+      'login.heroFooterOps': ['EVEO Cloud · Zero-Trust PQC Enterprise · Operação & Controle', 'EVEO Cloud · Zero-Trust PQC Enterprise · Operations & Control'],
+      'login.heading': ['Entrar no Painel 360°', 'Sign in to 360° Dashboard'],
+      'login.subtitlePrefix': ['Informe o token de operador configurado no serviço', 'Enter the operator token configured on service'],
+      'login.expired': ['Sua sessão expirou. Autentique novamente para continuar.', 'Your session has expired. Sign in again to continue.'],
+      'login.tokenLabel': ['Token do Operador', 'Operator Token'],
+      'login.tokenPlaceholder': ['Token de operador (API_SECRET_TOKEN)', 'Operator token (API_SECRET_TOKEN)'],
+      'login.submit': ['Acessar Painel 360°', 'Access 360° Dashboard'],
+      'login.cookiePart1': ['Sessão protegida via cookie', 'Session protected via'],
+      'login.cookiePart2': ['assinado com HMAC-SHA256.', 'cookie signed with HMAC-SHA256.'],
+      'login.apiPart1': ['Integrações de API também aceitam', 'API integrations also accept'],
+      'login.apiPart2': ['e', 'and'],
+      'palette.buttonAria': ['Paleta de cores', 'Color palette'],
+      'palette.buttonTitle': ['Alterar paleta de cores', 'Change color palette'],
+      'palette.dialogAria': ['Seletor de paleta de cores', 'Color palette selector'],
+      'palette.heading': ['Paleta do Workspace', 'Workspace Palette'],
+      'theme.toggle': ['Alternar tema claro / escuro', 'Toggle light / dark theme']
+    };
+
+    function getLang() {
+      const ds = document.documentElement.dataset.lang;
+      if (ds === 'en' || ds === 'pt') return ds;
+      return document.documentElement.lang === 'en' ? 'en' : 'pt';
+    }
+
+    function applyLoginI18n() {
+      const lang = getLang();
+      const idx = lang === 'en' ? 1 : 0;
+      document.documentElement.lang = lang === 'en' ? 'en' : 'pt-BR';
+      document.documentElement.dataset.lang = lang;
+      document.title = lang === 'en'
+        ? 'Ars Factory | 360° Mission Control & Observability'
+        : 'Ars Factory | Painel 360° Mission Control & Observability';
+
+      document.querySelectorAll('[data-i18n]').forEach((el) => {
+        const pair = LOGIN_I18N[el.dataset.i18n];
+        if (pair) el.textContent = pair[idx];
+      });
+      document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => {
+        const pair = LOGIN_I18N[el.dataset.i18nPlaceholder];
+        if (pair) el.setAttribute('placeholder', pair[idx]);
+      });
+      document.querySelectorAll('[data-i18n-title]').forEach((el) => {
+        const pair = LOGIN_I18N[el.dataset.i18nTitle];
+        if (pair) el.setAttribute('title', pair[idx]);
+      });
+      document.querySelectorAll('[data-i18n-aria-label]').forEach((el) => {
+        const pair = LOGIN_I18N[el.dataset.i18nAriaLabel];
+        if (pair) el.setAttribute('aria-label', pair[idx]);
+      });
+
+      const langLbl = byId('lang-code-label');
+      if (langLbl) langLbl.textContent = lang === 'en' ? 'EN' : 'PT';
+      const langBtn = byId('btn-lang-toggle');
+      if (langBtn) {
+        langBtn.setAttribute('aria-label', lang === 'en' ? 'Switch language to Portuguese (PT-BR)' : 'Mudar idioma para Inglês (EN-US)');
+        langBtn.setAttribute('title', lang === 'en' ? 'Switch to Português' : 'Mudar para English');
+      }
+    }
+
+    function setLanguage(next) {
+      const clean = next === 'en' ? 'en' : 'pt';
+      document.documentElement.dataset.lang = clean;
+      document.documentElement.lang = clean === 'en' ? 'en' : 'pt-BR';
+      try {
+        localStorage.setItem('ars-ui-language', clean);
+        localStorage.setItem('ars-factory-language', clean);
+        localStorage.setItem('arsvita-genomics-language', clean);
+      } catch {}
+      applyLoginI18n();
+      renderPaletteMenu();
+      try {
+        window.dispatchEvent(new CustomEvent('ars-ui-language-changed', { detail: { language: clean } }));
+      } catch {}
+    }
 
     function getCurrentPalette() {
       const p = document.documentElement.dataset.palette || 'slate-blue';
@@ -119,6 +202,7 @@ export function renderLoginHtml(nonce: string, demoMode: boolean, sessionExpired
     function renderPaletteMenu() {
       const current = getCurrentPalette();
       const dark = isDarkMode();
+      const en = getLang() === 'en';
       const cMode = dark ? current.dark : current.light;
 
       const dotA = byId('palette-dot-a');
@@ -155,10 +239,10 @@ export function renderLoginHtml(nonce: string, demoMode: boolean, sessionExpired
         copy.className = 'min-w-0 flex-1';
         const title = document.createElement('span');
         title.className = 'block text-xs font-bold leading-snug';
-        title.textContent = p.label;
+        title.textContent = en ? (p.labelEn || p.label) : p.label;
         const desc = document.createElement('span');
         desc.className = 'block text-[11px] text-muted-foreground leading-snug mt-0.5';
-        desc.textContent = p.description;
+        desc.textContent = en ? (p.descriptionEn || p.description) : p.description;
         copy.append(title, desc);
 
         btn.append(dots, copy);
@@ -182,6 +266,19 @@ export function renderLoginHtml(nonce: string, demoMode: boolean, sessionExpired
       });
       list.replaceChildren(...nodes);
     }
+
+    byId('btn-lang-toggle')?.addEventListener('click', () => {
+      setLanguage(getLang() === 'en' ? 'pt' : 'en');
+    });
+
+    window.addEventListener('storage', (e) => {
+      if (e.key === 'ars-ui-language' || e.key === 'ars-factory-language' || e.key === 'arsvita-genomics-language') {
+        const clean = e.newValue === 'en' ? 'en' : 'pt';
+        document.documentElement.dataset.lang = clean;
+        applyLoginI18n();
+        renderPaletteMenu();
+      }
+    });
 
     byId('btn-palette-toggle')?.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -208,6 +305,7 @@ export function renderLoginHtml(nonce: string, demoMode: boolean, sessionExpired
       document.documentElement.classList.add(next);
       document.documentElement.style.colorScheme = next;
       try {
+        localStorage.setItem('ars-ui-theme', next);
         localStorage.setItem('ars-factory-theme', next);
         localStorage.setItem('theme', next);
       } catch {}
@@ -234,12 +332,12 @@ export function renderLoginHtml(nonce: string, demoMode: boolean, sessionExpired
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
-          throw new Error(data.error || ('Falha de autenticação (HTTP ' + res.status + ')'));
+          throw new Error(data.error || ((getLang() === 'en' ? 'Authentication failed (HTTP ' : 'Falha de autenticação (HTTP ') + res.status + ')'));
         }
         window.location.replace(data.redirectTo || '/');
       } catch (err) {
         if (errBox) {
-          errBox.textContent = err.message || 'Credenciais inválidas.';
+          errBox.textContent = err.message || (getLang() === 'en' ? 'Invalid credentials.' : 'Credenciais inválidas.');
           errBox.classList.remove('hidden');
         }
         if (btn) btn.disabled = false;
@@ -248,6 +346,7 @@ export function renderLoginHtml(nonce: string, demoMode: boolean, sessionExpired
       }
     });
 
+    applyLoginI18n();
     renderPaletteMenu();
   </script>
 </body>

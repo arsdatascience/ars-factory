@@ -176,13 +176,13 @@ export const FAVICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0
 </svg>`;
 
 export function renderPrePaintScript(nonce: string): string {
-  return `<script nonce="${nonce}">(function(){try{var p=localStorage.getItem("ars-ui-palette")||localStorage.getItem("ars-factory-palette");var legacy={"clinical-slate":"slate-blue","nordic-biotech":"emerald-mineral","warm-paper":"warm-sand","biotech-indigo":"indigo-quartz","okabe-ito":"high-contrast"};if(p&&legacy[p])p=legacy[p];var ok={"slate-blue":1,"emerald-mineral":1,"warm-sand":1,"indigo-quartz":1,"high-contrast":1};document.documentElement.dataset.palette=(p&&ok[p])?p:"slate-blue";var t=localStorage.getItem("ars-ui-theme")||localStorage.getItem("ars-factory-theme")||localStorage.getItem("theme")||"system";var dark=t==="dark"||(t==="system"&&window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.classList.remove("light","dark");document.documentElement.classList.add(dark?"dark":"light");document.documentElement.style.colorScheme=dark?"dark":"light";}catch(e){document.documentElement.dataset.palette="slate-blue";document.documentElement.classList.add("dark");}})();</script>`;
+  return `<script nonce="${nonce}">(function(){try{var p=localStorage.getItem("ars-ui-palette")||localStorage.getItem("ars-factory-palette");var legacy={"clinical-slate":"slate-blue","nordic-biotech":"emerald-mineral","warm-paper":"warm-sand","biotech-indigo":"indigo-quartz","okabe-ito":"high-contrast"};if(p&&legacy[p])p=legacy[p];var ok={"slate-blue":1,"emerald-mineral":1,"warm-sand":1,"indigo-quartz":1,"high-contrast":1};document.documentElement.dataset.palette=(p&&ok[p])?p:"slate-blue";var t=localStorage.getItem("ars-ui-theme")||localStorage.getItem("ars-factory-theme")||localStorage.getItem("theme")||"system";var dark=t==="dark"||(t==="system"&&window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.classList.remove("light","dark");document.documentElement.classList.add(dark?"dark":"light");document.documentElement.style.colorScheme=dark?"dark":"light";var l=localStorage.getItem("ars-ui-language")||localStorage.getItem("ars-factory-language")||localStorage.getItem("arsvita-genomics-language")||"pt";l=(l==="en"||l==="en-US")?"en":"pt";document.documentElement.lang=(l==="en"?"en":"pt-BR");document.documentElement.dataset.lang=l;}catch(e){document.documentElement.dataset.palette="slate-blue";document.documentElement.classList.add("dark");document.documentElement.lang="pt-BR";document.documentElement.dataset.lang="pt";}})();</script>`;
 }
 
 export function renderPalettePickerMarkup(): string {
   const defaultP = PALETTES[0];
   return `<div id="palette-picker-wrap" class="relative">
-    <button id="btn-palette-toggle" type="button" aria-expanded="false" aria-haspopup="dialog" aria-label="Paleta de cores" title="Alterar paleta de cores" class="px-2.5 py-1.5 rounded-xl border border-border bg-card hover:bg-muted/70 text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer">
+    <button id="btn-palette-toggle" type="button" aria-expanded="false" aria-haspopup="dialog" aria-label="Paleta de cores" title="Alterar paleta de cores" data-i18n-aria-label="palette.buttonAria" data-i18n-title="palette.buttonTitle" class="px-2.5 py-1.5 rounded-xl border border-border bg-card hover:bg-muted/70 text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer">
       <i class="fa-solid fa-palette text-clinical-500 text-[12px]"></i>
       <span class="inline-flex items-center shrink-0" aria-hidden="true">
         <span id="palette-dot-a" class="w-2.5 h-2.5 rounded-full border border-white/60 shadow-2xs" style="background-color:${defaultP.dark.primary}"></span>
@@ -191,8 +191,8 @@ export function renderPalettePickerMarkup(): string {
       <span id="palette-order-label" class="font-mono text-[11px]">${defaultP.order}</span>
       <i id="palette-chevron" class="fa-solid fa-chevron-down text-[10px] text-muted-foreground transition-transform"></i>
     </button>
-    <div id="palette-popover" role="dialog" aria-modal="false" aria-label="Seletor de paleta de cores" class="hidden fixed inset-x-3 top-16 sm:inset-auto sm:absolute sm:right-0 sm:top-full sm:mt-2 sm:w-80 max-w-[calc(100vw-1.5rem)] p-2 rounded-2xl border border-border bg-card shadow-2xl z-50 space-y-1">
-      <div class="px-2.5 py-1.5 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Paleta do Workspace</div>
+    <div id="palette-popover" role="dialog" aria-modal="false" aria-label="Seletor de paleta de cores" data-i18n-aria-label="palette.dialogAria" class="hidden fixed inset-x-3 top-16 sm:inset-auto sm:absolute sm:right-0 sm:top-full sm:mt-2 sm:w-80 max-w-[calc(100vw-1.5rem)] p-2 rounded-2xl border border-border bg-card shadow-2xl z-50 space-y-1">
+      <div class="px-2.5 py-1.5 text-[11px] font-bold uppercase tracking-wider text-muted-foreground" data-i18n="palette.heading">Paleta do Workspace</div>
       <div id="palette-options-list" class="space-y-1"></div>
     </div>
   </div>`;

@@ -14,7 +14,9 @@ export interface ServiceProbe {
 export interface MonitoringCatalogLink {
   id: string;
   name: string;
+  nameEn?: string;
   description: string;
+  descriptionEn?: string;
   url: string;
   category: "principal" | "grafana" | "coolify" | "endpoint";
   uid?: string;
@@ -152,37 +154,37 @@ export function getMonitoringCatalog() {
   const coolify = config.observability.coolifyPublicUrl;
 
   const principal: MonitoringCatalogLink[] = [
-    { id: "grafana", name: "Grafana", description: "Dashboards de métricas, logs, backups, SOC e alertas", url: grafana, category: "principal" },
-    { id: "uptime-kuma", name: "Uptime Kuma", description: "Monitoramento contínuo de disponibilidade e /health", url: uptime, category: "principal" },
-    { id: "ars-factory", name: "Ars Factory", description: "Mission Control de automação e observabilidade 360°", url: "https://factory.arsdatascience.com", category: "principal" },
-    { id: "coolify", name: "Coolify", description: "Orquestrador de containers, deploys e telemetria do host", url: coolify, category: "principal" }
+    { id: "grafana", name: "Grafana", description: "Dashboards de métricas, logs, backups, SOC e alertas", descriptionEn: "Metrics, logs, backups, SOC, and alerting dashboards", url: grafana, category: "principal" },
+    { id: "uptime-kuma", name: "Uptime Kuma", description: "Monitoramento contínuo de disponibilidade e /health", descriptionEn: "Continuous availability and /health endpoint monitoring", url: uptime, category: "principal" },
+    { id: "ars-factory", name: "Ars Factory", description: "Mission Control de automação e observabilidade 360°", descriptionEn: "Automation Mission Control and 360° observability workspace", url: "https://factory.arsdatascience.com", category: "principal" },
+    { id: "coolify", name: "Coolify", description: "Orquestrador de containers, deploys e telemetria do host", descriptionEn: "Container orchestrator, deployments, and host telemetry", url: coolify, category: "principal" }
   ];
 
   const grafanaDashboards: MonitoringCatalogLink[] = [
-    { id: "node-exporter", uid: "rYdddlPWk", name: "Node Exporter Full", description: "CPU (80 vCPUs), RAM, Swap, Rede, I/O e discos do host", url: `${grafana}/d/rYdddlPWk/node-exporter-full`, category: "grafana" },
-    { id: "cadvisor", uid: "pMEd7m0Mz", name: "cAdvisor Exporter", description: "Consumo de CPU, memória e rede por container Docker", url: `${grafana}/d/pMEd7m0Mz/cadvisor-exporter`, category: "grafana" },
-    { id: "loki-logs", uid: "docker-logs-explorer", name: "Central de Logs (Loki)", description: "Busca agregada de logs (docker, backup, security, system)", url: `${grafana}/d/docker-logs-explorer/`, category: "grafana" },
-    { id: "soc", uid: "cybersecurity-threat-soc", name: "SOC & Cybersecurity", description: "Ameaças SSH, CrowdSec, integridade e eventos de segurança", url: `${grafana}/d/cybersecurity-threat-soc/`, category: "grafana" },
-    { id: "backups-r2", uid: "backups-pqc-r2", name: "Backups — Restic (R2) e Coolify", description: "Snapshots criptografados, retenção, deduplicação e dumps", url: `${grafana}/d/backups-pqc-r2/`, category: "grafana" },
-    { id: "contdigital-360", uid: "contdigital-platform-360", name: "ContDigital Platform 360", description: "Saúde dos microsserviços e sondas HTTP do ContDigital", url: `${grafana}/d/contdigital-platform-360/`, category: "grafana" },
-    { id: "agrointel-360", uid: "agrointel-platform-360", name: "Agrointel / Tempo Agro 360", description: "Operações, ingestão e observabilidade da plataforma Agro", url: `${grafana}/d/agrointel-platform-360/`, category: "grafana" }
+    { id: "node-exporter", uid: "rYdddlPWk", name: "Node Exporter Full", description: "CPU (80 vCPUs), RAM, Swap, Rede, I/O e discos do host", descriptionEn: "CPU (80 vCPUs), RAM, Swap, network, I/O, and host disks", url: `${grafana}/d/rYdddlPWk/node-exporter-full`, category: "grafana" },
+    { id: "cadvisor", uid: "pMEd7m0Mz", name: "cAdvisor Exporter", description: "Consumo de CPU, memória e rede por container Docker", descriptionEn: "CPU, memory, and network usage per Docker container", url: `${grafana}/d/pMEd7m0Mz/cadvisor-exporter`, category: "grafana" },
+    { id: "loki-logs", uid: "docker-logs-explorer", name: "Central de Logs (Loki)", nameEn: "Logs Explorer (Loki)", description: "Busca agregada de logs (docker, backup, security, system)", descriptionEn: "Aggregated log search across docker, backup, security, and system", url: `${grafana}/d/docker-logs-explorer/`, category: "grafana" },
+    { id: "soc", uid: "cybersecurity-threat-soc", name: "SOC & Cybersecurity", description: "Ameaças SSH, CrowdSec, integridade e eventos de segurança", descriptionEn: "SSH threats, CrowdSec bans, file integrity, and security events", url: `${grafana}/d/cybersecurity-threat-soc/`, category: "grafana" },
+    { id: "backups-r2", uid: "backups-pqc-r2", name: "Backups — Restic (R2) e Coolify", nameEn: "Backups — Restic (R2) & Coolify", description: "Snapshots criptografados, retenção, deduplicação e dumps", descriptionEn: "Encrypted snapshots, retention policy, deduplication, and dumps", url: `${grafana}/d/backups-pqc-r2/`, category: "grafana" },
+    { id: "contdigital-360", uid: "contdigital-platform-360", name: "ContDigital Platform 360", description: "Saúde dos microsserviços e sondas HTTP do ContDigital", descriptionEn: "Microservice health and HTTP probes for ContDigital", url: `${grafana}/d/contdigital-platform-360/`, category: "grafana" },
+    { id: "agrointel-360", uid: "agrointel-platform-360", name: "Agrointel / Tempo Agro 360", description: "Operações, ingestão e observabilidade da plataforma Agro", descriptionEn: "Operations, climate ingestion, and Agro platform observability", url: `${grafana}/d/agrointel-platform-360/`, category: "grafana" }
   ];
 
   const coolifyNative: MonitoringCatalogLink[] = [
-    { id: "fleet-metrics", name: "Fleet Metrics", description: "CPU, RAM e Disk I/O de todos os containers ativos no host", url: `${coolify}/metrics`, category: "coolify" },
-    { id: "http-analytics", name: "HTTP Traffic Analytics", description: "Requisições, latência e códigos HTTP roteados pelo Traefik", url: `${coolify}/analytics`, category: "coolify" },
-    { id: "host-sentinel", name: "Host Sentinel", description: "Status de saúde e telemetria do nó físico EVEO Cloud", url: `${coolify}/server/7p5nfb1vwriy7toqq7usgiea/sentinel`, category: "coolify" },
-    { id: "terminal", name: "Terminal & Containers", description: "Acesso interativo e inspeção dos containers em execução", url: `${coolify}/terminal`, category: "coolify" }
+    { id: "fleet-metrics", name: "Fleet Metrics", description: "CPU, RAM e Disk I/O de todos os containers ativos no host", descriptionEn: "CPU, RAM, and disk I/O across all running containers on the host", url: `${coolify}/metrics`, category: "coolify" },
+    { id: "http-analytics", name: "HTTP Traffic Analytics", description: "Requisições, latência e códigos HTTP roteados pelo Traefik", descriptionEn: "Requests, latency, and HTTP status codes routed by Traefik", url: `${coolify}/analytics`, category: "coolify" },
+    { id: "host-sentinel", name: "Host Sentinel", description: "Status de saúde e telemetria do nó físico EVEO Cloud", descriptionEn: "Health status and hardware telemetry of the EVEO Cloud bare-metal node", url: `${coolify}/server/7p5nfb1vwriy7toqq7usgiea/sentinel`, category: "coolify" },
+    { id: "terminal", name: "Terminal & Containers", description: "Acesso interativo e inspeção dos containers em execução", descriptionEn: "Interactive shell access and inspection of running containers", url: `${coolify}/terminal`, category: "coolify" }
   ];
 
   const stack = [
-    { name: "Prometheus", container: "prometheus-uenauovgxblihpw9qyn2juln", role: "Métricas Time-Series", scrapeEndpoint: "/metrics" },
-    { name: "Grafana", container: "grafana-uenauovgxblihpw9qyn2juln", role: "Dashboards e Alertas" },
-    { name: "Uptime Kuma", container: "uptime-kuma-uenauovgxblihpw9qyn2juln", role: "Monitoramento de Uptime & SLAs" },
-    { name: "Loki & Promtail", container: "loki-uenauovgxblihpw9qyn2juln", role: "Central de Agregação de Logs" },
-    { name: "cAdvisor & Node Exporter", container: "cadvisor-uenauovgxblihpw9qyn2juln", role: "Telemetria de Hardware e Containers" },
-    { name: "Tempo & OpenTelemetry", container: "tempo-uenauovgxblihpw9qyn2juln", role: "Tracing distribuído de chamadas" },
-    { name: "Ars Ops Agent", container: "systemd:ars-ops-agent.service", role: "Ponte isolada 10.0.1.1:9455 (Correções & Cibersegurança)" }
+    { name: "Prometheus", container: "prometheus-uenauovgxblihpw9qyn2juln", role: "Métricas Time-Series", roleEn: "Time-Series Metrics", scrapeEndpoint: "/metrics" },
+    { name: "Grafana", container: "grafana-uenauovgxblihpw9qyn2juln", role: "Dashboards e Alertas", roleEn: "Dashboards & Alerting" },
+    { name: "Uptime Kuma", container: "uptime-kuma-uenauovgxblihpw9qyn2juln", role: "Monitoramento de Uptime & SLAs", roleEn: "Uptime & SLA Monitoring" },
+    { name: "Loki & Promtail", container: "loki-uenauovgxblihpw9qyn2juln", role: "Central de Agregação de Logs", roleEn: "Centralized Log Aggregation" },
+    { name: "cAdvisor & Node Exporter", container: "cadvisor-uenauovgxblihpw9qyn2juln", role: "Telemetria de Hardware e Containers", roleEn: "Hardware & Container Telemetry" },
+    { name: "Tempo & OpenTelemetry", container: "tempo-uenauovgxblihpw9qyn2juln", role: "Tracing distribuído de chamadas", roleEn: "Distributed Request Tracing" },
+    { name: "Ars Ops Agent", container: "systemd:ars-ops-agent.service", role: "Ponte isolada 10.0.1.1:9455 (Correções & Cibersegurança)", roleEn: "Isolated Bridge 10.0.1.1:9455 (Remediation & Cybersecurity)" }
   ];
 
   return { principal, grafanaDashboards, coolifyNative, observabilityStack: stack };
@@ -192,29 +194,33 @@ export interface ViewDefinition {
   slug: string;
   tab: string;
   title: string;
+  titleEn?: string;
   description: string;
+  descriptionEn?: string;
 }
 
 export const VIEW_DEFINITIONS: ViewDefinition[] = [
-  { slug: "visao-360", tab: "overview", title: "Visão 360° Executiva", description: "Consolidado em tempo real de host, containers, backups, segurança, edge e incidentes." },
-  { slug: "host-nvme", tab: "host", title: "Host & NVMe (Node Exporter)", description: "80 vCPUs, memória RAM, swap, disco raiz, rede e saúde SMART NVMe." },
-  { slug: "containers", tab: "containers", title: "Containers Docker (cAdvisor)", description: "Consumo por projeto e top containers por CPU e memória." },
-  { slug: "backups-r2", tab: "backups", title: "Backups Restic (R2) & Coolify S3", description: "Todos os 29 bancos Restic no Cloudflare R2, deduplicação e rotinas S3." },
-  { slug: "logs-loki", tab: "logs", title: "Central de Logs (Loki)", description: "Busca ao vivo por fonte (docker, backup, security, system) e severidade." },
-  { slug: "soc-seguranca", tab: "security", title: "SOC & Cibersegurança", description: "CrowdSec IPS, Fail2ban, SSH, integridade PQC e bloqueio ativo de invasões." },
-  { slug: "uptime-tracing", tab: "uptime", title: "Uptime Kuma, Tempo & Traefik", description: "Monitores Uptime Kuma, traces Tempo/OTel e métricas HTTP do Traefik." },
-  { slug: "network-pqc", tab: "network", title: "Rede, Borda Cloudflare & PQC", description: "Tráfego RX/TX, sockets TCP, rotas HTTP do edge, firewall DOCKER_EXT_GUARD e PQC." },
-  { slug: "databases-storage", tab: "storage", title: "Bancos & Storage NVMe", description: "Inventário dos bancos, idade de backup R2/S3, IOPS NVMe e pressão de swap." },
-  { slug: "hermes-alerts", tab: "incidents", title: "Incidentes, Hermes & Correções", description: "Motor de alertas ativos, Guardiões Hermes, ações corretivas e trilha de auditoria." },
-  { slug: "plataformas-360", tab: "platforms", title: "Plataformas 360 & Uptime", description: "Sondas HTTP/SSL Blackbox, frescor de dados e ecossistemas." },
-  { slug: "ars-factory", tab: "factory", title: "Ars Factory (Mission Control)", description: "Fila de tarefas, builds RPA e métricas do runtime Node.js." },
-  { slug: "catalogo", tab: "catalog", title: "Catálogo Completo", description: "Links diretos para Grafana, Uptime Kuma, Coolify, visões e sistemas." }
+  { slug: "visao-360", tab: "overview", title: "Visão 360° Executiva", titleEn: "Executive 360° Overview", description: "Consolidado em tempo real de host, containers, backups, segurança, edge e incidentes.", descriptionEn: "Real-time summary of host, containers, backups, security, edge, and incidents." },
+  { slug: "host-nvme", tab: "host", title: "Host & NVMe (Node Exporter)", titleEn: "Host & NVMe (Node Exporter)", description: "80 vCPUs, memória RAM, swap, disco raiz, rede e saúde SMART NVMe.", descriptionEn: "80 vCPUs, RAM, swap, root disk, network, and NVMe SMART health." },
+  { slug: "containers", tab: "containers", title: "Containers Docker (cAdvisor)", titleEn: "Docker Containers (cAdvisor)", description: "Consumo por projeto e top containers por CPU e memória.", descriptionEn: "Resource usage by project and top containers by CPU and memory." },
+  { slug: "backups-r2", tab: "backups", title: "Backups Restic (R2) & Coolify S3", titleEn: "Restic (R2) & Coolify S3 Backups", description: "Todos os 29 bancos Restic no Cloudflare R2, deduplicação e rotinas S3.", descriptionEn: "All 29 Restic databases on Cloudflare R2, deduplication, and S3 routines." },
+  { slug: "logs-loki", tab: "logs", title: "Central de Logs (Loki)", titleEn: "Logs Explorer (Loki)", description: "Busca ao vivo por fonte (docker, backup, security, system) e severidade.", descriptionEn: "Live log search by source (docker, backup, security, system) and severity." },
+  { slug: "soc-seguranca", tab: "security", title: "SOC & Cibersegurança", titleEn: "SOC & Cybersecurity", description: "CrowdSec IPS, Fail2ban, SSH, integridade PQC e bloqueio ativo de invasões.", descriptionEn: "CrowdSec IPS, Fail2ban, SSH, PQC integrity, and active intrusion blocking." },
+  { slug: "uptime-tracing", tab: "uptime", title: "Uptime Kuma, Tempo & Traefik", titleEn: "Uptime Kuma, Tempo & Traefik", description: "Monitores Uptime Kuma, traces Tempo/OTel e métricas HTTP do Traefik.", descriptionEn: "Uptime Kuma monitors, Tempo/OTel traces, and Traefik HTTP metrics." },
+  { slug: "network-pqc", tab: "network", title: "Rede, Borda Cloudflare & PQC", titleEn: "Network, Cloudflare Edge & PQC", description: "Tráfego RX/TX, sockets TCP, rotas HTTP do edge, firewall DOCKER_EXT_GUARD e PQC.", descriptionEn: "RX/TX traffic, TCP sockets, edge HTTP routes, DOCKER_EXT_GUARD firewall, and PQC." },
+  { slug: "databases-storage", tab: "storage", title: "Bancos & Storage NVMe", titleEn: "Databases & NVMe Storage", description: "Inventário dos bancos, idade de backup R2/S3, IOPS NVMe e pressão de swap.", descriptionEn: "Database inventory, R2/S3 backup age, NVMe IOPS, and swap pressure." },
+  { slug: "hermes-alerts", tab: "incidents", title: "Incidentes, Hermes & Correções", titleEn: "Incidents, Hermes & Remediation", description: "Motor de alertas ativos, Guardiões Hermes, ações corretivas e trilha de auditoria.", descriptionEn: "Active alert engine, Hermes Guardians, corrective actions, and audit trail." },
+  { slug: "plataformas-360", tab: "platforms", title: "Plataformas 360 & Uptime", titleEn: "360 Platforms & Uptime", description: "Sondas HTTP/SSL Blackbox, frescor de dados e ecossistemas.", descriptionEn: "HTTP/SSL Blackbox probes, data freshness, and platform ecosystems." },
+  { slug: "ars-factory", tab: "factory", title: "Ars Factory (Mission Control)", titleEn: "Ars Factory (Mission Control)", description: "Fila de tarefas, builds RPA e métricas do runtime Node.js.", descriptionEn: "Task queue, RPA builds, and Node.js runtime telemetry." },
+  { slug: "catalogo", tab: "catalog", title: "Catálogo Completo", titleEn: "Full Catalog", description: "Links diretos para Grafana, Uptime Kuma, Coolify, visões e sistemas.", descriptionEn: "Direct links to Grafana, Uptime Kuma, Coolify, views, and systems." }
 ];
 
 export interface SystemDefinition {
   slug: string;
   name: string;
+  nameEn?: string;
   description: string;
+  descriptionEn?: string;
   category: "core" | "platform" | "ai" | "infra";
   projects: string[];
   extraContainerRegex?: string;
@@ -229,6 +235,7 @@ export const SYSTEM_DEFINITIONS: SystemDefinition[] = [
     slug: "tempo-agro",
     name: "Tempo Agro / AgroIntel",
     description: "Plataforma agrícola, ingestão climática, satélite GOES, TimescaleDB 291 GB e agentes.",
+    descriptionEn: "Agricultural platform, climate ingestion, GOES satellite imagery, 291 GB TimescaleDB, and AI agents.",
     category: "platform",
     projects: ["tempo-agro"],
     extraContainerRegex: "^agro-goes-.*",
@@ -240,6 +247,7 @@ export const SYSTEM_DEFINITIONS: SystemDefinition[] = [
     slug: "legalpro-360",
     name: "LegalPro 360 & Eveo",
     description: "Ecossistema jurídico (produção, staging, tunnel frontend, OCR edital, TimescaleDB e workers).",
+    descriptionEn: "Legal platform ecosystem (production, staging, frontend tunnel, gazette OCR, TimescaleDB, and workers).",
     category: "platform",
     projects: ["legalpro-360", "legalpro-eveo-production", "legalpro-eveo-staging"],
     extraContainerRegex: "^legalpro-.*",
@@ -250,6 +258,7 @@ export const SYSTEM_DEFINITIONS: SystemDefinition[] = [
     slug: "contdigital",
     name: "ContDigital",
     description: "Plataforma contábil (microsserviços, BaaS, fiscal, gestão, Postgres lógico, Neo4j e Blackbox).",
+    descriptionEn: "Accounting platform (microservices, BaaS, tax, management, logical Postgres, Neo4j, and Blackbox probes).",
     category: "platform",
     projects: ["contdigital"],
     extraContainerRegex: "^contdigital-(production|staging)-.*",
@@ -261,6 +270,7 @@ export const SYSTEM_DEFINITIONS: SystemDefinition[] = [
     slug: "sistema-insight",
     name: "Sistema Insight",
     description: "Análise clínica, genômica, Research Ext, MinIO KMS e bancos TimescaleDB (150 GB + 40 GB).",
+    descriptionEn: "Clinical analysis, genomics, Research Ext, MinIO KMS, and TimescaleDB clusters (150 GB + 40 GB).",
     category: "platform",
     projects: ["sistema-insight"],
     extraContainerRegex: "^(insight-|research-ext-|validation-|server-|clinicas-).*",
@@ -271,6 +281,7 @@ export const SYSTEM_DEFINITIONS: SystemDefinition[] = [
     slug: "aios-ars-matraix",
     name: "AIOS-Ars & MatrAIx",
     description: "Orquestração agêntica, MatrAIx Core/Operator, Hermes, REA Engine, Qdrant, Neo4j e Sandbox.",
+    descriptionEn: "Agentic orchestration, MatrAIx Core/Operator, Hermes, REA Engine, Qdrant, Neo4j, and Sandbox.",
     category: "ai",
     projects: ["aios-ars-matraix"],
     lokiProjectRegex: "aios-ars-matraix",
@@ -280,6 +291,7 @@ export const SYSTEM_DEFINITIONS: SystemDefinition[] = [
     slug: "colibri-hub",
     name: "Colibri Hub",
     description: "Gateway, ingestão, edge, modelos locais (GLM-5.3 / Qwen-3.6) e Postgres/Redis dedicados.",
+    descriptionEn: "Gateway, ingestion, edge, local LLM models (GLM-5.3 / Qwen-3.6), and dedicated Postgres/Redis.",
     category: "ai",
     projects: ["colibri-hub"],
     lokiProjectRegex: "colibri-hub",
@@ -288,7 +300,9 @@ export const SYSTEM_DEFINITIONS: SystemDefinition[] = [
   {
     slug: "ars-factory",
     name: "Ars Factory & Observabilidade",
+    nameEn: "Ars Factory & Observability",
     description: "Mission Control, Prometheus, Grafana, Loki, Tempo, OTel Collector, cAdvisor, Node Exporter e Uptime Kuma.",
+    descriptionEn: "Mission Control, Prometheus, Grafana, Loki, Tempo, OTel Collector, cAdvisor, Node Exporter, and Uptime Kuma.",
     category: "core",
     projects: ["ars-factory"],
     extraContainerRegex: "^contdigital-web-blackbox$",
@@ -300,6 +314,7 @@ export const SYSTEM_DEFINITIONS: SystemDefinition[] = [
     slug: "cidade-do-agro",
     name: "Cidade do Agro",
     description: "Plataforma IoT LoRaWAN, EMQX MQTT, Neo4j e TimescaleDB.",
+    descriptionEn: "LoRaWAN IoT platform, EMQX MQTT, Neo4j, and TimescaleDB.",
     category: "platform",
     projects: ["Cidade do Agro", "cidade-do-agro"],
     lokiProjectRegex: "Cidade do Agro|cidade-do-agro",
@@ -309,6 +324,7 @@ export const SYSTEM_DEFINITIONS: SystemDefinition[] = [
     slug: "nadia-project-manager",
     name: "Nad.IA Project Manager",
     description: "Gestão de projetos com TimescaleDB, Neo4j e Qdrant.",
+    descriptionEn: "Project management platform backed by TimescaleDB, Neo4j, and Qdrant.",
     category: "ai",
     projects: ["nadia-project-manager"],
     lokiProjectRegex: "nadia-project-manager",
@@ -317,7 +333,9 @@ export const SYSTEM_DEFINITIONS: SystemDefinition[] = [
   {
     slug: "gestao-de-marketing",
     name: "Gestão de Marketing",
+    nameEn: "Marketing Management",
     description: "Automação de marketing, Neo4j, Postgres e Redis.",
+    descriptionEn: "Marketing automation powered by Neo4j, Postgres, and Redis.",
     category: "platform",
     projects: ["gestao-de-marketing"],
     lokiProjectRegex: "gestao-de-marketing",
@@ -327,6 +345,7 @@ export const SYSTEM_DEFINITIONS: SystemDefinition[] = [
     slug: "edital-reader",
     name: "Edital Reader",
     description: "Leitura e extração automatizada de editais.",
+    descriptionEn: "Automated public tender reading and structured extraction.",
     category: "ai",
     projects: ["edital-reader"],
     lokiProjectRegex: "edital-reader",
@@ -335,7 +354,9 @@ export const SYSTEM_DEFINITIONS: SystemDefinition[] = [
   {
     slug: "coolify-core",
     name: "Coolify, Proxy & Serviços Host",
+    nameEn: "Coolify, Proxy & Host Services",
     description: "Orquestrador Coolify, Traefik Proxy e serviços de infraestrutura standalone do host EVEO.",
+    descriptionEn: "Coolify orchestrator, Traefik Proxy, and standalone EVEO host infrastructure services.",
     category: "infra",
     projects: [""],
     excludeContainerRegex: "^(agro-goes-|legalpro-|insight-|research-ext-|validation-|server-|clinicas-|contdigital-).*",
@@ -731,7 +752,9 @@ export async function getObservabilityOverview() {
     return {
       slug: sys.slug,
       name: sys.name,
+      nameEn: sys.nameEn ?? sys.name,
       description: sys.description,
+      descriptionEn: sys.descriptionEn ?? sys.description,
       category: sys.category,
       grafanaUrl: sys.grafanaPath ? `${config.observability.grafanaPublicUrl}${sys.grafanaPath}` : null,
       containers: agg.count,
@@ -1201,7 +1224,9 @@ export async function getSystemDetail(slug: string) {
     system: {
       slug: sys.slug,
       name: sys.name,
+      nameEn: sys.nameEn ?? sys.name,
       description: sys.description,
+      descriptionEn: sys.descriptionEn ?? sys.description,
       category: sys.category,
       grafanaUrl: sys.grafanaPath ? `${config.observability.grafanaPublicUrl}${sys.grafanaPath}` : null
     },

@@ -212,6 +212,12 @@ test("ArsvitA /login split-screen, signed HttpOnly cookie session, static fonts,
   const loginHtml = await loginPage.text();
   assert.ok(loginHtml.includes("bg-insight-navy"));
   assert.ok(loginHtml.includes("btn-palette-toggle"));
+  assert.ok(loginHtml.includes("btn-lang-toggle"));
+  assert.ok(loginHtml.includes("ars-ui-language"));
+  assert.ok(loginHtml.includes("Sign in to 360° Dashboard"));
+  assert.ok(loginHtml.includes("Operator Token"));
+  assert.ok(loginHtml.includes("1 · Slate Blue"));
+  assert.ok(loginHtml.includes("pt-BR"));
 
   // Browser HTML request without credentials returns HTTP 401 with login screen
   const unauthHtml = await app.request("/", { headers: { Accept: "text/html" } });
@@ -250,12 +256,22 @@ test("ArsvitA /login split-screen, signed HttpOnly cookie session, static fonts,
   const dashHtml = await dashRes.text();
   assert.ok(dashHtml.includes("workspace-sidebar"));
   assert.ok(dashHtml.includes("btn-palette-toggle"));
+  assert.ok(dashHtml.includes("btn-lang-toggle"));
+  assert.ok(dashHtml.includes("ars-ui-language"));
+  assert.ok(dashHtml.includes("applyStaticI18n"));
+  assert.ok(dashHtml.includes("360° Overview"));
+  assert.ok(dashHtml.includes("SOC & Security"));
+  assert.ok(dashHtml.includes("Armable Storage Guard"));
   for (const pid of ["slate-blue", "emerald-mineral", "warm-sand", "indigo-quartz", "high-contrast"]) {
     assert.ok(dashHtml.includes(pid), "missing generic palette " + pid);
   }
   assert.ok(dashHtml.includes("Azul Ardósia"));
 
-  assert.equal((await app.request("/api/v1/monitoring/services", { headers: { Cookie: cookiePair } })).status, 200);
+  const monRes = await app.request("/api/v1/monitoring/services", { headers: { Cookie: cookiePair } });
+  assert.equal(monRes.status, 200);
+  const monJson = await monRes.json();
+  assert.ok(Array.isArray(monJson.grafanaDashboards) && monJson.grafanaDashboards.some((d) => Boolean(d.descriptionEn)));
+  assert.ok(Array.isArray(monJson.observabilityStack) && monJson.observabilityStack.some((s) => Boolean(s.roleEn)));
   assert.equal((await app.request("/metrics", { headers: { Cookie: cookiePair } })).status, 401);
 
   // Logout expires cookie
