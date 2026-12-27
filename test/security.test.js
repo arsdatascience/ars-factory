@@ -163,6 +163,10 @@ test("remediation and cybersecurity routes enforce auth, metrics isolation, sche
     ["/api/v1/ops/disk-guard", "GET"],
     ["/api/v1/ops/disk-guard/config", "POST"],
     ["/api/v1/ops/disk-guard/execute", "POST"],
+    ["/api/v1/ops/memory-guard", "GET"],
+    ["/api/v1/ops/memory-guard/update", "POST"],
+    ["/api/v1/ops/memory-guard/system-profile", "POST"],
+    ["/api/v1/ops/memory-guard/swap-flush", "POST"],
     ["/api/v1/ops/audit", "GET"],
     ["/visoes/hermes-alerts", "GET"]
   ]) {
@@ -186,6 +190,35 @@ test("remediation and cybersecurity routes enforce auth, metrics isolation, sche
     body: JSON.stringify({ armed: true, warnPct: 90, critPct: 85 })
   });
   assert.equal(badCfg.status, 400);
+
+  // Memory & Swap Guard strict allowlists, anti-OOM sanity bounds & confirmation checks
+  const badSysQuery = await app.request("/api/v1/ops/memory-guard?system=../../etc", { headers });
+  assert.equal(badSysQuery.status, 400);
+  for (const badMem of [
+    { container: "../../etc/passwd", memoryMb: 512, reservationMb: 256, swapTotalMb: 768, confirm: "CONFIRMAR" },
+    { container: "ars-factory", memoryMb: 32, reservationMb: 16, swapTotalMb: 64, confirm: "CONFIRMAR" },
+    { container: "ars-factory", memoryMb: 512, reservationMb: 600, swapTotalMb: 768, confirm: "CONFIRMAR" },
+    { container: "ars-factory", memoryMb: 512, reservationMb: 256, swapTotalMb: 256, confirm: "CONFIRMAR" },
+    { container: "ars-factory", memoryMb: 512, reservationMb: 256, swapTotalMb: 768, confirm: "no" }
+  ]) {
+    const r = await app.request("/api/v1/ops/memory-guard/update", { method: "POST", headers, body: JSON.stringify(badMem) });
+    assert.equal(r.status, 400);
+  }
+  for (const badProf of [
+    { systemSlug: "evil-unknown", mode: "cap_unlimited", dryRun: true },
+    { systemSlug: "tempo-agro", mode: "recommended", dryRun: false },
+    { systemSlug: "tempo-agro", mode: "rm_rf", dryRun: true }
+  ]) {
+    const r = await app.request("/api/v1/ops/memory-guard/system-profile", { method: "POST", headers, body: JSON.stringify(badProf) });
+    assert.equal(r.status, 400);
+  }
+  for (const badFlush of [
+    { confirm: "no", minReserveGb: 48 },
+    { confirm: "CONFIRMAR", minReserveGb: 4 }
+  ]) {
+    const r = await app.request("/api/v1/ops/memory-guard/swap-flush", { method: "POST", headers, body: JSON.stringify(badFlush) });
+    assert.equal(r.status, 400);
+  }
 
   for (const badPayload of [
     { action: "crowdsec_ban", ip: "1.2.3.4; rm -rf /", duration: "4h" },
@@ -296,6 +329,9 @@ test("ArsvitA /login split-screen, signed HttpOnly cookie session, static fonts,
   assert.ok(dashHtml.includes("renderSecurityEvents"));
   assert.ok(dashHtml.includes("collectorState"));
   assert.ok(dashHtml.includes("otel-collector:4318/v1/traces"));
+  assert.ok(dashHtml.includes("sys-memory-table"));
+  assert.ok(dashHtml.includes("mg-swap-bar"));
+  assert.ok(dashHtml.includes("openMemoryEditor"));
   assert.ok(dashHtml.includes("sys.diskBytes"));
   assert.ok(dashHtml.includes("sys.diskVolumesBytes"));
   assert.ok(dashHtml.includes("db.diskVolumesBytes"));

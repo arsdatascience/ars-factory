@@ -13,6 +13,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
   const coolify = config.observability.coolifyPublicUrl;
   const initTab = initial.tab || "overview";
   const initSys = initial.systemSlug || "";
+  const systemOptionsHtml = SYSTEM_DEFINITIONS.map((s) => `<option value="${s.slug}" data-en="${s.nameEn}">${s.name}</option>`).join("");
 
   const hermesProjects = [
     "ars-factory",
@@ -343,6 +344,40 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
         <div id="sys-containers" class="overflow-x-auto"></div>
         <pre id="sys-ops-output" class="hidden ops-output p-3 rounded-lg bg-muted/40 border border-border text-[11px] text-foreground max-h-60 overflow-y-auto"></pre>
       </div>
+
+      <!-- Per-System Analytical RAM, Swap & cgroup v2 Governance -->
+      <div id="sys-mem-panel" class="glass-card rounded-2xl p-4 space-y-3 border border-clinical-500/30">
+        <div class="flex flex-wrap justify-between items-center gap-2">
+          <div>
+            <h3 class="text-sm font-bold text-foreground flex items-center gap-2"><i class="fa-solid fa-memory text-clinical-500"></i> <span data-en="Analytical RAM, Swap & cgroup v2 Governance (System)">Governança Analítica de RAM, Swap &amp; Limites cgroup v2 (Sistema)</span></h3>
+            <p class="text-[11px] text-muted-foreground mt-0.5" data-en="Inspect real cgroup v2 current/peak/swap usage, apply live container limits (no restart), and persist into Coolify.">Inspecione consumo real cgroup v2 (atual, pico e swap), ajuste limites ao vivo sem reiniciar e persista no Coolify.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <div id="sys-mem-badges" class="flex flex-wrap items-center gap-1.5 text-xs"></div>
+            <button id="btn-sys-mem-reload" type="button" data-en="Refresh RAM/Swap" class="px-2.5 py-1 rounded-lg bg-clinical-btn hover:bg-clinical-btn-hover text-white text-xs font-semibold">Atualizar RAM/Swap</button>
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted/35 border border-border px-3 py-2 text-xs">
+          <div class="flex flex-wrap items-center gap-3">
+            <label class="inline-flex items-center gap-1.5 cursor-pointer text-foreground/90">
+              <input id="sys-mem-dryrun" type="checkbox" checked class="rounded bg-background border-border">
+              <span data-en="Preview (Dry-Run)">Preview (Dry-Run)</span>
+            </label>
+            <label class="inline-flex items-center gap-1.5 cursor-pointer text-foreground/90">
+              <input id="sys-mem-persist" type="checkbox" checked class="rounded bg-background border-border">
+              <span data-en="Persist in Coolify">Persistir no Coolify</span>
+            </label>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="btn-sys-mem-cap-unlim" type="button" data-en="Cap Unlimited Containers" class="px-2.5 py-1 rounded-lg bg-clinical-btn hover:bg-clinical-btn-hover text-white font-semibold">Limitar Sem Teto</button>
+            <button id="btn-sys-mem-rec" type="button" data-en="Apply Recommended Profile" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold">Aplicar Perfil Ideal</button>
+            <button id="btn-sys-mem-tighten" type="button" data-en="Tighten 2x Swap" class="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold">Enxugar Swap 2×</button>
+          </div>
+        </div>
+        <div id="sys-mem-editor-slot"></div>
+        <div id="sys-memory-table" class="overflow-x-auto max-h-96 overflow-y-auto scroll-slim text-xs" data-en="Loading cgroup v2 limits…">Carregando limites cgroup v2…</div>
+        <pre id="sys-mem-output" class="hidden ops-output p-3 rounded-lg bg-muted/40 border border-border text-[11px] text-foreground max-h-60 overflow-y-auto"></pre>
+      </div>
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div class="glass-card rounded-2xl p-4 space-y-3">
           <h3 class="text-sm font-bold text-foreground" data-en="Associated Restic & Coolify S3 Backups">Backups Restic &amp; Coolify S3 Associados</h3>
@@ -479,6 +514,137 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
         </div>
 
         <div id="dg-candidates-table" class="overflow-x-auto max-h-96 overflow-y-auto scroll-slim" data-en="Click Scan or wait for candidate list…">Clique em Escanear ou aguarde o carregamento da lista…</div>
+      </div>
+
+      <!-- Global RAM, Swap & Kernel PSI Governance (All Systems) -->
+      <div id="mg-global-panel" class="glass-card rounded-2xl p-4 space-y-4 border border-clinical-500/35">
+        <div class="flex flex-wrap justify-between items-center gap-2">
+          <div>
+            <h3 class="text-sm font-bold text-foreground flex items-center gap-2"><i class="fa-solid fa-memory text-clinical-500"></i> <span data-en="Global RAM, Swap & Kernel PSI Governance (All Ecosystems)">Governança Global de RAM, Swap &amp; Pressão Kernel PSI (Todos os Sistemas)</span></h3>
+            <p class="text-[11px] text-muted-foreground mt-0.5" data-en="Analytical memory headroom, overcommit budget, Top VmSwap processes, guarded swap drain, and live container tuning across all 12 systems.">Margem analítica de RAM, orçamento de overcommit, Top VmSwap, esvaziamento seguro de swap e ajuste ao vivo nos 12 ecossistemas.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <div id="mg-status-badges" class="flex flex-wrap items-center gap-1.5 text-xs"></div>
+            <button id="btn-mg-reload" type="button" data-en="Refresh RAM & Swap" class="px-3 py-1.5 rounded-lg bg-clinical-btn hover:bg-clinical-btn-hover text-white text-xs font-semibold">Atualizar RAM &amp; Swap</button>
+          </div>
+        </div>
+
+        <div id="mg-kpis" class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3.5"></div>
+
+        <!-- Guarded Swap Flush Bar -->
+        <div id="mg-swap-bar" class="rounded-lg bg-muted/35 border border-border p-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div class="space-y-1">
+            <div id="mg-swap-checks" class="flex flex-wrap items-center gap-1.5"></div>
+            <p id="mg-swap-gate-msg" class="font-mono text-[11px] text-muted-foreground" data-en="Checking analytical RAM headroom for swap drain…">Verificando folga analítica de RAM para drenagem do swap…</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-3">
+            <label class="inline-flex items-center gap-1.5 text-foreground/90"><span data-en="Min Free Reserve (GB)">Reserva Mín. RAM (GB)</span>
+              <input id="mg-swap-min-res" type="number" min="24" max="160" value="48" class="w-16 px-2 py-1 rounded bg-background border border-border text-foreground font-mono">
+            </label>
+            <label class="inline-flex items-center gap-1.5 text-[11px] text-status-warning cursor-pointer">
+              <input id="mg-swap-allow-deploy" type="checkbox">
+              <span data-en="Allow during deploy">Permitir com deploy ativo</span>
+            </label>
+            <button id="btn-mg-swap-flush" type="button" class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold disabled:opacity-50"><i class="fa-solid fa-broom mr-1"></i> <span data-en="Drain Swap (Analytical Gate)">Esvaziar Swap (Trava Analítica)</span></button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div class="space-y-2">
+            <h4 class="text-xs font-bold uppercase tracking-wider text-muted-foreground" data-en="Ecosystem RAM & Swap Budget">Orçamento de RAM &amp; Swap por Ecossistema</h4>
+            <div id="mg-systems-table" class="overflow-x-auto max-h-72 overflow-y-auto scroll-slim"></div>
+          </div>
+          <div class="space-y-2">
+            <h4 class="text-xs font-bold uppercase tracking-wider text-muted-foreground" data-en="Top Processes in Swap (VmSwap)">Top Processos no Swap (VmSwap)</h4>
+            <div id="mg-top-swap" class="overflow-x-auto max-h-72 overflow-y-auto scroll-slim"></div>
+          </div>
+        </div>
+
+        <!-- Global Batch Profile + Container Tuner -->
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border text-xs">
+          <div class="flex flex-wrap items-center gap-2">
+            <input id="mg-filter" type="text" placeholder="Filtrar container, papel ou imagem…" data-en-placeholder="Filter container, role or image…" class="px-3 py-1.5 rounded-lg bg-background border border-border text-foreground w-56">
+            <select id="mg-sys-filter" class="px-2.5 py-1.5 rounded-lg bg-background border border-border text-foreground">
+              <option value="all" data-en="All Ecosystems">Todos os Ecossistemas</option>
+              ${systemOptionsHtml}
+            </select>
+            <select id="mg-mode-filter" class="px-2.5 py-1.5 rounded-lg bg-background border border-border text-foreground">
+              <option value="all" data-en="All Containers">Todos os Containers</option>
+              <option value="unlimited" data-en="Unlimited Only">Somente Sem Limite</option>
+              <option value="high" data-en="Usage > 70% of Limit">Uso &gt; 70% do Teto</option>
+              <option value="swapping" data-en="Using Swap">Com Swap Ativo</option>
+              <option value="oom" data-en="OOM / Throttles">Com OOM / Throttle</option>
+            </select>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <select id="mg-batch-sys" class="px-2.5 py-1.5 rounded-lg bg-background border border-border text-foreground">
+              <option value="all" data-en="Scope: Entire Server">Escopo: Todo o Servidor</option>
+              ${systemOptionsHtml}
+            </select>
+            <label class="inline-flex items-center gap-1 cursor-pointer text-[11px]"><input id="mg-batch-dryrun" type="checkbox" checked> Dry-Run</label>
+            <label class="inline-flex items-center gap-1 cursor-pointer text-[11px]"><input id="mg-batch-persist" type="checkbox" checked> Coolify</label>
+            <button id="btn-mg-batch-cap" type="button" data-en="Cap Unlimited" class="px-2.5 py-1 rounded bg-clinical-btn hover:bg-clinical-btn-hover text-white font-semibold">Limitar Sem Teto</button>
+            <button id="btn-mg-batch-rec" type="button" data-en="Apply Ideal" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-semibold">Perfil Ideal</button>
+            <button id="btn-mg-batch-tighten" type="button" data-en="Tighten Swap" class="px-2.5 py-1 rounded bg-amber-600 hover:bg-amber-700 text-white font-semibold">Enxugar Swap</button>
+          </div>
+        </div>
+
+        <div id="mg-editor-slot"></div>
+        <div id="mg-containers-table" class="overflow-x-auto max-h-[420px] overflow-y-auto scroll-slim" data-en="Loading container memory inventory…">Carregando inventário de memória…</div>
+        <pre id="mg-action-output" class="hidden ops-output p-3 rounded-lg bg-muted/40 border border-border text-[11px] text-foreground max-h-60 overflow-y-auto"></pre>
+      </div>
+
+      <!-- Shared Inline Memory Limit Editor Card (relocated dynamically to active tab slot) -->
+      <div id="mg-editor-warehouse" class="hidden">
+        <div id="mg-editor-card" class="rounded-xl bg-muted/45 border border-clinical-500/45 p-3.5 space-y-3 text-xs">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h4 id="mg-edit-title" class="text-sm font-bold text-foreground font-mono">—</h4>
+              <p id="mg-edit-meta" class="text-[11px] text-muted-foreground">—</p>
+            </div>
+            <div class="flex flex-wrap gap-1.5">
+              <button id="btn-mg-preset-rec" type="button" data-en="Recommended Ideal" class="px-2 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold">Ideal Recomendado</button>
+              <button id="btn-mg-preset-db" type="button" data-en="Critical DB (Low Swap)" class="px-2 py-1 rounded bg-clinical-btn hover:bg-clinical-btn-hover text-white text-[11px] font-semibold">Banco Crítico</button>
+              <button id="btn-mg-preset-ml" type="button" data-en="ML Worker" class="px-2 py-1 rounded bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-semibold">Worker ML</button>
+              <button id="btn-mg-preset-api" type="button" data-en="Web / API" class="px-2 py-1 rounded bg-muted hover:bg-muted/80 border border-border text-foreground text-[11px] font-semibold">Web / API</button>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+            <label class="space-y-1">
+              <span class="block text-[11px] text-muted-foreground" data-en="Hard RAM Limit (MiB)">Teto Rígido RAM (MiB)</span>
+              <input id="mg-edit-mem" type="number" min="64" max="131072" step="64" class="w-full px-2.5 py-1.5 rounded bg-background border border-border text-foreground font-mono">
+            </label>
+            <label class="space-y-1">
+              <span class="block text-[11px] text-muted-foreground" data-en="Soft Reservation (MiB)">Reserva Soft (MiB)</span>
+              <input id="mg-edit-res" type="number" min="0" max="131072" step="64" class="w-full px-2.5 py-1.5 rounded bg-background border border-border text-foreground font-mono">
+            </label>
+            <label class="space-y-1">
+              <span class="block text-[11px] text-muted-foreground" data-en="RAM + Swap Total (MiB)">Teto RAM + Swap Total (MiB)</span>
+              <input id="mg-edit-sw" type="number" min="64" max="393216" step="64" class="w-full px-2.5 py-1.5 rounded bg-background border border-border text-foreground font-mono">
+            </label>
+            <label class="space-y-1">
+              <span class="block text-[11px] text-muted-foreground" data-en="Coolify Swappiness (0-60)">Swappiness Coolify (0-60)</span>
+              <input id="mg-edit-swp" type="number" min="0" max="60" value="10" class="w-full px-2.5 py-1.5 rounded bg-background border border-border text-foreground font-mono">
+            </label>
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <div class="flex flex-wrap items-center gap-4">
+              <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                <input id="mg-edit-persist" type="checkbox" checked class="rounded bg-background border-border">
+                <span data-en="Persist in Coolify DB (survives deploys)">Persistir no Coolify (mantém no deploy)</span>
+              </label>
+              <label class="inline-flex items-center gap-1.5 cursor-pointer text-status-warning">
+                <input id="mg-edit-allow-dep" type="checkbox">
+                <span data-en="Allow during active deploy">Permitir durante deploy ativo</span>
+              </label>
+              <span id="mg-edit-guard-hint" class="font-mono text-[11px] text-status-success">—</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <button id="btn-mg-cancel" type="button" data-en="Close" class="px-3 py-1.5 rounded-lg bg-muted hover:bg-muted/80 text-foreground font-semibold">Fechar</button>
+              <button id="btn-mg-apply" type="button" data-en="Apply Live Limit" class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold">Aplicar Limite Ao Vivo</button>
+            </div>
+          </div>
+        </div>
       </div>
 
       <!-- Command Output & Immutable PostgreSQL Audit Log -->
@@ -957,6 +1123,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
     let lastSeriesData = {};
     let refreshTimer = null;
     let dgState = { disk: null, config: null, activeDeploys: null, candidates: [], selected: new Set() };
+    let mgState = { global: null, system: null, editing: null, slotId: null, outId: null };
 
     function getCurrentPalette() {
       const p = (typeof document !== 'undefined' && document.documentElement && document.documentElement.dataset && document.documentElement.dataset.palette) || 'slate-blue';
@@ -1025,6 +1192,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       if (el.id === 'sys-title') return currentSystemSlug !== '';
       if (el.id === 'ops-anomalies') return lastOpsLive !== null;
       if (['dg-policy-msg', 'dg-selected-summary', 'dg-candidates-table'].includes(el.id)) return dgState.disk !== null;
+      if (['mg-swap-gate-msg', 'mg-containers-table', 'sys-memory-table'].includes(el.id)) return mgState.global !== null || mgState.system !== null;
       if (['sec-live-summary', 'sec-maint-status'].includes(el.id)) return lastSecLive !== null;
       if (el.id === 'uptime-kuma-table') return lastKumaTempo !== null;
       if (['log-selector', 'log-count', 'logs-list'].includes(el.id)) return lastLogs !== null;
@@ -2401,6 +2569,306 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       }
     }
 
+    function fmtMbVal(mb) {
+      if (!mb) return '—';
+      return mb >= 1024 && mb % 1024 === 0 ? (mb / 1024) + ' GiB' : (mb >= 1024 ? (mb / 1024).toFixed(1) + ' GiB' : mb + ' MiB');
+    }
+
+    function updateMemoryGuardHint() {
+      const hint = byId('mg-edit-guard-hint');
+      const c = mgState.editing;
+      if (!hint || !c) return;
+      const mem = Number(byId('mg-edit-mem')?.value || 0);
+      const res = Number(byId('mg-edit-res')?.value || 0);
+      const sw = Number(byId('mg-edit-sw')?.value || 0);
+      const minSafe = c.minSafeMb || 64;
+      const swExtra = Math.max(0, sw - mem);
+      if (mem < minSafe) {
+        hint.className = 'font-mono text-[11px] text-status-danger';
+        hint.textContent = t('BLOQUEADO: mínimo anti-OOMKill = ', 'BLOCKED: anti-OOMKill min = ') + minSafe + ' MiB (1,35× atual)';
+      } else if (res > mem) {
+        hint.className = 'font-mono text-[11px] text-status-danger';
+        hint.textContent = t('BLOQUEADO: reserva soft > limite rígido', 'BLOCKED: soft reservation > hard limit');
+      } else if (sw < mem || sw > mem * 3) {
+        hint.className = 'font-mono text-[11px] text-status-danger';
+        hint.textContent = t('BLOQUEADO: Swap+RAM deve estar entre 1× e 3× RAM', 'BLOCKED: RAM+Swap must be 1x..3x RAM');
+      } else {
+        hint.className = 'font-mono text-[11px] text-status-success';
+        hint.textContent = t('OK: trava 1,35× (', 'OK: 1.35x floor (') + minSafe + 'M) · Swap extra: ' + fmtMbVal(swExtra);
+      }
+    }
+
+    function closeMemoryEditor() {
+      const card = byId('mg-editor-card');
+      const wh = byId('mg-editor-warehouse');
+      if (card && wh) wh.appendChild(card);
+      mgState.editing = null;
+    }
+
+    function openMemoryEditor(c, slotId, outId) {
+      if (!hasDomLists || !c) return;
+      const card = byId('mg-editor-card');
+      const slot = byId(slotId);
+      if (!card || !slot) return;
+      mgState.editing = c;
+      mgState.slotId = slotId;
+      mgState.outId = outId;
+      slot.replaceChildren(card);
+
+      const curLimMb = c.memoryLimitBytes > 0 ? Math.round(c.memoryLimitBytes / 1048576) : c.recommended.memoryMb;
+      const curResMb = c.reservationBytes > 0 ? Math.round(c.reservationBytes / 1048576) : c.recommended.reservationMb;
+      const curSwMb = c.swapLimitBytes > 0 ? Math.round(c.swapLimitBytes / 1048576) : c.recommended.swapTotalMb;
+
+      byId('mg-edit-title').textContent = c.name + ' (' + c.systemSlug + ')';
+      byId('mg-edit-meta').textContent =
+        t('Papel: ', 'Role: ') + c.role + ' · ' + c.environment +
+        t(' · Atual: ', ' · Current: ') + fmtBytes(c.currentBytes) +
+        t(' · Pico: ', ' · Peak: ') + fmtBytes(c.peakBytes) +
+        t(' · Swap: ', ' · Swap: ') + fmtBytes(c.swapUsedBytes) +
+        ' · Coolify: ' + c.coolifyKind;
+
+      byId('mg-edit-mem').value = curLimMb;
+      byId('mg-edit-res').value = Math.min(curResMb, curLimMb);
+      byId('mg-edit-sw').value = Math.max(curLimMb, curSwMb);
+      byId('mg-edit-swp').value = c.coolifySwappiness !== null && c.coolifySwappiness !== undefined ? c.coolifySwappiness : c.recommended.swappiness;
+
+      const canPersist = ['application', 'standalone_pg', 'standalone_redis'].includes(c.coolifyKind);
+      const pChk = byId('mg-edit-persist');
+      if (pChk) {
+        pChk.disabled = !canPersist;
+        pChk.checked = canPersist;
+      }
+      updateMemoryGuardHint();
+    }
+
+    function applyMemoryPreset(kind) {
+      const c = mgState.editing;
+      if (!c) return;
+      const rec = c.recommended;
+      let mem = rec.memoryMb;
+      let res = rec.reservationMb;
+      let sw = rec.swapTotalMb;
+      let swp = rec.swappiness;
+      if (kind === 'db') {
+        mem = Math.max(rec.memoryMb, c.minSafeMb);
+        res = Math.round(mem * 0.72);
+        sw = mem + Math.min(512, Math.round(mem * 0.25));
+        swp = 1;
+      } else if (kind === 'ml') {
+        mem = Math.max(rec.memoryMb, c.minSafeMb, 2048);
+        res = Math.round(mem * 0.6);
+        sw = mem + Math.min(2048, Math.round(mem * 0.5));
+        swp = 10;
+      } else if (kind === 'api') {
+        mem = Math.max(c.minSafeMb, Math.min(rec.memoryMb, 1024));
+        res = Math.round(mem * 0.55);
+        sw = mem + Math.min(512, Math.round(mem * 0.5));
+        swp = 10;
+      }
+      byId('mg-edit-mem').value = mem;
+      byId('mg-edit-res').value = Math.min(res, mem);
+      byId('mg-edit-sw').value = Math.max(mem, sw);
+      byId('mg-edit-swp').value = swp;
+      updateMemoryGuardHint();
+    }
+
+    async function runMemoryAction(endpoint, payload, label, outId) {
+      const out = byId(outId || 'mg-action-output');
+      if (out) {
+        out.classList.remove('hidden');
+        out.textContent = t('Executando ', 'Executing ') + label + '…';
+      }
+      const res = await postJson(endpoint, payload);
+      if (out) out.textContent = formatActionResult(label, res);
+      if (currentTab === 'incidents') await loadMemoryGuard(null);
+      if (currentTab === 'system' && currentSystemSlug) await loadMemoryGuard(currentSystemSlug);
+      if (currentTab === 'incidents') await loadOpsLive();
+      await loadOverview();
+      return res;
+    }
+
+    function renderMemoryContainersTable(hostId, containers, slotId, outId) {
+      const host = byId(hostId);
+      if (!host) return;
+      const rows = (containers || []).map((c) => {
+        const unlim = c.memoryLimitBytes === 0;
+        const swCur = c.swapUsedBytes || 0;
+        const swExtraLim = c.swapLimitBytes > c.memoryLimitBytes ? c.swapLimitBytes - c.memoryLimitBytes : 0;
+
+        const nameCol = el('div', 'space-y-0.5');
+        nameCol.append(el('div', 'font-mono text-foreground font-semibold text-[11px] break-all', c.name));
+        nameCol.append(el('div', 'text-[10px] text-muted-foreground', c.role + ' · ' + c.environment + ' · ' + c.coolifyKind));
+
+        const limEl = unlim
+          ? badge(false, '', t('SEM LIMITE', 'UNLIMITED'))
+          : el('span', 'font-mono ' + ((c.usagePercentOfLimit || 0) >= 85 ? 'text-status-danger font-bold' : 'text-foreground'), fmtBytes(c.memoryLimitBytes) + ' (' + (c.usagePercentOfLimit ?? 0) + '%)');
+
+        const oomEl = c.oomEvents > 0 || c.oomKilled
+          ? el('span', 'font-mono text-status-danger font-bold', 'OOM:' + c.oomEvents + ' H:' + c.highThrottles)
+          : el('span', 'font-mono text-muted-foreground', 'OOM:0 H:' + (c.highThrottles || 0));
+
+        const rec = c.recommended || {};
+        const recTxt = c.transient ? t('Efêmero', 'Transient') : ('L:' + fmtMbVal(rec.memoryMb) + ' / R:' + fmtMbVal(rec.reservationMb));
+
+        const acts = el('div', 'flex gap-1.5');
+        if (!c.transient) {
+          acts.append(
+            actionButton(t('Ajustar', 'Tune'), 'px-2 py-0.5 rounded bg-clinical-btn hover:bg-clinical-btn-hover text-white text-[10px] font-semibold', () => {
+              openMemoryEditor(c, slotId, outId);
+            }),
+            actionButton('Ideal', 'px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-semibold', () => {
+              if (!confirmDangerous(t('Aplicar perfil ideal em "', 'Apply ideal profile on "') + c.name + '": RAM=' + rec.memoryMb + 'M, Res=' + rec.reservationMb + 'M, SwapTotal=' + rec.swapTotalMb + 'M?')) return;
+              runMemoryAction('/api/v1/ops/memory-guard/update', {
+                container: c.name,
+                memoryMb: Math.max(rec.memoryMb, c.minSafeMb || 64),
+                reservationMb: Math.min(rec.reservationMb, Math.max(rec.memoryMb, c.minSafeMb || 64)),
+                swapTotalMb: Math.max(rec.swapTotalMb, Math.max(rec.memoryMb, c.minSafeMb || 64)),
+                swappiness: rec.swappiness,
+                persistCoolify: true,
+                confirm: 'CONFIRMAR'
+              }, 'Ideal ' + c.name, outId);
+            })
+          );
+        }
+
+        return [
+          nameCol,
+          el('div', 'font-mono text-[11px]', fmtBytes(c.currentBytes) + ' / ' + fmtBytes(c.peakBytes)),
+          el('span', 'font-mono text-muted-foreground', c.reservationBytes > 0 ? fmtBytes(c.reservationBytes) : '—'),
+          limEl,
+          el('div', 'font-mono text-[11px] ' + (swCur > 10485760 ? 'text-status-warning' : 'text-muted-foreground'), fmtBytes(swCur) + ' / +' + (unlim ? '∞' : fmtBytes(swExtraLim))),
+          oomEl,
+          el('span', 'font-mono text-[10px] text-clinical-600 dark:text-clinical-500', recTxt),
+          acts
+        ];
+      });
+      host.replaceChildren(simpleTable(
+        ['Container', t('RAM Atual / Pico', 'RAM Cur / Peak'), t('Reserva Soft', 'Soft Reserve'), t('Teto Hard (%)', 'Hard Limit (%)'), t('Swap Usado / Cota', 'Swap Used / Cap'), 'OOM / PSI', t('Perfil Ideal', 'Ideal Profile'), t('Ação', 'Action')],
+        rows
+      ));
+    }
+
+    function renderSystemMemoryPanel(d) {
+      if (!hasDomLists || !d || !d.containers) return;
+      const slug = currentSystemSlug;
+      const sa = (d.bySystem || []).find((x) => x.systemSlug === slug) || {
+        containersCount: d.containers.length,
+        limitedCount: d.containers.filter((c) => c.memoryLimitBytes > 0).length,
+        unlimitedCount: d.containers.filter((c) => c.memoryLimitBytes === 0 && !c.transient).length,
+        currentBytes: d.containers.reduce((a, b) => a + (b.currentBytes || 0), 0),
+        reservationBytes: d.containers.reduce((a, b) => a + (b.reservationBytes || 0), 0),
+        limitBytes: d.containers.reduce((a, b) => a + (b.memoryLimitBytes || 0), 0),
+        swapUsedBytes: d.containers.reduce((a, b) => a + (b.swapUsedBytes || 0), 0),
+        oomEvents: d.containers.reduce((a, b) => a + (b.oomEvents || 0), 0)
+      };
+      byId('sys-mem-badges')?.replaceChildren(
+        badge(sa.unlimitedCount === 0, t('Todos protegidos (', 'All capped (') + sa.limitedCount + ')', t('Sem teto: ', 'Unlimited: ') + sa.unlimitedCount),
+        el('span', 'px-2 py-0.5 rounded-full text-[10px] font-mono bg-muted border border-border text-foreground', t('Atual: ', 'Cur: ') + fmtBytes(sa.currentBytes)),
+        el('span', 'px-2 py-0.5 rounded-full text-[10px] font-mono bg-muted border border-border text-foreground', t('Res: ', 'Res: ') + fmtBytes(sa.reservationBytes)),
+        el('span', 'px-2 py-0.5 rounded-full text-[10px] font-mono bg-muted border border-border text-foreground', t('Teto: ', 'Lim: ') + fmtBytes(sa.limitBytes)),
+        el('span', 'px-2 py-0.5 rounded-full text-[10px] font-mono bg-muted border border-border ' + (sa.oomEvents > 0 ? 'text-status-danger' : 'text-muted-foreground'), 'Swap: ' + fmtBytes(sa.swapUsedBytes) + ' · OOM:' + sa.oomEvents)
+      );
+      renderMemoryContainersTable('sys-memory-table', d.containers, 'sys-mem-editor-slot', 'sys-mem-output');
+    }
+
+    function filteredGlobalMemoryContainers(list) {
+      const q = (byId('mg-filter')?.value || '').trim().toLowerCase();
+      const sys = byId('mg-sys-filter')?.value || 'all';
+      const mode = byId('mg-mode-filter')?.value || 'all';
+      return (list || []).filter((c) => {
+        if (sys !== 'all' && c.systemSlug !== sys) return false;
+        if (mode === 'unlimited' && (c.memoryLimitBytes > 0 || c.transient)) return false;
+        if (mode === 'high' && ((c.usagePercentOfLimit || 0) < 70)) return false;
+        if (mode === 'swapping' && (c.swapUsedBytes || 0) < 1048576) return false;
+        if (mode === 'oom' && !(c.oomEvents > 0 || c.oomKilled || c.highThrottles > 0)) return false;
+        if (q && !(c.name + ' ' + c.role + ' ' + c.systemSlug + ' ' + c.image).toLowerCase().includes(q)) return false;
+        return true;
+      });
+    }
+
+    function renderGlobalMemoryPanel(d) {
+      if (!hasDomLists || !d || !d.host) return;
+      const h = d.host;
+      const b = d.budget || {};
+      const g = d.swapFlushGate || {};
+      const psi = h.psi || {};
+      const some10 = Number(psi.some?.avg10 || 0).toFixed(2);
+      const full10 = Number(psi.full?.avg10 || 0).toFixed(2);
+
+      byId('mg-status-badges')?.replaceChildren(
+        badge(Boolean(h.earlyoomActive), 'EarlyOOM: ON', 'EarlyOOM: OFF'),
+        badge(b.unlimitedContainers === 0, b.limitedContainers + ' / ' + b.totalContainers + t(' com limite', ' capped'), b.unlimitedContainers + t(' sem limite', ' unlimited')),
+        el('span', 'px-2 py-0.5 rounded-full text-[10px] font-mono bg-muted border border-border text-clinical-600 dark:text-clinical-500', 'swappiness=' + (h.swappiness ?? '—'))
+      );
+
+      byId('mg-kpis').replaceChildren(
+        kpiCard(t('RAM Física Disponível', 'Available Host RAM'), fmtBytes(h.availableBytes), fmtBytes(h.usedBytes) + ' / ' + fmtBytes(h.totalBytes) + ' (' + h.usedPercent + '%)', 'text-clinical-600 dark:text-clinical-500'),
+        kpiCard(t('Swap Host (cryptswap)', 'Host Swap'), fmtBytes(h.swapUsedBytes), t('Total: ', 'Total: ') + fmtBytes(h.swapTotalBytes) + ' (' + h.swapPercent + '%)', h.swapUsedBytes > 4294967296 ? 'text-status-warning' : 'text-status-success'),
+        kpiCard('PSI Memory (10s)', some10 + '% / ' + full10 + '%', 'some avg60: ' + Number(psi.some?.avg60 || 0).toFixed(2) + '%', Number(full10) >= 1 ? 'text-status-danger' : 'text-status-success'),
+        kpiCard(t('Overcommit Tetos', 'Limit Overcommit'), (b.limitOvercommitRatio ?? 0) + '×', t('Soma limites: ', 'Sum limits: ') + fmtBytes(b.sumHardLimitBytes), (b.limitOvercommitRatio ?? 0) > 3.5 ? 'text-status-warning' : 'text-clinical-600 dark:text-clinical-500'),
+        kpiCard(t('Reservas Soft', 'Soft Reservations'), (b.reservationCommitPercent ?? 0) + '%', fmtBytes(b.sumReservationBytes) + t(' garantidos', ' reserved'), (b.reservationCommitPercent ?? 0) > 80 ? 'text-status-danger' : 'text-status-success'),
+        kpiCard('OOM / Kill cgroup', String(b.oomEventsTotal ?? 0), t('Sem limite: ', 'Unlimited: ') + (b.unlimitedContainers ?? 0), (b.oomEventsTotal ?? 0) > 0 ? 'text-status-danger' : 'text-status-success')
+      );
+
+      const chk = g.checks || {};
+      byId('mg-swap-checks')?.replaceChildren(
+        badge(Boolean(chk.deploysIdle), t('Deploys livres', 'Deploys idle'), t('Deploy ativo', 'Active deploy')),
+        badge(Boolean(chk.lowPsi), t('PSI baixo', 'Low PSI'), t('PSI elevado', 'High PSI')),
+        badge(Boolean(chk.enoughHeadroom), t('Folga após drain: ', 'Post-drain avail: ') + (g.projectedAvailableGb ?? '—') + ' GiB', t('Folga insuficiente: ', 'Low headroom: ') + (g.projectedAvailableGb ?? '—') + ' GiB')
+      );
+      if (byId('mg-swap-gate-msg')) byId('mg-swap-gate-msg').textContent = g.reason || '—';
+
+      byId('mg-systems-table').replaceChildren(simpleTable(
+        [t('Ecossistema', 'Ecosystem'), t('Lim / Sem Teto', 'Cap / Unlim'), t('RAM Atual / Pico', 'RAM Cur / Peak'), t('Reserva Soft', 'Soft Res.'), t('Teto Hard', 'Hard Cap'), 'Swap', t('Ação', 'Action')],
+        (d.bySystem || []).map((s) => {
+          const btn = actionButton(t('Filtrar', 'Filter'), 'px-2 py-0.5 rounded bg-clinical-btn hover:bg-clinical-btn-hover text-white text-[10px]', () => {
+            if (byId('mg-sys-filter')) byId('mg-sys-filter').value = s.systemSlug;
+            if (byId('mg-batch-sys')) byId('mg-batch-sys').value = s.systemSlug;
+            renderMemoryContainersTable('mg-containers-table', filteredGlobalMemoryContainers(d.containers), 'mg-editor-slot', 'mg-action-output');
+          });
+          const openBtn = actionButton(t('Página →', 'Page →'), 'px-2 py-0.5 rounded bg-muted hover:bg-muted/80 border border-border text-foreground text-[10px]', () => {
+            openSystem(s.systemSlug, true);
+          });
+          const wrap = el('div', 'flex gap-1');
+          wrap.append(btn, openBtn);
+          return [
+            s.systemSlug,
+            s.limitedCount + ' / ' + (s.unlimitedCount > 0 ? s.unlimitedCount : 0),
+            fmtBytes(s.currentBytes) + ' / ' + fmtBytes(s.peakBytes),
+            fmtBytes(s.reservationBytes),
+            fmtBytes(s.limitBytes),
+            fmtBytes(s.swapUsedBytes),
+            wrap
+          ];
+        })
+      ));
+
+      byId('mg-top-swap').replaceChildren(simpleTable(
+        ['PID', t('Processo', 'Process'), 'Container', 'RSS', 'VmSwap'],
+        (d.topSwapProcesses || []).map((p) => [p.pid, p.process, p.container, fmtBytes(p.rssBytes), fmtBytes(p.swapBytes)])
+      ));
+
+      renderMemoryContainersTable('mg-containers-table', filteredGlobalMemoryContainers(d.containers), 'mg-editor-slot', 'mg-action-output');
+    }
+
+    async function loadMemoryGuard(systemSlug) {
+      if (!hasDomLists) return;
+      try {
+        const qs = systemSlug ? ('?system=' + encodeURIComponent(systemSlug)) : '';
+        const res = await getJson('/api/v1/ops/memory-guard' + qs);
+        if (!res || !res.available) return;
+        if (systemSlug) {
+          mgState.system = res;
+          renderSystemMemoryPanel(res);
+        } else {
+          mgState.global = res;
+          renderGlobalMemoryPanel(res);
+        }
+      } catch {
+        // ignore
+      }
+    }
+
     function renderLogsResult(data) {
       if (!hasDomLists || !data) return;
       const list = byId('logs-list');
@@ -2528,7 +2996,10 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       byId('sys-title').textContent = t('Carregando ', 'Loading ') + slug + '…';
       byId('sys-ops-output')?.classList.add('hidden');
       try {
-        const d = await getJson('/api/v1/observability/systems/' + encodeURIComponent(slug));
+        const [d] = await Promise.all([
+          getJson('/api/v1/observability/systems/' + encodeURIComponent(slug)),
+          loadMemoryGuard(slug)
+        ]);
         lastSystemDetail = d;
         renderSystemDetail(d);
       } catch {
@@ -2571,7 +3042,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       if (tab === 'logs') loadLogs();
       else if (tab === 'uptime') loadUptimeAndTempo();
       else if (tab === 'security') loadSecurityLive();
-      else if (tab === 'incidents') { loadOpsLive(); loadDiskGuard(false); }
+      else if (tab === 'incidents') { loadOpsLive(); loadDiskGuard(false); loadMemoryGuard(null); }
     }
 
     function rerenderOnLangChange() {
@@ -2601,6 +3072,8 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
         renderDiskGuardChrome();
         renderDgCandidates();
       }
+      if (mgState.global) renderGlobalMemoryPanel(mgState.global);
+      if (mgState.system && currentSystemSlug) renderSystemMemoryPanel(mgState.system);
       if (lastLogs) renderLogsResult(lastLogs);
       if (lastSystemDetail && currentSystemSlug) renderSystemDetail(lastSystemDetail);
     }
@@ -2632,7 +3105,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
         if (currentTab === 'logs') await loadLogs();
         else if (currentTab === 'uptime') await loadUptimeAndTempo();
         else if (currentTab === 'security') await loadSecurityLive();
-        else if (currentTab === 'incidents') { await loadOpsLive(); await loadDiskGuard(true); }
+        else if (currentTab === 'incidents') { await loadOpsLive(); await loadDiskGuard(true); await loadMemoryGuard(null); }
         else if (currentTab === 'system' && currentSystemSlug) await loadSystemDetail(currentSystemSlug);
       }
       if (refreshTimer) clearTimeout(refreshTimer);
@@ -2781,7 +3254,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
 
       byId('btn-reload-uptime')?.addEventListener('click', loadUptimeAndTempo);
       byId('btn-reload-sec')?.addEventListener('click', loadSecurityLive);
-      byId('btn-reload-ops')?.addEventListener('click', loadOpsLive);
+      byId('btn-reload-ops')?.addEventListener('click', () => { loadOpsLive(); loadDiskGuard(true); loadMemoryGuard(null); });
 
       // Cybersecurity controls
       byId('btn-sec-cs-ban')?.addEventListener('click', () => {
@@ -2896,6 +3369,77 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
         await loadDiskGuard(false);
         await loadOpsLive();
         await loadOverview();
+      });
+
+      // Analytical RAM, Swap & cgroup v2 Governance controls
+      byId('btn-sys-mem-reload')?.addEventListener('click', () => { if (currentSystemSlug) loadMemoryGuard(currentSystemSlug); });
+      byId('btn-mg-reload')?.addEventListener('click', () => loadMemoryGuard(null));
+      byId('mg-filter')?.addEventListener('input', () => { if (mgState.global) renderMemoryContainersTable('mg-containers-table', filteredGlobalMemoryContainers(mgState.global.containers), 'mg-editor-slot', 'mg-action-output'); });
+      byId('mg-sys-filter')?.addEventListener('change', () => { if (mgState.global) renderMemoryContainersTable('mg-containers-table', filteredGlobalMemoryContainers(mgState.global.containers), 'mg-editor-slot', 'mg-action-output'); });
+      byId('mg-mode-filter')?.addEventListener('change', () => { if (mgState.global) renderMemoryContainersTable('mg-containers-table', filteredGlobalMemoryContainers(mgState.global.containers), 'mg-editor-slot', 'mg-action-output'); });
+
+      byId('btn-mg-preset-rec')?.addEventListener('click', () => applyMemoryPreset('rec'));
+      byId('btn-mg-preset-db')?.addEventListener('click', () => applyMemoryPreset('db'));
+      byId('btn-mg-preset-ml')?.addEventListener('click', () => applyMemoryPreset('ml'));
+      byId('btn-mg-preset-api')?.addEventListener('click', () => applyMemoryPreset('api'));
+      byId('mg-edit-mem')?.addEventListener('input', updateMemoryGuardHint);
+      byId('mg-edit-res')?.addEventListener('input', updateMemoryGuardHint);
+      byId('mg-edit-sw')?.addEventListener('input', updateMemoryGuardHint);
+      byId('btn-mg-cancel')?.addEventListener('click', closeMemoryEditor);
+      byId('btn-mg-apply')?.addEventListener('click', () => {
+        const c = mgState.editing;
+        if (!c) return;
+        const mem = Number(byId('mg-edit-mem')?.value || 0);
+        const res = Number(byId('mg-edit-res')?.value || 0);
+        const sw = Number(byId('mg-edit-sw')?.value || 0);
+        const swp = Number(byId('mg-edit-swp')?.value || 10);
+        const persist = Boolean(byId('mg-edit-persist')?.checked);
+        const allowDep = Boolean(byId('mg-edit-allow-dep')?.checked);
+        if (!confirmDangerous(t('Aplicar ajuste ao vivo em "', 'Apply live limit to "') + c.name + '": RAM=' + mem + 'MiB, Res=' + res + 'MiB, Swap+RAM=' + sw + 'MiB?')) return;
+        runMemoryAction('/api/v1/ops/memory-guard/update', {
+          container: c.name,
+          memoryMb: mem,
+          reservationMb: res,
+          swapTotalMb: sw,
+          swappiness: swp,
+          persistCoolify: persist,
+          allowDuringDeploy: allowDep,
+          confirm: 'CONFIRMAR'
+        }, t('Ajustar RAM/Swap ', 'Tune RAM/Swap ') + c.name, mgState.outId);
+      });
+
+      function bindBatchProfile(btnId, mode, slugFn, dryFn, persistFn, outId) {
+        byId(btnId)?.addEventListener('click', () => {
+          const slug = slugFn();
+          const dryRun = Boolean(dryFn());
+          const persistCoolify = Boolean(persistFn());
+          if (!slug) return;
+          if (!dryRun && !confirmDangerous(t('Confirmar ajuste em lote [', 'Confirm batch profile [') + mode + t('] em "', '] on "') + slug + '"?')) return;
+          runMemoryAction('/api/v1/ops/memory-guard/system-profile', {
+            systemSlug: slug,
+            mode,
+            dryRun,
+            persistCoolify,
+            ...(dryRun ? {} : { confirm: 'CONFIRMAR' })
+          }, (dryRun ? 'Preview ' : 'Aplicar ') + mode + ' (' + slug + ')', outId);
+        });
+      }
+      bindBatchProfile('btn-sys-mem-cap-unlim', 'cap_unlimited', () => currentSystemSlug, () => byId('sys-mem-dryrun')?.checked, () => byId('sys-mem-persist')?.checked, 'sys-mem-output');
+      bindBatchProfile('btn-sys-mem-rec', 'recommended', () => currentSystemSlug, () => byId('sys-mem-dryrun')?.checked, () => byId('sys-mem-persist')?.checked, 'sys-mem-output');
+      bindBatchProfile('btn-sys-mem-tighten', 'tighten_swap', () => currentSystemSlug, () => byId('sys-mem-dryrun')?.checked, () => byId('sys-mem-persist')?.checked, 'sys-mem-output');
+      bindBatchProfile('btn-mg-batch-cap', 'cap_unlimited', () => byId('mg-batch-sys')?.value || 'all', () => byId('mg-batch-dryrun')?.checked, () => byId('mg-batch-persist')?.checked, 'mg-action-output');
+      bindBatchProfile('btn-mg-batch-rec', 'recommended', () => byId('mg-batch-sys')?.value || 'all', () => byId('mg-batch-dryrun')?.checked, () => byId('mg-batch-persist')?.checked, 'mg-action-output');
+      bindBatchProfile('btn-mg-batch-tighten', 'tighten_swap', () => byId('mg-batch-sys')?.value || 'all', () => byId('mg-batch-dryrun')?.checked, () => byId('mg-batch-persist')?.checked, 'mg-action-output');
+
+      byId('btn-mg-swap-flush')?.addEventListener('click', () => {
+        const minReserveGb = Number(byId('mg-swap-min-res')?.value || 48);
+        const allowDuringDeploy = Boolean(byId('mg-swap-allow-deploy')?.checked);
+        if (!confirmDangerous(t('Executar drenagem analítica do Swap (trava exige >= ', 'Run analytical Swap drain (gate requires >= ') + minReserveGb + t(' GiB livres)?', ' GiB headroom)?'))) return;
+        runMemoryAction('/api/v1/ops/memory-guard/swap-flush', {
+          confirm: 'CONFIRMAR',
+          minReserveGb,
+          allowDuringDeploy
+        }, t('Esvaziar Swap Analítico', 'Analytical Swap Drain'), 'mg-action-output');
       });
     }
 

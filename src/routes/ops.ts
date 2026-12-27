@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { clientIpFromHeaders } from "../auth.js";
 import { listOpsAudit, recordOpsAudit } from "../services/audit.js";
-import { getSecurityLogs, getTempoTraces } from "../services/observability.js";
+import { getSecurityLogs, getSystemDefinition, getTempoTraces } from "../services/observability.js";
 import { callOpsAgent } from "../services/ops.js";
 
 export const opsRoutes = new Hono();
@@ -327,4 +327,141 @@ opsRoutes.post("/api/v1/ops/disk-guard/execute", async (c) => {
 
   if (!agentRes.available) return c.json({ error: agentRes.error || "Ops agent unavailable", ok: false }, 503);
   return c.json(agentRes.data ?? { ok }, agentRes.status as 200 | 207 | 409 | 500);
+});
+
+const memoryUpdateSchema = z.object({
+  container: z.string().regex(CONTAINER_RE),
+  memoryMb: z.number().int().min(64).max(131072),
+  reservationMb: z.number().int().min(0).max(131072),
+  swapTotalMb: z.number().int().min(64).max(393216),
+  swappiness: z.number().int().min(0).max(60).optional(),
+  persistCoolify: z.boolean().default(true),
+  allowDuringDeploy: z.boolean().default(false),
+  confirm: z.literal("CONFIRMAR")
+})
+  .refine((d) => d.reservationMb <= d.memoryMb, { message: "reservationMb must be <= memoryMb" })
+  .refine((d) => d.swapTotalMb >= d.memoryMb && d.swapTotalMb <= d.memoryMb * 3, { message: "swapTotalMb must be between 1x and 3x memoryMb" });
+
+const memorySystemProfileSchema = z.object({
+  systemSlug: z.string().regex(/^[a-z0-9-]{2,40}$/),
+  mode: z.enum(["cap_unlimited", "recommended", "tighten_swap"]),
+  dryRun: z.boolean().default(true),
+  persistCoolify: z.boolean().default(true),
+  allowDuringDeploy: z.boolean().default(false),
+  confirm: z.string().max(16).optional()
+}).refine((d) => d.dryRun || d.confirm === "CONFIRMAR", { message: "Explicit CONFIRMAR required when dryRun=false" });
+
+const memorySwapFlushSchema = z.object({
+  confirm: z.literal("CONFIRMAR"),
+  minReserveGb: z.number().int().min(24).max(160).default(48),
+  allowDuringDeploy: z.boolean().default(false)
+});
+
+opsRoutes.get("/api/v1/ops/memory-guard", async (c) => {
+  const sysParam = c.req.query("system")?.trim();
+  if (sysParam && !getSystemDefinition(sysParam)) {
+    return c.json({ error: "Unknown system slug" }, 400);
+  }
+  const qs = sysParam ? `?system=${encodeURIComponent(sysParam)}` : "";
+  const res = await callOpsAgent(`/v1/ops/memory-guard${qs}`, { timeoutMs: 25000 });
+  if (!res.available) {
+    return c.json({ error: res.error || "Ops agent unavailable", available: false }, 503);
+  }
+  return c.json({ available: true, ...(res.data as Record<string, unknown>) });
+});
+
+opsRoutes.post("/api/v1/ops/memory-guard/update", async (c) => {
+  const raw = await c.req.json();
+  const parsed = memoryUpdateSchema.safeParse(raw);
+  if (!parsed.success) return c.json({ error: "Invalid container memory adjustment payload" }, 400);
+
+  const body = parsed.data;
+  const actorIp = clientIpFromHeaders((name) => c.req.header(name));
+  const agentRes = await callOpsAgent<{ ok?: boolean; stdout?: string; error?: string }>(
+    "/v1/ops/memory-guard/update",
+    { method: "POST", body, timeoutMs: 25000 }
+  );
+
+  const ok = agentRes.available && agentRes.status === 200 && agentRes.data?.ok !== false;
+  await recordOpsAudit({
+    category: "ops",
+    action: "memory_container_update",
+    target: `${body.container} (${body.memoryMb}M / res=${body.reservationMb}M / sw=${body.swapTotalMb}M)`,
+    actorIp,
+    confirmProvided: true,
+    ok,
+    statusCode: agentRes.status,
+    durationMs: 0,
+    params: { ...body, confirm: undefined },
+    outputExcerpt: [agentRes.data?.stdout, agentRes.data?.error, agentRes.error].filter(Boolean).join("\n").slice(0, 4000)
+  });
+
+  if (!agentRes.available) return c.json({ error: agentRes.error || "Ops agent unavailable", ok: false }, 503);
+  return c.json(agentRes.data ?? { ok }, agentRes.status as 200 | 400 | 404 | 409 | 500);
+});
+
+opsRoutes.post("/api/v1/ops/memory-guard/system-profile", async (c) => {
+  const raw = await c.req.json();
+  const parsed = memorySystemProfileSchema.safeParse(raw);
+  if (!parsed.success) return c.json({ error: "Invalid system memory profile payload" }, 400);
+
+  const body = parsed.data;
+  if (body.systemSlug !== "all" && !getSystemDefinition(body.systemSlug)) {
+    return c.json({ error: "Unknown system slug" }, 400);
+  }
+
+  const actorIp = clientIpFromHeaders((name) => c.req.header(name));
+  const agentRes = await callOpsAgent<{ ok?: boolean; stdout?: string; error?: string; applied?: number }>(
+    "/v1/ops/memory-guard/system-profile",
+    { method: "POST", body, timeoutMs: 65000 }
+  );
+
+  const ok = agentRes.available && (agentRes.status === 200 || agentRes.status === 207) && agentRes.data?.ok !== false;
+  if (!body.dryRun) {
+    await recordOpsAudit({
+      category: "ops",
+      action: "memory_system_profile",
+      target: `${body.systemSlug} (${body.mode})`,
+      actorIp,
+      confirmProvided: true,
+      ok,
+      statusCode: agentRes.status,
+      durationMs: 0,
+      params: { ...body, confirm: undefined },
+      outputExcerpt: [agentRes.data?.stdout, agentRes.data?.error, agentRes.error].filter(Boolean).join("\n").slice(0, 4000)
+    });
+  }
+
+  if (!agentRes.available) return c.json({ error: agentRes.error || "Ops agent unavailable", ok: false }, 503);
+  return c.json(agentRes.data ?? { ok }, agentRes.status as 200 | 207 | 400 | 409 | 500);
+});
+
+opsRoutes.post("/api/v1/ops/memory-guard/swap-flush", async (c) => {
+  const raw = await c.req.json();
+  const parsed = memorySwapFlushSchema.safeParse(raw);
+  if (!parsed.success) return c.json({ error: "Invalid swap flush payload" }, 400);
+
+  const body = parsed.data;
+  const actorIp = clientIpFromHeaders((name) => c.req.header(name));
+  const agentRes = await callOpsAgent<{ ok?: boolean; stdout?: string; error?: string }>(
+    "/v1/ops/memory-guard/swap-flush",
+    { method: "POST", body, timeoutMs: 180000 }
+  );
+
+  const ok = agentRes.available && agentRes.status === 200 && agentRes.data?.ok !== false;
+  await recordOpsAudit({
+    category: "ops",
+    action: "memory_swap_flush",
+    target: `minReserveGb=${body.minReserveGb}`,
+    actorIp,
+    confirmProvided: true,
+    ok,
+    statusCode: agentRes.status,
+    durationMs: 0,
+    params: { minReserveGb: body.minReserveGb, allowDuringDeploy: body.allowDuringDeploy },
+    outputExcerpt: [agentRes.data?.stdout, agentRes.data?.error, agentRes.error].filter(Boolean).join("\n").slice(0, 4000)
+  });
+
+  if (!agentRes.available) return c.json({ error: agentRes.error || "Ops agent unavailable", ok: false }, 503);
+  return c.json(agentRes.data ?? { ok }, agentRes.status as 200 | 400 | 409 | 500);
 });
