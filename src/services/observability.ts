@@ -490,7 +490,8 @@ export async function getObservabilityOverview() {
     traefikRps,
     traefikByCodeRaw,
     traefikP95Sec,
-    traefikTopRoutersRaw
+    traefikTopRoutersRaw,
+    sysDiskRaw
   ] = await Promise.all([
     Promise.all([
       probeService("prometheus", "Prometheus", `${config.observability.prometheusUrl}/-/ready`),
@@ -568,7 +569,8 @@ export async function getObservabilityOverview() {
     promScalar("sum(rate(traefik_entrypoint_requests_total[2m]))"),
     promQuerySafe("sum by (code) (rate(traefik_entrypoint_requests_total[2m]))"),
     promScalar("histogram_quantile(0.95, sum by (le) (rate(traefik_entrypoint_request_duration_seconds_bucket[5m])))"),
-    promQuerySafe("topk(12, sum by (router) (rate(traefik_router_requests_total[2m])))")
+    promQuerySafe("topk(12, sum by (router) (rate(traefik_router_requests_total[2m])))"),
+    promQuerySafe("ars_system_disk_bytes")
   ]);
 
   const memUsed = memTotal !== null && memAvail !== null ? memTotal - memAvail : null;
@@ -784,9 +786,26 @@ export async function getObservabilityOverview() {
     .slice(0, 15)
     .map((c) => ({ name: c.name, project: c.project, systemSlug: c.sysSlug, percent: round(c.cpu, 1) }));
 
+  type DiskAgg = { total: number | null; volumes: number; images: number; binds: number; containers: number };
+  const sysDiskMap = new Map<string, DiskAgg>();
+  for (const r of sysDiskRaw) {
+    const slug = r.metric.system || "";
+    const kind = r.metric.kind || "";
+    const val = num(r.value[1]);
+    if (!slug || val === null) continue;
+    const entry = sysDiskMap.get(slug) ?? { total: null, volumes: 0, images: 0, binds: 0, containers: 0 };
+    if (kind === "total") entry.total = val;
+    else if (kind === "volumes") entry.volumes = val;
+    else if (kind === "images") entry.images = val;
+    else if (kind === "binds") entry.binds = val;
+    else if (kind === "containers") entry.containers = val;
+    sysDiskMap.set(slug, entry);
+  }
+
   const systems = SYSTEM_DEFINITIONS.map((sys) => {
     const agg = sysAgg.get(sys.slug) ?? { count: 0, memoryBytes: 0, cpuPercent: 0 };
     const matchedBackups = sys.backupHint.filter((h) => topBackupItems.some((b) => b.item.includes(h))).length;
+    const dsk = sysDiskMap.get(sys.slug);
     return {
       slug: sys.slug,
       name: sys.name,
@@ -798,7 +817,12 @@ export async function getObservabilityOverview() {
       containers: agg.count,
       memoryBytes: agg.memoryBytes,
       cpuPercent: round(agg.cpuPercent, 1) ?? 0,
-      backupsCount: matchedBackups
+      backupsCount: matchedBackups,
+      diskBytes: dsk?.total ?? null,
+      diskVolumesBytes: dsk ? dsk.volumes : null,
+      diskImagesBytes: dsk ? dsk.images : null,
+      diskBindsBytes: dsk ? dsk.binds : null,
+      diskContainersBytes: dsk ? dsk.containers : null
     };
   });
 
@@ -1171,6 +1195,14 @@ export async function getSystemDetail(slug: string) {
     promQuerySafe(`sum by (name) (${buildContainerMetricExpr("container_network_transmit_bytes_total", "", sys, "2m")})`),
     promQuerySafe(buildContainerMetricExpr("container_last_seen", "", sys)),
     getObservabilityOverview() as Promise<{
+      systems?: Array<{
+        slug: string;
+        diskBytes: number | null;
+        diskVolumesBytes: number | null;
+        diskImagesBytes: number | null;
+        diskBindsBytes: number | null;
+        diskContainersBytes: number | null;
+      }>;
       backups?: {
         topItems?: Array<{ item: string; readBytes: number | null; newBytes: number | null; durationSeconds: number | null }>;
         coolifyS3?: Array<{ id: string; database: string; s3: boolean; lastFailed: boolean; lastSuccessTimestamp: number | null }>;
@@ -1258,6 +1290,8 @@ export async function getSystemDetail(slug: string) {
     ? allS3.filter((b) => sys.backupHint.some((h) => b.database.includes(h) || b.id.includes(h)))
     : [];
 
+  const overviewSys = (overview.systems || []).find((s) => s.slug === sys.slug);
+
   return {
     system: {
       slug: sys.slug,
@@ -1271,7 +1305,12 @@ export async function getSystemDetail(slug: string) {
     summary: {
       containersCount: containers.length,
       totalMemoryBytes,
-      totalCpuPercent
+      totalCpuPercent,
+      diskBytes: overviewSys?.diskBytes ?? null,
+      diskVolumesBytes: overviewSys?.diskVolumesBytes ?? null,
+      diskImagesBytes: overviewSys?.diskImagesBytes ?? null,
+      diskBindsBytes: overviewSys?.diskBindsBytes ?? null,
+      diskContainersBytes: overviewSys?.diskContainersBytes ?? null
     },
     containers,
     backups,

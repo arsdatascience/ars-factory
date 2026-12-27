@@ -306,7 +306,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       <div class="flex flex-wrap justify-between items-center gap-2">
         <div>
           <h2 class="text-base font-bold text-foreground flex items-center gap-2"><i class="fa-solid fa-sitemap text-clinical-500"></i> <span data-en="All EVEO Server Systems & Ecosystems">Todos os Sistemas &amp; Ecossistemas do Servidor EVEO</span></h2>
-          <p class="text-xs text-muted-foreground mt-0.5" data-en="Each system includes a dedicated page with cAdvisor metrics, R2/S3 backups, live Loki logs, and container controls.">Cada sistema possui página dedicada com métricas cAdvisor, backups R2/S3, logs ao vivo no Loki e controles de container.</p>
+          <p class="text-xs text-muted-foreground mt-0.5" data-en="Each system includes a dedicated page with cAdvisor metrics, real server disk usage, R2/S3 backups, live Loki logs, and container controls.">Cada sistema possui página dedicada com métricas cAdvisor, uso real de disco no servidor, backups R2/S3, logs ao vivo no Loki e controles de container.</p>
         </div>
       </div>
       <div id="systems-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
@@ -328,7 +328,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
           <a id="sys-grafana-btn" href="${grafana}" target="_blank" rel="noopener noreferrer" class="hidden px-3 py-1.5 rounded-lg bg-status-warning/15 hover:bg-status-warning/25 text-status-warning border border-status-warning/35 text-xs font-medium"><i class="fa-solid fa-arrow-up-right-from-square mr-1"></i> <span data-en="Grafana Dashboard">Dashboard Grafana</span></a>
         </div>
       </div>
-      <div id="sys-kpis" class="grid grid-cols-2 md:grid-cols-4 gap-4"></div>
+      <div id="sys-kpis" class="grid grid-cols-2 md:grid-cols-5 gap-4"></div>
       <div class="glass-card rounded-2xl p-4 space-y-3">
         <h3 class="text-sm font-bold text-foreground" data-en="System Containers (cAdvisor · Click Logs / Restart)">Containers do Sistema (cAdvisor · Clique em Logs / Reiniciar)</h3>
         <div id="sys-containers" class="overflow-x-auto"></div>
@@ -1487,7 +1487,16 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
           el('span', '', 'RAM: ' + fmtBytes(sys.memoryBytes)),
           el('span', '', 'CPU: ' + (sys.cpuPercent ?? 0) + '% · Bkp: ' + (sys.backupsCount ?? 0))
         );
-        a.append(top, mid, bot);
+        const diskParts = [];
+        if ((sys.diskVolumesBytes || 0) > 0) diskParts.push('Vols ' + fmtBytes(sys.diskVolumesBytes));
+        if ((sys.diskBindsBytes || 0) > 0) diskParts.push('Dirs ' + fmtBytes(sys.diskBindsBytes));
+        if ((sys.diskImagesBytes || 0) > 0) diskParts.push('Imgs ' + fmtBytes(sys.diskImagesBytes));
+        const diskRow = el('div', 'flex justify-between items-center gap-2 text-[10px] font-mono pt-1 border-t border-border/50');
+        diskRow.append(
+          el('span', 'text-foreground font-semibold shrink-0', t('Disco: ', 'Disk: ') + (sys.diskBytes != null ? fmtBytes(sys.diskBytes) : '—')),
+          el('span', 'text-muted-foreground truncate', diskParts.join(' · ') || t('Aguardando leitura', 'Awaiting reading'))
+        );
+        a.append(top, mid, bot, diskRow);
         return a;
       };
       const sysList = d.systems || [];
@@ -2284,10 +2293,15 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
         gBtn.classList.add('hidden');
       }
       const totalBkp = (d.backups?.length || 0) + (d.coolifyBackups?.length || 0);
+      const dParts = [];
+      if ((d.summary.diskVolumesBytes || 0) > 0) dParts.push('Vols ' + fmtBytes(d.summary.diskVolumesBytes));
+      if ((d.summary.diskBindsBytes || 0) > 0) dParts.push('Dirs ' + fmtBytes(d.summary.diskBindsBytes));
+      if ((d.summary.diskImagesBytes || 0) > 0) dParts.push('Imgs ' + fmtBytes(d.summary.diskImagesBytes));
       byId('sys-kpis').replaceChildren(
         kpiCard(t('Containers Ativos', 'Active Containers'), d.summary.containersCount, t('Categoria: ', 'Category: ') + d.system.category, 'text-clinical-600 dark:text-clinical-500'),
         kpiCard('RAM Total (Working Set)', fmtBytes(d.summary.totalMemoryBytes), t('Soma cAdvisor ao vivo', 'Live cAdvisor sum'), 'text-clinical-600 dark:text-clinical-500'),
         kpiCard(t('CPU Total', 'Total CPU'), (d.summary.totalCpuPercent ?? 0) + '%', t('Taxa 2m (vCPUs)', '2m rate (vCPUs)'), 'text-status-warning'),
+        kpiCard(t('Disco no Servidor', 'Server Disk'), d.summary.diskBytes != null ? fmtBytes(d.summary.diskBytes) : '—', dParts.join(' · ') || 'Docker + Mounts', 'text-clinical-600 dark:text-clinical-500'),
         kpiCard(t('Backups Associados', 'Associated Backups'), totalBkp, 'Restic R2 + Coolify S3', 'text-status-success')
       );
       byId('sys-containers').replaceChildren(simpleTable(
