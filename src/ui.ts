@@ -269,16 +269,25 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       <!-- Stack Health + Hermes + Targets + NVMe -->
       <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <div class="glass-card rounded-2xl p-4 space-y-3">
-          <h3 class="text-sm font-bold text-foreground flex items-center gap-2"><i class="fa-solid fa-plug-circle-check text-status-success"></i> <span data-en="Observability Backends">Backends de Observabilidade</span></h3>
-          <div id="ov-services" class="space-y-2 text-xs text-muted-foreground" data-en="Loading…">Carregando…</div>
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="text-sm font-bold text-foreground flex items-center gap-2"><i class="fa-solid fa-plug-circle-check text-status-success"></i> <span data-en="Observability Backends">Backends de Observabilidade</span></h3>
+            <span id="ov-services-count" class="text-[10px] font-mono text-muted-foreground"></span>
+          </div>
+          <div id="ov-services" class="space-y-2 max-h-[222px] overflow-y-auto pr-1 scroll-slim text-xs text-muted-foreground" data-en="Loading…">Carregando…</div>
         </div>
         <div class="glass-card rounded-2xl p-4 space-y-3">
-          <h3 class="text-sm font-bold text-foreground flex items-center gap-2"><i class="fa-solid fa-bullseye text-clinical-500"></i> <span data-en="Prometheus Targets">Alvos Prometheus</span></h3>
-          <div id="ov-targets" class="space-y-2 text-xs text-muted-foreground" data-en="Loading…">Carregando…</div>
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="text-sm font-bold text-foreground flex items-center gap-2"><i class="fa-solid fa-bullseye text-clinical-500"></i> <span data-en="Prometheus Targets">Alvos Prometheus</span></h3>
+            <span id="ov-targets-count" class="text-[10px] font-mono text-muted-foreground"></span>
+          </div>
+          <div id="ov-targets" class="space-y-2 max-h-[222px] overflow-y-auto pr-1 scroll-slim text-xs text-muted-foreground" data-en="Loading…">Carregando…</div>
         </div>
         <div class="glass-card rounded-2xl p-4 space-y-3">
-          <h3 class="text-sm font-bold text-foreground flex items-center gap-2"><i class="fa-solid fa-hard-drive text-status-warning"></i> <span data-en="NVMe SMART & Hermes Guardians">NVMe SMART &amp; Guardiões Hermes</span></h3>
-          <div id="ov-nvme-hermes" class="space-y-2 text-xs text-muted-foreground" data-en="Loading…">Carregando…</div>
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="text-sm font-bold text-foreground flex items-center gap-2"><i class="fa-solid fa-hard-drive text-status-warning"></i> <span data-en="NVMe SMART & Hermes Guardians">NVMe SMART &amp; Guardiões Hermes</span></h3>
+            <span id="ov-nh-count" class="text-[10px] font-mono text-muted-foreground"></span>
+          </div>
+          <div id="ov-nvme-hermes" class="space-y-2 max-h-[222px] overflow-y-auto pr-1 scroll-slim text-xs text-muted-foreground" data-en="Loading…">Carregando…</div>
         </div>
       </div>
 
@@ -1428,38 +1437,46 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
         }
       }
 
-      const svcRows = (d.services || []).map((svc) => {
+      const svcList = [...(d.services || [])].sort((a, b) => Number(a.status === 'up') - Number(b.status === 'up'));
+      const svcRows = svcList.map((svc) => {
         const row = el('div', 'flex items-center justify-between px-3 py-2 rounded-lg bg-muted/35 border border-border/80');
-        row.append(el('span', 'text-foreground font-medium', svc.name));
-        const right = el('div', 'flex items-center gap-2 font-mono text-[11px]');
+        row.append(el('span', 'text-foreground font-medium truncate', svc.name));
+        const right = el('div', 'flex items-center gap-2 font-mono text-[11px] shrink-0');
         right.append(el('span', 'text-muted-foreground', svc.latencyMs + 'ms'), badge(svc.status === 'up', 'UP', 'DOWN'));
         row.append(right);
         return row;
       });
+      if (byId('ov-services-count')) byId('ov-services-count').textContent = svcRows.length > 5 ? ('5 / ' + svcRows.length) : String(svcRows.length || '');
       byId('ov-services').replaceChildren(...svcRows);
 
-      const tgtRows = (d.prometheusTargets || []).map((tItem) => {
+      const tgtList = [...(d.prometheusTargets || [])].sort((a, b) => Number(Boolean(a.up)) - Number(Boolean(b.up)));
+      const tgtRows = tgtList.map((tItem) => {
         const row = el('div', 'flex items-center justify-between px-3 py-2 rounded-lg bg-muted/35 border border-border/80');
         row.append(el('span', 'text-foreground truncate font-mono text-[11px]', tItem.job), badge(tItem.up, 'UP', 'DOWN'));
         return row;
       });
+      if (byId('ov-targets-count')) byId('ov-targets-count').textContent = tgtRows.length > 5 ? ('5 / ' + tgtRows.length) : String(tgtRows.length || '');
       byId('ov-targets').replaceChildren(...(tgtRows.length ? tgtRows : [el('p', 'text-muted-foreground', t('Sem targets.', 'No targets.'))]));
 
-      const nhNodes = [];
+      const nhItems = [];
       for (const n of h.nvme || []) {
-        const row = el('div', 'flex items-center justify-between px-3 py-1.5 rounded-lg bg-muted/35 border border-border/80');
+        const ok = n.smartOk !== false && (n.mediaErrors ?? 0) === 0;
+        const row = el('div', 'flex items-center justify-between px-3 py-2 rounded-lg bg-muted/35 border border-border/80');
         row.append(
           el('span', 'text-foreground font-mono text-[11px]', n.device.replace('/dev/', '')),
           el('span', 'text-muted-foreground font-mono text-[11px]', (n.temperatureC ?? '—') + '°C · ' + t('uso ', 'wear ') + (n.percentageUsed ?? '—') + '%'),
-          badge(n.smartOk !== false && (n.mediaErrors ?? 0) === 0, 'SMART OK', t('ALERTA', 'ALERT'))
+          badge(ok, 'SMART OK', t('ALERTA', 'ALERT'))
         );
-        nhNodes.push(row);
+        nhItems.push({ ok, node: row });
       }
       for (const g of s.hermesGates || []) {
-        const row = el('div', 'flex items-center justify-between px-3 py-1.5 rounded-lg bg-muted/35 border border-border/80');
-        row.append(el('span', 'text-foreground text-[11px]', 'Hermes gate: ' + g.unit), badge(g.ok, 'OK', t('FALHA', 'FAILED')));
-        nhNodes.push(row);
+        const ok = Boolean(g.ok);
+        const row = el('div', 'flex items-center justify-between px-3 py-2 rounded-lg bg-muted/35 border border-border/80');
+        row.append(el('span', 'text-foreground text-[11px] truncate', 'Hermes gate: ' + g.unit), badge(ok, 'OK', t('FALHA', 'FAILED')));
+        nhItems.push({ ok, node: row });
       }
+      const nhNodes = nhItems.sort((a, b) => Number(a.ok) - Number(b.ok)).map((x) => x.node);
+      if (byId('ov-nh-count')) byId('ov-nh-count').textContent = nhNodes.length > 5 ? ('5 / ' + nhNodes.length) : String(nhNodes.length || '');
       byId('ov-nvme-hermes').replaceChildren(...(nhNodes.length ? nhNodes : [el('p', 'text-muted-foreground', t('Sem telemetria SMART/Hermes.', 'No SMART/Hermes telemetry.'))]));
 
       const allLinks = [
