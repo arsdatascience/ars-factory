@@ -173,7 +173,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
           <span id="last-updated" class="text-[11px] text-muted-foreground hidden sm:inline font-mono">--:--:--</span>
           ${renderPalettePickerMarkup()}
           <button id="btn-toggle-auto" type="button" class="px-2.5 py-1.5 rounded-xl border border-border bg-card hover:bg-muted/70 transition text-foreground font-bold flex items-center gap-1.5 cursor-pointer">
-            <i class="fa-solid fa-pause text-status-warning"></i> <span id="auto-label">Auto 15s</span>
+            <i class="fa-solid fa-pause text-status-warning"></i> <span id="auto-label">Auto 30s</span>
           </button>
           <button id="btn-refresh" type="button" class="px-3 py-1.5 rounded-xl bg-clinical-btn hover:bg-clinical-btn-hover text-white font-bold flex items-center gap-1.5 transition-colors cursor-pointer">
             <i class="fa-solid fa-rotate"></i> <span data-en="Refresh">Atualizar</span>
@@ -1122,6 +1122,30 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
     let lastLogs = null;
     let lastSeriesData = {};
     let refreshTimer = null;
+    let lastRefreshAt = 0;
+    let lastOverviewFetchedAt = 0;
+    let lastSeriesFetchedAt = 0;
+    let lastJobsFetchedAt = 0;
+    const STATIC_POLL_TABS = new Set(['backups', 'host', 'containers', 'network', 'storage', 'systems', 'platforms', 'catalog', 'factory']);
+    function nextRefreshIntervalMs() {
+      return STATIC_POLL_TABS.has(currentTab) ? 60000 : 30000;
+    }
+    function autoIntervalLabel() {
+      return autoEnabled ? ('Auto ' + Math.round(nextRefreshIntervalMs() / 1000) + 's') : t('Pausado', 'Paused');
+    }
+    function updateAutoLabel() {
+      const autoLbl = byId('auto-label');
+      if (autoLbl) autoLbl.textContent = autoIntervalLabel();
+    }
+    function scheduleNextRefresh(delayMs) {
+      if (refreshTimer) {
+        clearTimeout(refreshTimer);
+        refreshTimer = null;
+      }
+      if (!autoEnabled) return;
+      if (hasDomLists && typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      refreshTimer = setTimeout(() => void refresh(false), Math.max(1000, delayMs ?? nextRefreshIntervalMs()));
+    }
     let dgState = { disk: null, config: null, activeDeploys: null, candidates: [], selected: new Set() };
     let mgState = { global: null, system: null, editing: null, slotId: null, outId: null };
 
@@ -1249,8 +1273,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
         langBtn.setAttribute('aria-label', en ? 'Switch language to Portuguese (PT-BR)' : 'Mudar idioma para Inglês (EN-US)');
         langBtn.setAttribute('title', en ? 'Switch to Português' : 'Mudar para English');
       }
-      const autoLbl = byId('auto-label');
-      if (autoLbl) autoLbl.textContent = autoEnabled ? 'Auto 15s' : t('Pausado', 'Paused');
+      updateAutoLabel();
 
       const meta = getTabMeta(currentTab);
       const pt = byId('page-title');
@@ -2216,27 +2239,36 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       }
     }
 
+    let overviewInFlight = null;
     async function loadOverview() {
-      try {
-        const d = await getJson('/api/v1/observability/overview');
-        if (!d || !d.host) return;
-        lastOverview = d;
-        renderOverview(d);
-        renderHost(d);
-        renderContainers(d);
-        renderBackups(d);
-        renderSecurity(d);
-        renderNetworkAndStorage(d);
-        renderPlatforms(d);
-        renderCatalog(d);
-        const lu = byId('last-updated');
-        if (lu) lu.textContent = new Date().toLocaleTimeString(localeCode());
-      } catch {
-        // Keep previous UI state
-      }
+      if (overviewInFlight) return overviewInFlight;
+      lastOverviewFetchedAt = Date.now();
+      overviewInFlight = (async () => {
+        try {
+          const d = await getJson('/api/v1/observability/overview');
+          if (!d || !d.host) return;
+          lastOverview = d;
+          renderOverview(d);
+          renderHost(d);
+          renderContainers(d);
+          renderBackups(d);
+          renderSecurity(d);
+          renderNetworkAndStorage(d);
+          renderPlatforms(d);
+          renderCatalog(d);
+          const lu = byId('last-updated');
+          if (lu) lu.textContent = new Date().toLocaleTimeString(localeCode());
+        } catch {
+          // Keep previous UI state
+        } finally {
+          overviewInFlight = null;
+        }
+      })();
+      return overviewInFlight;
     }
 
     async function loadSeries() {
+      lastSeriesFetchedAt = Date.now();
       const series = getSeriesColors();
       const defs = [
         ['cpu', series[0]],
@@ -3141,6 +3173,25 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       else if (tab === 'uptime') loadUptimeAndTempo();
       else if (tab === 'security') loadSecurityLive();
       else if (tab === 'incidents') { loadOpsLive(); loadDiskGuard(false); loadMemoryGuard(null); }
+      else if (tab === 'overview') {
+        const tasks = [];
+        if (!lastMetrics || Date.now() - lastJobsFetchedAt > 30000) {
+          lastJobsFetchedAt = Date.now();
+          tasks.push(loadMetrics(), loadJobs('tasks', 'type'), loadJobs('builds', 'targetPlatform'));
+        }
+        if (!lastOverview || Date.now() - lastOverviewFetchedAt > 30000) tasks.push(loadOverview());
+        if (!lastSeriesFetchedAt || Date.now() - lastSeriesFetchedAt > 30000) tasks.push(loadSeries());
+        if (tasks.length) void Promise.all(tasks);
+      } else if (tab === 'factory') {
+        if (!lastJobsFetchedAt || Date.now() - lastJobsFetchedAt > 30000) {
+          lastJobsFetchedAt = Date.now();
+          void Promise.all([loadMetrics(), loadJobs('tasks', 'type'), loadJobs('builds', 'targetPlatform')]);
+        }
+      } else if (tab !== 'system' && (!lastOverview || Date.now() - lastOverviewFetchedAt > 30000)) {
+        void loadOverview();
+      }
+      updateAutoLabel();
+      scheduleNextRefresh();
     }
 
     function rerenderOnLangChange() {
@@ -3262,18 +3313,39 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       } catch {}
     }
 
-    async function refresh() {
-      await Promise.all([loadMetrics(), loadJobs('tasks', 'type'), loadJobs('builds', 'targetPlatform')]);
-      if (hasDomLists) {
-        await Promise.all([loadOverview(), loadSeries()]);
-        if (currentTab === 'logs') await loadLogs();
-        else if (currentTab === 'uptime') await loadUptimeAndTempo();
-        else if (currentTab === 'security') await loadSecurityLive();
-        else if (currentTab === 'incidents') { await loadOpsLive(); await loadDiskGuard(true); await loadMemoryGuard(null); }
-        else if (currentTab === 'system' && currentSystemSlug) await loadSystemDetail(currentSystemSlug);
+    async function refresh(force) {
+      const hidden = hasDomLists && typeof document !== 'undefined' && document.visibilityState === 'hidden';
+      if (!force && hidden) {
+        if (refreshTimer) {
+          clearTimeout(refreshTimer);
+          refreshTimer = null;
+        }
+        return;
       }
-      if (refreshTimer) clearTimeout(refreshTimer);
-      if (autoEnabled) refreshTimer = setTimeout(refresh, 15000);
+      lastRefreshAt = Date.now();
+      const tasks = [];
+      if (!hasDomLists) {
+        tasks.push(loadMetrics(), loadJobs('tasks', 'type'), loadJobs('builds', 'targetPlatform'));
+      } else {
+        const needJobs = Boolean(force) || currentTab === 'overview' || currentTab === 'factory';
+        const needMetrics = needJobs || !lastMetrics || (Date.now() - lastJobsFetchedAt >= 60000);
+        if (needMetrics) tasks.push(loadMetrics());
+        if (needJobs) {
+          lastJobsFetchedAt = Date.now();
+          tasks.push(loadJobs('tasks', 'type'), loadJobs('builds', 'targetPlatform'));
+        }
+        if (Boolean(force) || !lastOverview || ['overview', 'host', 'containers', 'backups', 'security', 'network', 'storage', 'platforms', 'systems', 'catalog', 'uptime', 'incidents'].includes(currentTab)) {
+          tasks.push(loadOverview());
+        }
+        if (currentTab === 'overview') tasks.push(loadSeries());
+        if (currentTab === 'logs') tasks.push(loadLogs());
+        else if (currentTab === 'uptime') tasks.push(loadUptimeAndTempo());
+        else if (currentTab === 'security') tasks.push(loadSecurityLive());
+        else if (currentTab === 'incidents') tasks.push(loadOpsLive(), loadDiskGuard(true), loadMemoryGuard(null));
+        else if (currentTab === 'system' && currentSystemSlug) tasks.push(loadSystemDetail(currentSystemSlug));
+      }
+      await Promise.all(tasks);
+      scheduleNextRefresh();
     }
 
     async function submitDemo(kind, label) {
@@ -3407,13 +3479,31 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
           loadSeries();
         });
       });
-      byId('btn-refresh')?.addEventListener('click', refresh);
+      byId('btn-refresh')?.addEventListener('click', () => void refresh(true));
       byId('btn-toggle-auto')?.addEventListener('click', () => {
         autoEnabled = !autoEnabled;
-        byId('auto-label').textContent = autoEnabled ? 'Auto 15s' : t('Pausado', 'Paused');
-        if (autoEnabled) refresh();
-        else if (refreshTimer) clearTimeout(refreshTimer);
+        updateAutoLabel();
+        if (autoEnabled) void refresh(true);
+        else if (refreshTimer) {
+          clearTimeout(refreshTimer);
+          refreshTimer = null;
+        }
       });
+      if (typeof document !== 'undefined' && document.addEventListener) {
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'hidden') {
+            if (refreshTimer) {
+              clearTimeout(refreshTimer);
+              refreshTimer = null;
+            }
+          } else if (autoEnabled) {
+            const elapsed = Date.now() - lastRefreshAt;
+            const interval = nextRefreshIntervalMs();
+            if (elapsed >= interval) void refresh(false);
+            else scheduleNextRefresh(interval - elapsed);
+          }
+        });
+      }
       byId('btn-fetch-logs')?.addEventListener('click', loadLogs);
       byId('log-query')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') loadLogs(); });
       byId('container-filter')?.addEventListener('input', () => { if (lastOverview) renderContainers(lastOverview); });

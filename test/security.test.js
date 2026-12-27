@@ -314,6 +314,8 @@ test("ArsvitA /login split-screen, signed HttpOnly cookie session, static fonts,
   assert.ok(dashHtml.includes("hydrateWorkspacePrefs"));
   assert.ok(dashHtml.includes("persistWorkspacePrefs"));
   assert.ok(dashHtml.includes("DB Blacklist"));
+  assert.ok(dashHtml.includes("nextRefreshIntervalMs"));
+  assert.ok(dashHtml.includes("visibilitychange"));
   assert.ok(dashHtml.includes("workspace-sidebar"));
   assert.ok(dashHtml.includes("btn-palette-toggle"));
   assert.ok(dashHtml.includes("btn-lang-toggle"));
