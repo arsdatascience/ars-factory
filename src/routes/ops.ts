@@ -55,6 +55,7 @@ const opsActionSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("container_restart"),
     container: z.string().regex(CONTAINER_RE),
+    allowDuringDeploy: z.boolean().default(false),
     confirm: z.string().max(16).optional()
   }),
   z.object({

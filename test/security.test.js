@@ -268,6 +268,7 @@ test("ArsvitA /login split-screen, signed HttpOnly cookie session, static fonts,
   assert.ok(loginHtml.includes("btn-lang-toggle"));
   assert.ok(loginHtml.includes("ars-ui-language"));
   assert.ok(loginHtml.includes("Sign in to 360° Dashboard"));
+  assert.ok(loginHtml.includes("Ars Factory · 360° Dashboard"));
   assert.ok(loginHtml.includes("Operator Token"));
   assert.ok(loginHtml.includes("1 · Slate Blue"));
   assert.ok(loginHtml.includes("pt-BR"));
@@ -332,6 +333,9 @@ test("ArsvitA /login split-screen, signed HttpOnly cookie session, static fonts,
   assert.ok(dashHtml.includes("sys-memory-table"));
   assert.ok(dashHtml.includes("mg-swap-bar"));
   assert.ok(dashHtml.includes("openMemoryEditor"));
+  assert.ok(dashHtml.includes("maxThrottlesTotal"));
+  assert.ok(dashHtml.includes("totalSeconds"));
+  assert.ok(dashHtml.includes("round64"));
   assert.ok(dashHtml.includes("sys.diskBytes"));
   assert.ok(dashHtml.includes("sys.diskVolumesBytes"));
   assert.ok(dashHtml.includes("db.diskVolumesBytes"));

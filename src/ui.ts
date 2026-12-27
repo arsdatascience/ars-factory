@@ -371,7 +371,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
           <div class="flex flex-wrap items-center gap-2">
             <button id="btn-sys-mem-cap-unlim" type="button" data-en="Cap Unlimited Containers" class="px-2.5 py-1 rounded-lg bg-clinical-btn hover:bg-clinical-btn-hover text-white font-semibold">Limitar Sem Teto</button>
             <button id="btn-sys-mem-rec" type="button" data-en="Apply Recommended Profile" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold">Aplicar Perfil Ideal</button>
-            <button id="btn-sys-mem-tighten" type="button" data-en="Tighten 2x Swap" class="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold">Enxugar Swap 2×</button>
+            <button id="btn-sys-mem-tighten" type="button" data-en="Tighten Swap" class="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold">Enxugar Swap</button>
           </div>
         </div>
         <div id="sys-mem-editor-slot"></div>
@@ -606,7 +606,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
               <button id="btn-mg-preset-rec" type="button" data-en="Recommended Ideal" class="px-2 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold">Ideal Recomendado</button>
               <button id="btn-mg-preset-db" type="button" data-en="Critical DB (Low Swap)" class="px-2 py-1 rounded bg-clinical-btn hover:bg-clinical-btn-hover text-white text-[11px] font-semibold">Banco Crítico</button>
               <button id="btn-mg-preset-ml" type="button" data-en="ML Worker" class="px-2 py-1 rounded bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-semibold">Worker ML</button>
-              <button id="btn-mg-preset-api" type="button" data-en="Web / API" class="px-2 py-1 rounded bg-muted hover:bg-muted/80 border border-border text-foreground text-[11px] font-semibold">Web / API</button>
+              <button id="btn-mg-preset-api" type="button" data-en="Web / API" class="px-2 py-1 rounded bg-muted hover:bg-muted/80 border border-border text-foreground text-[11px] font-semibold disabled:opacity-40 disabled:cursor-not-allowed">Web / API</button>
             </div>
           </div>
           <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
@@ -641,7 +641,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
             </div>
             <div class="flex items-center gap-2">
               <button id="btn-mg-cancel" type="button" data-en="Close" class="px-3 py-1.5 rounded-lg bg-muted hover:bg-muted/80 text-foreground font-semibold">Fechar</button>
-              <button id="btn-mg-apply" type="button" data-en="Apply Live Limit" class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold">Aplicar Limite Ao Vivo</button>
+              <button id="btn-mg-apply" type="button" data-en="Apply Live Limit" class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold disabled:opacity-45 disabled:cursor-not-allowed">Aplicar Limite Ao Vivo</button>
             </div>
           </div>
         </div>
@@ -2413,8 +2413,12 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
               runOpsAction({ action: 'container_logs', container: c.name, tail: 80 }, 'Logs ' + c.name);
             }),
             actionButton(t('Reiniciar', 'Restart'), 'px-2 py-1 rounded bg-amber-600 hover:bg-amber-700 text-white text-[10px] font-semibold', () => {
-              const needsConfirm = /(postgres|timescale|redis|neo4j|db|minio|zljexo7)/i.test(c.name);
-              if (!confirmDangerous(t('Confirmar reinício do container "', 'Confirm restart of container "') + c.name + '"?')) return;
+              const needsConfirm = /(postgres|timescale|redis|neo4j|db|minio|silo|qdrant|emqx|pgbouncer|prometheus|loki|tempo|grafana|uptime-kuma|zljexo7)/i.test(c.name);
+              const isStatefulDb = /(postgres|timescale|redis|neo4j|db|minio|silo|qdrant|emqx|pgbouncer)/i.test(c.name);
+              const promptTxt = isStatefulDb
+                ? t('Container stateful/DB: executa CHECKPOINT prévio + SIGTERM gracioso (60s) e bloqueia se houver backup ativo. Confirmar reinício de "', 'Stateful/DB container: runs pre-CHECKPOINT + 60s graceful SIGTERM and blocks if backup is active. Confirm restart of "') + c.name + '"?'
+                : t('Confirmar reinício do container "', 'Confirm restart of container "') + c.name + '"?';
+              if (!confirmDangerous(promptTxt)) return;
               runOpsAction({ action: 'container_restart', container: c.name, ...(needsConfirm ? { confirm: 'CONFIRMAR' } : {}) }, t('Reiniciar ', 'Restart ') + c.name);
             })
           );
@@ -2574,28 +2578,57 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       return mb >= 1024 && mb % 1024 === 0 ? (mb / 1024) + ' GiB' : (mb >= 1024 ? (mb / 1024).toFixed(1) + ' GiB' : mb + ' MiB');
     }
 
+    function round64(val) {
+      return Math.max(64, Math.ceil(Number(val || 64) / 64) * 64);
+    }
+
+    function fmtShortCount(n) {
+      const v = Number(n || 0);
+      if (v >= 1000000) return (v / 1000000).toFixed(1) + 'M';
+      if (v >= 1000) return (v / 1000).toFixed(1) + 'k';
+      return String(v);
+    }
+
     function updateMemoryGuardHint() {
       const hint = byId('mg-edit-guard-hint');
+      const applyBtn = byId('btn-mg-apply');
       const c = mgState.editing;
       if (!hint || !c) return;
       const mem = Number(byId('mg-edit-mem')?.value || 0);
       const res = Number(byId('mg-edit-res')?.value || 0);
       const sw = Number(byId('mg-edit-sw')?.value || 0);
+      const swp = Number(byId('mg-edit-swp')?.value ?? 10);
+      const curMb = (c.currentBytes || 0) / 1048576;
+      const swCurMb = (c.swapUsedBytes || 0) / 1048576;
       const minSafe = c.minSafeMb || 64;
       const swExtra = Math.max(0, sw - mem);
+      const needDrainMb = (swCurMb > 10 && swExtra < swCurMb) ? round64((curMb + swCurMb) * 1.25) : 0;
+      let blocked = false;
       if (mem < minSafe) {
+        blocked = true;
         hint.className = 'font-mono text-[11px] text-status-danger';
         hint.textContent = t('BLOQUEADO: mínimo anti-OOMKill = ', 'BLOCKED: anti-OOMKill min = ') + minSafe + ' MiB (1,35× atual)';
-      } else if (res > mem) {
+      } else if (needDrainMb > 0 && mem < needDrainMb) {
+        blocked = true;
+        hint.className = 'font-mono text-[11px] text-status-danger';
+        hint.textContent = t('BLOQUEADO: drenar swap exige RAM ≥ ', 'BLOCKED: swap drain needs RAM >= ') + needDrainMb + ' MiB';
+      } else if (res < 0 || res > mem) {
+        blocked = true;
         hint.className = 'font-mono text-[11px] text-status-danger';
         hint.textContent = t('BLOQUEADO: reserva soft > limite rígido', 'BLOCKED: soft reservation > hard limit');
       } else if (sw < mem || sw > mem * 3) {
+        blocked = true;
         hint.className = 'font-mono text-[11px] text-status-danger';
         hint.textContent = t('BLOQUEADO: Swap+RAM deve estar entre 1× e 3× RAM', 'BLOCKED: RAM+Swap must be 1x..3x RAM');
+      } else if (isNaN(swp) || swp < 0 || swp > 60) {
+        blocked = true;
+        hint.className = 'font-mono text-[11px] text-status-danger';
+        hint.textContent = t('BLOQUEADO: Swappiness deve estar entre 0 e 60', 'BLOCKED: Swappiness must be 0..60');
       } else {
         hint.className = 'font-mono text-[11px] text-status-success';
         hint.textContent = t('OK: trava 1,35× (', 'OK: 1.35x floor (') + minSafe + 'M) · Swap extra: ' + fmtMbVal(swExtra);
       }
+      if (applyBtn) applyBtn.disabled = blocked;
     }
 
     function closeMemoryEditor() {
@@ -2615,9 +2648,9 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       mgState.outId = outId;
       slot.replaceChildren(card);
 
-      const curLimMb = c.memoryLimitBytes > 0 ? Math.round(c.memoryLimitBytes / 1048576) : c.recommended.memoryMb;
-      const curResMb = c.reservationBytes > 0 ? Math.round(c.reservationBytes / 1048576) : c.recommended.reservationMb;
-      const curSwMb = c.swapLimitBytes > 0 ? Math.round(c.swapLimitBytes / 1048576) : c.recommended.swapTotalMb;
+      const curLimMb = c.memoryLimitBytes > 0 ? round64(c.memoryLimitBytes / 1048576) : round64(c.recommended.memoryMb);
+      const curResMb = c.reservationBytes > 0 ? round64(c.reservationBytes / 1048576) : round64(c.recommended.reservationMb);
+      const curSwMb = c.swapLimitBytes > 0 ? round64(c.swapLimitBytes / 1048576) : round64(c.recommended.swapTotalMb);
 
       byId('mg-edit-title').textContent = c.name + ' (' + c.systemSlug + ')';
       byId('mg-edit-meta').textContent =
@@ -2638,32 +2671,49 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
         pChk.disabled = !canPersist;
         pChk.checked = canPersist;
       }
+      const apiBtn = byId('btn-mg-preset-api');
+      if (apiBtn) {
+        const isDb = c.role === 'db';
+        apiBtn.disabled = isDb;
+        apiBtn.title = isDb ? t('Web / API não é recomendado para bancos de dados', 'Web / API preset is disabled for databases') : '';
+      }
       updateMemoryGuardHint();
     }
 
     function applyMemoryPreset(kind) {
       const c = mgState.editing;
       if (!c) return;
+      if (kind === 'api' && c.role === 'db') return;
       const rec = c.recommended;
-      let mem = rec.memoryMb;
-      let res = rec.reservationMb;
-      let sw = rec.swapTotalMb;
+      const swCurMb = (c.swapUsedBytes || 0) / 1048576;
+      const curMb = (c.currentBytes || 0) / 1048576;
+      const swSafetyFloor = swCurMb > 10 ? round64((curMb + swCurMb) * 1.25) : 64;
+      const floor = Math.max(64, round64(c.minSafeMb || 64), swCurMb > 10 ? Math.max(round64(c.minSafeMb || 64), 64) : 64);
+
+      let mem = Math.max(floor, round64(rec.memoryMb));
+      let res = Math.min(mem, round64(rec.reservationMb));
+      let sw = Math.max(mem, round64(rec.swapTotalMb));
       let swp = rec.swappiness;
       if (kind === 'db') {
-        mem = Math.max(rec.memoryMb, c.minSafeMb);
-        res = Math.round(mem * 0.72);
-        sw = mem + Math.min(512, Math.round(mem * 0.25));
+        mem = Math.max(floor, round64(rec.memoryMb));
+        res = Math.min(mem, round64(mem * 0.45));
+        sw = Math.max(mem, mem + Math.min(1024, round64(Math.max(swCurMb * 1.25, mem * 0.25))));
         swp = 1;
       } else if (kind === 'ml') {
-        mem = Math.max(rec.memoryMb, c.minSafeMb, 2048);
-        res = Math.round(mem * 0.6);
-        sw = mem + Math.min(2048, Math.round(mem * 0.5));
+        mem = Math.max(floor, round64(rec.memoryMb), 2048);
+        res = Math.min(mem, round64(mem * 0.28));
+        sw = Math.max(mem, mem + Math.min(2048, round64(Math.max(swCurMb * 1.25, mem * 0.4))));
         swp = 10;
       } else if (kind === 'api') {
-        mem = Math.max(c.minSafeMb, Math.min(rec.memoryMb, 1024));
-        res = Math.round(mem * 0.55);
-        sw = mem + Math.min(512, Math.round(mem * 0.5));
+        mem = Math.max(floor, round64(Math.min(rec.memoryMb, 1536)));
+        res = Math.min(mem, round64(mem * 0.25));
+        sw = Math.max(mem, mem + Math.min(512, round64(Math.max(swCurMb * 1.25, mem * 0.4))));
         swp = 10;
+      }
+      if ((sw - mem) < swCurMb && swCurMb > 10) {
+        mem = Math.max(mem, swSafetyFloor);
+        res = Math.min(res, mem);
+        sw = Math.max(sw, mem);
       }
       byId('mg-edit-mem').value = mem;
       byId('mg-edit-res').value = Math.min(res, mem);
@@ -2703,9 +2753,12 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
           ? badge(false, '', t('SEM LIMITE', 'UNLIMITED'))
           : el('span', 'font-mono ' + ((c.usagePercentOfLimit || 0) >= 85 ? 'text-status-danger font-bold' : 'text-foreground'), fmtBytes(c.memoryLimitBytes) + ' (' + (c.usagePercentOfLimit ?? 0) + '%)');
 
-        const oomEl = c.oomEvents > 0 || c.oomKilled
-          ? el('span', 'font-mono text-status-danger font-bold', 'OOM:' + c.oomEvents + ' H:' + c.highThrottles)
-          : el('span', 'font-mono text-muted-foreground', 'OOM:0 H:' + (c.highThrottles || 0));
+        const maxTh = c.maxThrottles || 0;
+        const oomClass = c.oomEvents > 0 || c.oomKilled
+          ? 'text-status-danger font-bold'
+          : (maxTh > 0 || (c.highThrottles || 0) > 0 ? 'text-status-warning font-semibold' : 'text-muted-foreground');
+        const oomEl = el('span', 'font-mono text-[11px] ' + oomClass, 'OOM:' + (c.oomEvents || 0) + ' · M:' + fmtShortCount(maxTh));
+        oomEl.title = 'cgroup v2 memory.events -> oom=' + (c.oomEvents || 0) + ', max_throttle=' + maxTh + ', high=' + (c.highThrottles || 0) + ', psi10=' + (c.psiSomeAvg10 ?? 0) + '%';
 
         const rec = c.recommended || {};
         const recTxt = c.transient ? t('Efêmero', 'Transient') : ('L:' + fmtMbVal(rec.memoryMb) + ' / R:' + fmtMbVal(rec.reservationMb));
@@ -2759,14 +2812,15 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
         reservationBytes: d.containers.reduce((a, b) => a + (b.reservationBytes || 0), 0),
         limitBytes: d.containers.reduce((a, b) => a + (b.memoryLimitBytes || 0), 0),
         swapUsedBytes: d.containers.reduce((a, b) => a + (b.swapUsedBytes || 0), 0),
-        oomEvents: d.containers.reduce((a, b) => a + (b.oomEvents || 0), 0)
+        oomEvents: d.containers.reduce((a, b) => a + (b.oomEvents || 0), 0),
+        maxThrottles: d.containers.reduce((a, b) => a + (b.maxThrottles || 0), 0)
       };
       byId('sys-mem-badges')?.replaceChildren(
         badge(sa.unlimitedCount === 0, t('Todos protegidos (', 'All capped (') + sa.limitedCount + ')', t('Sem teto: ', 'Unlimited: ') + sa.unlimitedCount),
         el('span', 'px-2 py-0.5 rounded-full text-[10px] font-mono bg-muted border border-border text-foreground', t('Atual: ', 'Cur: ') + fmtBytes(sa.currentBytes)),
         el('span', 'px-2 py-0.5 rounded-full text-[10px] font-mono bg-muted border border-border text-foreground', t('Res: ', 'Res: ') + fmtBytes(sa.reservationBytes)),
         el('span', 'px-2 py-0.5 rounded-full text-[10px] font-mono bg-muted border border-border text-foreground', t('Teto: ', 'Lim: ') + fmtBytes(sa.limitBytes)),
-        el('span', 'px-2 py-0.5 rounded-full text-[10px] font-mono bg-muted border border-border ' + (sa.oomEvents > 0 ? 'text-status-danger' : 'text-muted-foreground'), 'Swap: ' + fmtBytes(sa.swapUsedBytes) + ' · OOM:' + sa.oomEvents)
+        el('span', 'px-2 py-0.5 rounded-full text-[10px] font-mono bg-muted border border-border ' + (sa.oomEvents > 0 ? 'text-status-danger' : ((sa.maxThrottles || 0) > 0 ? 'text-status-warning' : 'text-muted-foreground')), 'Swap: ' + fmtBytes(sa.swapUsedBytes) + ' · OOM:' + sa.oomEvents + ' · M:' + fmtShortCount(sa.maxThrottles || 0))
       );
       renderMemoryContainersTable('sys-memory-table', d.containers, 'sys-mem-editor-slot', 'sys-mem-output');
     }
@@ -2780,7 +2834,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
         if (mode === 'unlimited' && (c.memoryLimitBytes > 0 || c.transient)) return false;
         if (mode === 'high' && ((c.usagePercentOfLimit || 0) < 70)) return false;
         if (mode === 'swapping' && (c.swapUsedBytes || 0) < 1048576) return false;
-        if (mode === 'oom' && !(c.oomEvents > 0 || c.oomKilled || c.highThrottles > 0)) return false;
+        if (mode === 'oom' && !(c.oomEvents > 0 || c.oomKilled || c.maxThrottles > 0 || c.highThrottles > 0)) return false;
         if (q && !(c.name + ' ' + c.role + ' ' + c.systemSlug + ' ' + c.image).toLowerCase().includes(q)) return false;
         return true;
       });
@@ -2794,6 +2848,11 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       const psi = h.psi || {};
       const some10 = Number(psi.some?.avg10 || 0).toFixed(2);
       const full10 = Number(psi.full?.avg10 || 0).toFixed(2);
+      const some60 = Number(psi.some?.avg60 || 0).toFixed(2);
+      const some300 = Number(psi.some?.avg300 || 0).toFixed(2);
+      const someTotSec = Number(psi.some?.totalSeconds ?? ((psi.some?.total || 0) / 1000000)).toFixed(1);
+      const maxHits = Number(b.maxThrottlesTotal || 0);
+      const throttledCnt = Number(b.throttledContainers || 0);
 
       byId('mg-status-badges')?.replaceChildren(
         badge(Boolean(h.earlyoomActive), 'EarlyOOM: ON', 'EarlyOOM: OFF'),
@@ -2804,10 +2863,18 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       byId('mg-kpis').replaceChildren(
         kpiCard(t('RAM Física Disponível', 'Available Host RAM'), fmtBytes(h.availableBytes), fmtBytes(h.usedBytes) + ' / ' + fmtBytes(h.totalBytes) + ' (' + h.usedPercent + '%)', 'text-clinical-600 dark:text-clinical-500'),
         kpiCard(t('Swap Host (cryptswap)', 'Host Swap'), fmtBytes(h.swapUsedBytes), t('Total: ', 'Total: ') + fmtBytes(h.swapTotalBytes) + ' (' + h.swapPercent + '%)', h.swapUsedBytes > 4294967296 ? 'text-status-warning' : 'text-status-success'),
-        kpiCard('PSI Memory (10s)', some10 + '% / ' + full10 + '%', 'some avg60: ' + Number(psi.some?.avg60 || 0).toFixed(2) + '%', Number(full10) >= 1 ? 'text-status-danger' : 'text-status-success'),
+        kpiCard('PSI Memory (10s)', some10 + '% / ' + full10 + '%', '60s: ' + some60 + '% · 300s: ' + some300 + '% · acum: ' + someTotSec + 's', (Number(full10) >= 1 || Number(some10) >= 5) ? 'text-status-danger' : 'text-status-success'),
         kpiCard(t('Overcommit Tetos', 'Limit Overcommit'), (b.limitOvercommitRatio ?? 0) + '×', t('Soma limites: ', 'Sum limits: ') + fmtBytes(b.sumHardLimitBytes), (b.limitOvercommitRatio ?? 0) > 3.5 ? 'text-status-warning' : 'text-clinical-600 dark:text-clinical-500'),
         kpiCard(t('Reservas Soft', 'Soft Reservations'), (b.reservationCommitPercent ?? 0) + '%', fmtBytes(b.sumReservationBytes) + t(' garantidos', ' reserved'), (b.reservationCommitPercent ?? 0) > 80 ? 'text-status-danger' : 'text-status-success'),
-        kpiCard('OOM / Kill cgroup', String(b.oomEventsTotal ?? 0), t('Sem limite: ', 'Unlimited: ') + (b.unlimitedContainers ?? 0), (b.oomEventsTotal ?? 0) > 0 ? 'text-status-danger' : 'text-status-success')
+        kpiCard(
+          t('OOM / Teto cgroup', 'cgroup OOM / MaxHit'),
+          'OOM:' + (b.oomEventsTotal ?? 0) + (throttledCnt > 0 ? ' · M:' + throttledCnt + ' cnt' : ''),
+          (maxHits > 0 ? (fmtShortCount(maxHits) + t(' hits teto · ', ' max hits · ')) : '') +
+            ((b.unlimitedContainers ?? 0) === 0
+              ? ((b.limitedContainers ?? 0) + t(' prot. (0 s/ teto)', ' capped (0 unlim.)'))
+              : (t('Sem limite: ', 'Unlimited: ') + b.unlimitedContainers)),
+          ((b.oomEventsTotal ?? 0) > 0 || (b.unlimitedContainers ?? 0) > 0) ? 'text-status-danger' : (throttledCnt > 0 ? 'text-status-warning' : 'text-status-success')
+        )
       );
 
       const chk = g.checks || {};
@@ -2821,15 +2888,15 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       byId('mg-systems-table').replaceChildren(simpleTable(
         [t('Ecossistema', 'Ecosystem'), t('Lim / Sem Teto', 'Cap / Unlim'), t('RAM Atual / Pico', 'RAM Cur / Peak'), t('Reserva Soft', 'Soft Res.'), t('Teto Hard', 'Hard Cap'), 'Swap', t('Ação', 'Action')],
         (d.bySystem || []).map((s) => {
-          const btn = actionButton(t('Filtrar', 'Filter'), 'px-2 py-0.5 rounded bg-clinical-btn hover:bg-clinical-btn-hover text-white text-[10px]', () => {
+          const btn = actionButton(t('Filtrar', 'Filter'), 'whitespace-nowrap px-2 py-0.5 rounded bg-clinical-btn hover:bg-clinical-btn-hover text-white text-[10px]', () => {
             if (byId('mg-sys-filter')) byId('mg-sys-filter').value = s.systemSlug;
             if (byId('mg-batch-sys')) byId('mg-batch-sys').value = s.systemSlug;
             renderMemoryContainersTable('mg-containers-table', filteredGlobalMemoryContainers(d.containers), 'mg-editor-slot', 'mg-action-output');
           });
-          const openBtn = actionButton(t('Página →', 'Page →'), 'px-2 py-0.5 rounded bg-muted hover:bg-muted/80 border border-border text-foreground text-[10px]', () => {
+          const openBtn = actionButton(t('Página →', 'Page →'), 'whitespace-nowrap px-2 py-0.5 rounded bg-muted hover:bg-muted/80 border border-border text-foreground text-[10px]', () => {
             openSystem(s.systemSlug, true);
           });
-          const wrap = el('div', 'flex gap-1');
+          const wrap = el('div', 'flex items-center gap-1 whitespace-nowrap');
           wrap.append(btn, openBtn);
           return [
             s.systemSlug,
@@ -2948,8 +3015,12 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
               runOpsAction({ action: 'container_logs', container: c.name, tail: 80 }, 'Logs ' + c.name, 'sys-ops-output');
             }),
             actionButton(t('Reiniciar', 'Restart'), 'px-2 py-0.5 rounded bg-amber-600 hover:bg-amber-700 text-white text-[10px]', () => {
-              const needsConfirm = /(postgres|timescale|redis|neo4j|db|minio|zljexo7)/i.test(c.name);
-              if (!confirmDangerous(t('Confirmar reinício de "', 'Confirm restart of "') + c.name + '"?')) return;
+              const needsConfirm = /(postgres|timescale|redis|neo4j|db|minio|silo|qdrant|emqx|pgbouncer|prometheus|loki|tempo|grafana|uptime-kuma|zljexo7)/i.test(c.name);
+              const isStatefulDb = /(postgres|timescale|redis|neo4j|db|minio|silo|qdrant|emqx|pgbouncer)/i.test(c.name);
+              const promptTxt = isStatefulDb
+                ? t('Container stateful/DB: executa CHECKPOINT prévio + SIGTERM gracioso (60s) e bloqueia se houver backup ativo. Confirmar reinício de "', 'Stateful/DB container: runs pre-CHECKPOINT + 60s graceful SIGTERM and blocks if backup is active. Confirm restart of "') + c.name + '"?'
+                : t('Confirmar reinício de "', 'Confirm restart of "') + c.name + '"?';
+              if (!confirmDangerous(promptTxt)) return;
               runOpsAction({ action: 'container_restart', container: c.name, ...(needsConfirm ? { confirm: 'CONFIRMAR' } : {}) }, t('Reiniciar ', 'Restart ') + c.name, 'sys-ops-output');
             })
           );
@@ -3385,6 +3456,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       byId('mg-edit-mem')?.addEventListener('input', updateMemoryGuardHint);
       byId('mg-edit-res')?.addEventListener('input', updateMemoryGuardHint);
       byId('mg-edit-sw')?.addEventListener('input', updateMemoryGuardHint);
+      byId('mg-edit-swp')?.addEventListener('input', updateMemoryGuardHint);
       byId('btn-mg-cancel')?.addEventListener('click', closeMemoryEditor);
       byId('btn-mg-apply')?.addEventListener('click', () => {
         const c = mgState.editing;

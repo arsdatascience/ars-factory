@@ -33,7 +33,7 @@ export function renderLoginHtml(nonce: string, demoMode: boolean, sessionExpired
         </div>
         <div>
           <div class="text-[11px] font-bold uppercase tracking-widest text-white/75">Ars Data Science</div>
-          <div class="text-lg font-black leading-tight">Ars Factory · Painel 360°</div>
+          <div data-i18n="login.brandSubtitle" class="text-lg font-black leading-tight">Ars Factory · Painel 360°</div>
         </div>
       </div>
 
@@ -113,6 +113,7 @@ export function renderLoginHtml(nonce: string, demoMode: boolean, sessionExpired
     const byId = (id) => document.getElementById(id);
 
     const LOGIN_I18N = {
+      'login.brandSubtitle': ['Ars Factory · Painel 360°', 'Ars Factory · 360° Dashboard'],
       'login.heroTitle': ['Plataforma Unificada de Observabilidade, Operação & Cibersegurança', 'Unified Observability, Operations & Cybersecurity Platform'],
       'login.heroDesc': ['Telemetria Prometheus, logs Loki, traces Tempo, monitoramento Uptime Kuma, resposta SOC CrowdSec & Fail2ban, conformidade PQC Enterprise e guarda armada de armazenamento com limpeza seletiva na EVEO Cloud.', 'Prometheus telemetry, Loki logs, Tempo traces, Uptime Kuma monitoring, CrowdSec & Fail2ban SOC response, Enterprise PQC compliance, and armed storage guard with selective cleanup on EVEO Cloud.'],
       'login.heroFooterDemo': ['EVEO Cloud · Zero-Trust PQC Enterprise · Modo Demonstrativo', 'EVEO Cloud · Zero-Trust PQC Enterprise · Demo Mode'],

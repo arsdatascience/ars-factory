@@ -764,10 +764,17 @@ async function computeObservabilityOverview() {
     cpu: number;
     sysSlug: string;
   }>();
+  const inferEnv = (rawEnv: string, name: string) => {
+    const clean = rawEnv.trim();
+    if (clean) return clean;
+    if (/(^|-)prod(uction)?(-|$)/i.test(name)) return "production";
+    if (/(^|-)stag(ing)?(-|$)/i.test(name)) return "staging";
+    return "";
+  };
   for (const r of allContMemRaw) {
     const name = sanitizeContainerName(r.metric.name);
     const project = r.metric.project || r.metric.container_label_coolify_projectName || "";
-    const env = (r.metric.environment || r.metric.container_label_coolify_environmentName || "").trim();
+    const env = inferEnv(r.metric.environment || r.metric.container_label_coolify_environmentName || "", name);
     const composeService = (r.metric.container_label_com_docker_compose_service || "").trim();
     const composeProject = (r.metric.container_label_com_docker_compose_project || "").trim();
     const key = `${name}::${r.metric.id || name}`;
@@ -785,7 +792,7 @@ async function computeObservabilityOverview() {
   for (const r of allContCpuRaw) {
     const name = sanitizeContainerName(r.metric.name);
     const project = r.metric.project || r.metric.container_label_coolify_projectName || "";
-    const env = (r.metric.environment || r.metric.container_label_coolify_environmentName || "").trim();
+    const env = inferEnv(r.metric.environment || r.metric.container_label_coolify_environmentName || "", name);
     const composeService = (r.metric.container_label_com_docker_compose_service || "").trim();
     const composeProject = (r.metric.container_label_com_docker_compose_project || "").trim();
     const key = `${name}::${r.metric.id || name}`;
