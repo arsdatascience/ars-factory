@@ -674,12 +674,12 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       </div>
       <pre id="backups-ops-output" class="hidden ops-output p-3 rounded-lg bg-muted/40 border border-border text-[11px] text-status-success max-h-48 overflow-y-auto"></pre>
       <div id="backups-kpis" class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3.5"></div>
-      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div class="glass-card rounded-2xl p-4 space-y-3">
+      <div class="grid grid-cols-1 xl:grid-cols-12 gap-4">
+        <div class="glass-card rounded-2xl p-4 space-y-3 xl:col-span-7">
           <h3 class="text-sm font-bold text-foreground" data-en="All Uploaded Dumps / Databases (Latest Restic Run)">Todos os Dumps / Bancos Enviados (Última Execução Restic)</h3>
-          <div id="backups-items" class="overflow-x-auto max-h-[480px] overflow-y-auto scroll-slim"></div>
+          <div id="backups-items" class="overflow-x-auto max-h-[520px] overflow-y-auto scroll-slim"></div>
         </div>
-        <div class="glass-card rounded-2xl p-4 space-y-3">
+        <div class="glass-card rounded-2xl p-4 space-y-3 xl:col-span-5">
           <h3 class="text-sm font-bold text-foreground" data-en="Coolify Backup Routines (S3 / R2)">Rotinas de Backup Coolify (S3 / R2)</h3>
           <div id="backups-coolify" class="overflow-x-auto"></div>
         </div>
@@ -1581,9 +1581,24 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
         kpiCard(t('Última Execução', 'Last Run'), b.lastEndTimestamp ? new Date(b.lastEndTimestamp * 1000).toLocaleDateString(loc) : '—', fmtEpoch(b.lastEndTimestamp), 'text-foreground'),
         kpiCard(t('Último Sucesso', 'Last Success'), b.lastSuccessTimestamp ? new Date(b.lastSuccessTimestamp * 1000).toLocaleDateString(loc) : '—', fmtEpoch(b.lastSuccessTimestamp), 'text-status-success')
       );
+      const en = getLang() === 'en';
       byId('backups-items').replaceChildren(simpleTable(
-        [t('Banco / Dump (', 'Database / Dump (') + (b.topItems || []).length + ')', t('Lido', 'Read'), t('Novo no R2', 'New on R2'), t('Duração', 'Duration')],
-        (b.topItems || []).map((i) => [i.item, fmtBytes(i.readBytes), fmtBytes(i.newBytes), fmtDuration(i.durationSeconds)])
+        [
+          t('Banco / Dump (', 'Database / Dump (') + (b.topItems || []).length + ')',
+          t('Sistema', 'System'),
+          t('Criado em', 'Created At'),
+          t('Lido', 'Read'),
+          t('Novo no R2', 'New on R2'),
+          t('Duração', 'Duration')
+        ],
+        (b.topItems || []).map((i) => [
+          i.item,
+          el('span', 'px-1.5 py-0.5 rounded bg-clinical-500/12 text-clinical-600 dark:text-clinical-500 border border-clinical-500/25 text-[10px] whitespace-nowrap', en ? (i.systemNameEn || i.systemName || i.systemSlug || '—') : (i.systemName || i.systemSlug || '—')),
+          fmtEpoch(i.createdAtTimestamp ?? b.lastEndTimestamp),
+          fmtBytes(i.readBytes),
+          fmtBytes(i.newBytes),
+          fmtDuration(i.durationSeconds)
+        ])
       ));
       byId('backups-coolify').replaceChildren(simpleTable(
         [t('Banco Coolify', 'Coolify Database'), 'S3/R2', t('Último Sucesso', 'Last Success'), 'Status'],
@@ -1686,10 +1701,73 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
         })
       ));
 
-      byId('storage-dbs').replaceChildren(simpleTable(
-        [t('Banco / Cache / Object Store', 'Database / Cache / Object Store'), t('Sistema', 'System'), 'RAM Working Set', 'CPU %'],
-        (d.containers?.databases || []).map((db) => [db.name, db.systemSlug, fmtBytes(db.memoryBytes), (db.cpuPercent ?? 0) + '%'])
-      ));
+      const en = getLang() === 'en';
+      const dbs = d.containers?.databases || [];
+      if (!dbs.length) {
+        byId('storage-dbs').replaceChildren(el('p', 'text-muted-foreground text-xs', t('Nenhum container de banco/cache encontrado.', 'No database/cache containers found.')));
+      } else {
+        const dbGroups = new Map();
+        for (const db of dbs) {
+          const slug = db.systemSlug || 'coolify-core';
+          let g = dbGroups.get(slug);
+          if (!g) {
+            g = {
+              slug,
+              name: en ? (db.systemNameEn || db.systemName || slug) : (db.systemName || slug),
+              items: [],
+              ram: 0,
+              disk: 0,
+              hasDisk: false
+            };
+            dbGroups.set(slug, g);
+          }
+          g.items.push(db);
+          g.ram += db.memoryBytes || 0;
+          if (db.diskBytes != null) {
+            g.disk += db.diskBytes;
+            g.hasDisk = true;
+          }
+        }
+        const groupNodes = [];
+        for (const g of dbGroups.values()) {
+          const card = el('div', 'rounded-xl border border-border/80 bg-muted/20 p-3 space-y-2');
+          const hdr = el('div', 'flex flex-wrap justify-between items-center gap-2 pb-2 border-b border-border/60');
+          const link = el('a', 'text-xs font-bold text-foreground hover:text-clinical-500 flex items-center gap-2', g.name);
+          link.href = '/sistemas/' + g.slug;
+          link.addEventListener('click', (e) => {
+            e.preventDefault();
+            openSystem(g.slug, true);
+          });
+          const meta = el('div', 'flex flex-wrap items-center gap-3 font-mono text-[11px] text-muted-foreground');
+          meta.append(
+            el('span', '', g.items.length + ' ' + t(g.items.length === 1 ? 'banco/serviço' : 'bancos/serviços', g.items.length === 1 ? 'db/store' : 'dbs/stores')),
+            el('span', '', 'RAM: ' + fmtBytes(g.ram)),
+            el('span', 'text-foreground font-semibold', t('Disco: ', 'Disk: ') + (g.hasDisk ? fmtBytes(g.disk) : '—'))
+          );
+          hdr.append(link, meta);
+          const tbl = simpleTable(
+            [t('Container (Banco / Cache / Object Store)', 'Container (DB / Cache / Object Store)'), 'RAM Working Set', 'CPU %', t('Disco no Servidor', 'Server Disk'), t('Detalhe Disco', 'Disk Breakdown')],
+            g.items.map((db) => {
+              const dp = [];
+              if ((db.diskVolumesBytes || 0) > 0) dp.push('Vols ' + fmtBytes(db.diskVolumesBytes));
+              if ((db.diskBindsBytes || 0) > 0) dp.push('Dirs ' + fmtBytes(db.diskBindsBytes));
+              if ((db.diskContainersBytes || 0) > 0) dp.push('RW ' + fmtBytes(db.diskContainersBytes));
+              return [
+                db.name,
+                fmtBytes(db.memoryBytes),
+                (db.cpuPercent ?? 0) + '%',
+                el('span', 'font-mono font-semibold text-foreground', db.diskBytes != null ? fmtBytes(db.diskBytes) : '—'),
+                dp.join(' · ') || '—'
+              ];
+            })
+          );
+          card.append(hdr, tbl);
+          groupNodes.push(card);
+        }
+        const wrap = el('div', 'space-y-3');
+        wrap.append(...groupNodes);
+        byId('storage-dbs').replaceChildren(wrap);
+      }
 
       const alerts = d.alerts || [];
       const aNodes = alerts.map((a) => {

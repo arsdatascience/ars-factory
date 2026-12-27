@@ -284,6 +284,9 @@ test("ArsvitA /login split-screen, signed HttpOnly cookie session, static fonts,
   assert.ok(dashHtml.includes("sys.containers"));
   assert.ok(dashHtml.includes("sys.diskBytes"));
   assert.ok(dashHtml.includes("sys.diskVolumesBytes"));
+  assert.ok(dashHtml.includes("db.diskVolumesBytes"));
+  assert.ok(dashHtml.includes("createdAtTimestamp"));
+  assert.ok(dashHtml.includes("systemName"));
   assert.ok(dashHtml.includes("sys.grafanaUrl"));
   assert.ok(!dashHtml.includes("sys.running"));
   assert.ok(!dashHtml.includes("sys.grafanaPath"));

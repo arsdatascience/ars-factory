@@ -251,7 +251,7 @@ export const SYSTEM_DEFINITIONS: SystemDefinition[] = [
     projects: ["tempo-agro"],
     extraContainerRegex: "^agro-goes-.*",
     lokiProjectRegex: "tempo-agro",
-    backupHint: ["euugx1qb7ubgu5iejpwsteb7", "a25cpkaxdtpt4lxw8il9bsrz", "casv4rh5nreeirfe4rfpg3qp"],
+    backupHint: ["euugx1qb7ubgu5iejpwsteb7", "a25cpkaxdtpt4lxw8il9bsrz"],
     grafanaPath: "/d/agrointel-platform-360/"
   },
   {
@@ -263,7 +263,7 @@ export const SYSTEM_DEFINITIONS: SystemDefinition[] = [
     projects: ["legalpro-360", "legalpro-eveo-production", "legalpro-eveo-staging"],
     extraContainerRegex: "^legalpro-.*",
     lokiProjectRegex: "legalpro-360|legalpro-eveo-production|legalpro-eveo-staging",
-    backupHint: ["dtxp5g8el5gllrzvmk6r1s8f", "zazepwplvrniyg9m83mpdu83", "lcy6xe4vfqlt9dmtappoeycj"],
+    backupHint: ["dtxp5g8el5gllrzvmk6r1s8f", "zazepwplvrniyg9m83mpdu83", "o6hc08lhgeomtomtzw8z4wuw", "tjd4aymxqewyxpkharrtvogm"],
     grafanaPath: "/d/legalpro-platform-360/"
   },
   {
@@ -287,7 +287,7 @@ export const SYSTEM_DEFINITIONS: SystemDefinition[] = [
     projects: ["sistema-insight"],
     extraContainerRegex: "^(insight-|research-ext-|validation-|server-|clinicas-).*",
     lokiProjectRegex: "sistema-insight",
-    backupHint: ["irudk2qrr5uwyaem2kwdrp4k", "x2cdsnxppl42hsmxeemayns0", "insight-analitico", "vzwvw97tjovwirdxi10tqdzr", "insight-neo4j", "research-ext-staging"],
+    backupHint: ["irudk2qrr5uwyaem2kwdrp4k", "x2cdsnxppl42hsmxeemayns0", "lcy6xe4vfqlt9dmtappoeycj", "vzwvw97tjovwirdxi10tqdzr", "insight-analitico", "insight-neo4j", "research-ext-"],
     grafanaPath: "/d/insight-platform-360/"
   },
   {
@@ -299,7 +299,7 @@ export const SYSTEM_DEFINITIONS: SystemDefinition[] = [
     projects: ["aios-ars-matraix"],
     extraContainerRegex: "^aios-preview.*",
     lokiProjectRegex: "aios-ars-matraix",
-    backupHint: ["lllekahecjw8ntdpwihd0105", "o6hc08lhgeomtomtzw8z4wuw", "tjd4aymxqewyxpkharrtvogm"],
+    backupHint: ["casv4rh5nreeirfe4rfpg3qp", "lllekahecjw8ntdpwihd0105"],
     grafanaPath: "/d/aios-matraix-platform-360/"
   },
   {
@@ -395,6 +395,26 @@ function matchSystemForContainer(name: string, project: string): string {
   return "coolify-core";
 }
 
+function getSystemMeta(slug: string): { slug: string; name: string; nameEn: string } {
+  const sys = SYSTEM_DEFINITIONS.find((s) => s.slug === slug);
+  return {
+    slug,
+    name: sys?.name ?? slug,
+    nameEn: sys?.nameEn ?? sys?.name ?? slug
+  };
+}
+
+function matchSystemForBackupItem(item: string): { slug: string; name: string; nameEn: string } {
+  const low = item.toLowerCase();
+  for (const sys of SYSTEM_DEFINITIONS) {
+    if (sys.backupHint.some((h) => low.includes(h.toLowerCase()))) {
+      return { slug: sys.slug, name: sys.name, nameEn: sys.nameEn ?? sys.name };
+    }
+  }
+  const cleaned = item.replace(/^(pg|neo4j)_/, "").replace(/\.(sql|tar)$/, "");
+  return getSystemMeta(matchSystemForContainer(cleaned, ""));
+}
+
 function buildContainerMetricExpr(metric: string, extraLabel: string, sys: SystemDefinition, rateWindow?: string): string {
   const esc = (s: string) => s.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
   const wrap = (sel: string) => rateWindow ? `rate(${metric}{${sel}}[${rateWindow}])` : `${metric}{${sel}}`;
@@ -466,6 +486,7 @@ export async function getObservabilityOverview() {
     backupItemsBytesRaw,
     backupItemsNewRaw,
     backupItemsDurRaw,
+    backupItemsTsRaw,
     coolifyBackupFailRaw,
     coolifyBackupOkTsRaw,
     secCrowdsecOk,
@@ -491,7 +512,8 @@ export async function getObservabilityOverview() {
     traefikByCodeRaw,
     traefikP95Sec,
     traefikTopRoutersRaw,
-    sysDiskRaw
+    sysDiskRaw,
+    dbDiskRaw
   ] = await Promise.all([
     Promise.all([
       probeService("prometheus", "Prometheus", `${config.observability.prometheusUrl}/-/ready`),
@@ -545,6 +567,7 @@ export async function getObservabilityOverview() {
     promQuerySafe("backup_restic_item_lidos_bytes"),
     promQuerySafe("backup_restic_item_novos_bytes"),
     promQuerySafe("backup_restic_item_duracao_segundos"),
+    promQuerySafe("backup_restic_item_criado_timestamp"),
     promQuerySafe("saude_backup_ultima_falhou"),
     promQuerySafe("saude_backup_ultimo_sucesso_timestamp"),
     promScalar("seguranca_crowdsec_consulta_ok"),
@@ -570,7 +593,8 @@ export async function getObservabilityOverview() {
     promQuerySafe("sum by (code) (rate(traefik_entrypoint_requests_total[2m]))"),
     promScalar("histogram_quantile(0.95, sum by (le) (rate(traefik_entrypoint_request_duration_seconds_bucket[5m])))"),
     promQuerySafe("topk(12, sum by (router) (rate(traefik_router_requests_total[2m])))"),
-    promQuerySafe("ars_system_disk_bytes")
+    promQuerySafe("ars_system_disk_bytes"),
+    promQuerySafe("ars_container_disk_bytes")
   ]);
 
   const memUsed = memTotal !== null && memAvail !== null ? memTotal - memAvail : null;
@@ -631,16 +655,25 @@ export async function getObservabilityOverview() {
   for (const r of nvmeSmartOk) ensureNvme(r.metric.device || "unknown").smartOk = num(r.value[1]) === 1;
   for (const r of nvmeUnsafe) ensureNvme(r.metric.device || "unknown").unsafeShutdowns = num(r.value[1]);
 
-  // All 29 Restic backup items (no topk truncation)
+  // All 29+ Restic backup items (no topk truncation)
   const newBytesMap = new Map<string, number | null>();
   for (const r of backupItemsNewRaw) newBytesMap.set(r.metric.item || "", num(r.value[1]));
   const durMap = new Map<string, number | null>();
   for (const r of backupItemsDurRaw) durMap.set(r.metric.item || "", num(r.value[1]));
+  const createdTsMap = new Map<string, number | null>();
+  for (const r of backupItemsTsRaw) createdTsMap.set(r.metric.item || "", num(r.value[1]));
+  const fallbackEndEpoch = backupEndTs !== null ? Math.floor(backupEndTs) : null;
   const topBackupItems = backupItemsBytesRaw
     .map((r) => {
       const item = r.metric.item || "unknown";
+      const sysMeta = matchSystemForBackupItem(item);
+      const rawCreated = createdTsMap.get(item);
       return {
         item,
+        systemSlug: sysMeta.slug,
+        systemName: sysMeta.name,
+        systemNameEn: sysMeta.nameEn,
+        createdAtTimestamp: rawCreated !== null && rawCreated !== undefined ? Math.floor(rawCreated) : fallbackEndEpoch,
         readBytes: num(r.value[1]),
         newBytes: newBytesMap.get(item) ?? null,
         durationSeconds: durMap.get(item) ?? null
@@ -904,10 +937,49 @@ export async function getObservabilityOverview() {
     else if (code.startsWith("5")) statusCodes.c5xx += val;
   }
 
+  type DbDiskAgg = { total: number | null; volumes: number; binds: number; rw: number };
+  const dbDiskMap = new Map<string, DbDiskAgg>();
+  for (const r of dbDiskRaw) {
+    const cname = r.metric.container || "";
+    const kind = r.metric.kind || "";
+    const val = num(r.value[1]);
+    if (!cname || val === null) continue;
+    const entry = dbDiskMap.get(cname) ?? { total: null, volumes: 0, binds: 0, rw: 0 };
+    if (kind === "total") entry.total = val;
+    else if (kind === "volumes") entry.volumes = val;
+    else if (kind === "binds") entry.binds = val;
+    else if (kind === "rw") entry.rw = val;
+    dbDiskMap.set(cname, entry);
+  }
+
+  const sysOrder = new Map(SYSTEM_DEFINITIONS.map((s, idx) => [s.slug, idx]));
   const databases = allContList
-    .filter((c) => /(postgres|timescale|redis|neo4j|qdrant|minio|db\b)/i.test(c.name))
-    .sort((a, b) => b.bytes - a.bytes)
-    .map((c) => ({ name: c.name, project: c.project, systemSlug: c.sysSlug, memoryBytes: c.bytes, cpuPercent: round(c.cpu, 1) }));
+    .filter((c) => /(postgres|timescale|pgbouncer|redis|valkey|neo4j|qdrant|minio|emqx|mongo|mariadb|mysql|clickhouse|db\b)/i.test(c.name))
+    .map((c) => {
+      const meta = getSystemMeta(c.sysSlug);
+      const dd = dbDiskMap.get(c.name);
+      return {
+        name: c.name,
+        project: c.project,
+        systemSlug: c.sysSlug,
+        systemName: meta.name,
+        systemNameEn: meta.nameEn,
+        memoryBytes: c.bytes,
+        cpuPercent: round(c.cpu, 1),
+        diskBytes: dd?.total ?? null,
+        diskVolumesBytes: dd ? dd.volumes : null,
+        diskBindsBytes: dd ? dd.binds : null,
+        diskContainersBytes: dd ? dd.rw : null
+      };
+    })
+    .sort((a, b) => {
+      const oa = sysOrder.get(a.systemSlug) ?? 999;
+      const ob = sysOrder.get(b.systemSlug) ?? 999;
+      if (oa !== ob) return oa - ob;
+      const da = a.diskBytes ?? a.memoryBytes ?? 0;
+      const db = b.diskBytes ?? b.memoryBytes ?? 0;
+      return db - da;
+    });
 
   const payload = {
     timestamp: now,
@@ -1204,7 +1276,14 @@ export async function getSystemDetail(slug: string) {
         diskContainersBytes: number | null;
       }>;
       backups?: {
-        topItems?: Array<{ item: string; readBytes: number | null; newBytes: number | null; durationSeconds: number | null }>;
+        topItems?: Array<{
+          item: string;
+          systemSlug?: string;
+          readBytes: number | null;
+          newBytes: number | null;
+          durationSeconds: number | null;
+          createdAtTimestamp?: number | null;
+        }>;
         coolifyS3?: Array<{ id: string; database: string; s3: boolean; lastFailed: boolean; lastSuccessTimestamp: number | null }>;
       };
     }>,
@@ -1281,9 +1360,7 @@ export async function getSystemDetail(slug: string) {
   const totalCpuPercent = round(containers.reduce((acc, c) => acc + (c.cpuPercent ?? 0), 0), 1) ?? 0;
 
   const allBackups = overview.backups?.topItems ?? [];
-  const backups = sys.backupHint.length
-    ? allBackups.filter((b) => sys.backupHint.some((h) => b.item.includes(h)))
-    : [];
+  const backups = allBackups.filter((b) => b.systemSlug === sys.slug || sys.backupHint.some((h) => b.item.includes(h)));
 
   const allS3 = overview.backups?.coolifyS3 ?? [];
   const coolifyBackups = sys.backupHint.length
