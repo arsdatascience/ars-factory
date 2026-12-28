@@ -2410,8 +2410,8 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       kpiRow.append(
         kpiCard(t('Containers Ativos', 'Active Containers'), String(s.containers ?? 0), projLabel + ' · ' + fmtBytes(s.memoryBytes), 'text-clinical-600 dark:text-clinical-500'),
         kpiCard(t('Túnel & TLS PQC', 'Tunnel & TLS PQC'), edge.cloudflaredPqc ? 'ML-KEM-768 (' + (edge.pqcPercent ?? 0) + '%)' : 'OFF', edge.traefikTls13 ? 'Traefik TLS 1.3' : 'TLS 1.2', edge.cloudflaredPqc ? 'text-status-success' : 'text-status-warning'),
-        kpiCard(t('Sondas HTTP/SSL', 'HTTP/SSL Probes'), sysProbes.length ? (probesUp + ' / ' + sysProbes.length) : t('Sem sonda HTTP', 'No HTTP probe'), t('Monitoramento Blackbox', 'Blackbox probes'), (!sysProbes.length || probesUp === sysProbes.length) ? 'text-status-success' : 'text-status-warning'),
-        kpiCard(t('Isolamento & Backup', 'Isolation & Backup'), isAios ? (zt.sandboxIsolated ? 'Sandboxes + Qdrant 403' : 'Parcial') : 'Edge + DOCKER_EXT_GUARD', 'Restic AES-256 + R2 (' + (s.backupsCount ?? 0) + ')', 'text-status-success')
+        kpiCard(t('Rate Limit & Headers', 'Rate Limit & Headers'), (zt.traefikHeaders && zt.traefikRateLimit) ? 'HSTS · 120/s' : 'PARCIAL', t('InFlight 100 · SAMEORIGIN · nosniff', 'InFlight 100 · SAMEORIGIN · nosniff'), (zt.traefikHeaders && zt.traefikRateLimit) ? 'text-status-success' : 'text-status-warning'),
+        kpiCard(t('Isolamento & Sondas', 'Isolation & Probes'), isAios ? (zt.sandboxIsolated ? 'Sandboxes + Qdrant 403' : 'Parcial') : ('Redes: ' + (zt.isolatedNetworksCount ?? 0) + ' · R2 (' + (s.backupsCount ?? 0) + ')'), sysProbes.length ? ('Sondas: ' + probesUp + ' / ' + sysProbes.length) : t('Sem sonda HTTP', 'No HTTP probe'), (!sysProbes.length || probesUp === sysProbes.length) ? 'text-status-success' : 'text-status-warning')
       );
       card.replaceChildren(hdr, kpiRow);
     }
@@ -3022,6 +3022,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
         badge(Boolean(edge.traefikTls13 && edge.traefikPqcCurve), 'Traefik TLS 1.3 + ML-KEM', 'Traefik TLS 1.2'),
         badge(Boolean(ssh.denyAnywhere), 'SSH Deny-by-Default', 'SSH Anywhere'),
         badge(Boolean(wg.up), 'WireGuard wg0: UP', 'WireGuard: DOWN'),
+        badge(Boolean(zt.traefikHeaders && zt.traefikRateLimit), 'Traefik HSTS + RateLimit', 'Traefik: Sem Headers'),
         badge(Boolean(zt.qdrantRoutesBlocked && zt.sandboxIsolated && zt.previewIsolated), 'Zero Trust Docker: OK', 'Docker: Parcial')
       );
 
@@ -3039,13 +3040,23 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
             badge(Boolean(edge.traefikTls13 && edge.traefikPqcCurve), 'TLS 1.3 PQC', 'VERIFICAR')
           ],
           [
+            t('Traefik Rate Limit & InFlight', 'Traefik Rate Limit & InFlight'),
+            el('span', 'break-words', 'enterprise-ratelimit (120 req/s · burst 240) + enterprise-inflight (100)'),
+            badge(Boolean(zt.traefikRateLimit), 'GLOBAL ATIVO', 'INATIVO')
+          ],
+          [
+            t('Security Headers Globais', 'Global Security Headers'),
+            el('span', 'break-words', 'HSTS 1 ano · X-Content-Type-Options: nosniff · Referrer-Policy · SAMEORIGIN'),
+            badge(Boolean(zt.traefikHeaders), 'APLICADO', 'AUSENTE')
+          ],
+          [
             'SSH Admin (2247/tcp)',
             el('span', 'break-words', (ssh.kex || '—').split(',')[0] + ' · ' + (ssh.allowRules || []).length + ' regra(s) UFW'),
             badge(Boolean(ssh.pqc && ssh.denyAnywhere), 'PQC + RESTRITO', 'REVISAR')
           ],
           [
-            t('Isolamento Sandboxes', 'Sandbox Isolation'),
-            el('span', 'break-words', 'aios-sandbox-net + aios-preview-net (sem bridge coolify)'),
+            t('Segmentação Docker & Sandboxes', 'Docker Segmentation & Sandboxes'),
+            el('span', 'break-words', (zt.isolatedNetworksCount ?? 0) + ' redes no proxy · aios-sandbox-net + aios-preview-net isoladas'),
             badge(Boolean(zt.sandboxIsolated && zt.previewIsolated), 'ISOLADO', 'COMPARTILHADO')
           ],
           [
@@ -3072,8 +3083,8 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
         [
           [
             t('Borda Cloudflare & Traefik', 'Cloudflare Edge & Traefik'),
-            'TUNNEL_POST_QUANTUM=true · VersionTLS13 · X25519MLKEM768 (' + (edge.pqcPercent ?? 0) + '%)',
-            badge(Boolean(edge.cloudflaredPqc && edge.traefikTls13), 'PQC OK', 'VERIFICAR')
+            'TUNNEL_POST_QUANTUM=true · TLS 1.3 ML-KEM (' + (edge.pqcPercent ?? 0) + '%) · HSTS + RateLimit 120/s',
+            badge(Boolean(edge.cloudflaredPqc && edge.traefikTls13 && zt.traefikHeaders && zt.traefikRateLimit), 'PQC + HARDENED', 'VERIFICAR')
           ],
           [
             'OpenSSH Admin (2247/tcp)',
@@ -3102,20 +3113,21 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       const sysList = (lastOverview?.systems || []).filter((s) => sysFilter === 'all' || s.slug === sysFilter);
       const en = getLang() === 'en';
       byId('sec-pqc-systems')?.replaceChildren(simpleTable(
-        [t('Sistema', 'System'), 'Containers', t('Borda Túnel PQC', 'PQC Tunnel Edge'), 'Traefik TLS 1.3', t('Backup Restic R2', 'Restic R2 Backup'), t('Isolamento / Rede', 'Isolation / Network'), 'Status'],
+        [t('Sistema', 'System'), 'Containers', t('Borda Túnel PQC', 'PQC Tunnel Edge'), 'Traefik TLS 1.3', 'RateLimit & Headers', t('Isolamento / Rede', 'Isolation / Network'), 'Status'],
         sysList.map((s) => {
           const isAios = s.slug === 'aios-ars-matraix';
           const isoTxt = isAios
             ? (zt.sandboxIsolated && zt.previewIsolated ? t('Sandboxes + Qdrant 403', 'Sandboxes + Qdrant 403') : t('Parcial', 'Partial'))
-            : t('Borda Cloudflare + DOCKER_EXT_GUARD', 'Cloudflare Edge + DOCKER_EXT_GUARD');
+            : t('Rede Projeto + DOCKER_EXT_GUARD', 'Project Net + DOCKER_EXT_GUARD');
+          const rlTxt = (zt.traefikHeaders && zt.traefikRateLimit) ? '120/s · HSTS · SAMEORIGIN' : 'PARCIAL';
           return [
             el('span', 'font-semibold text-foreground', en ? (s.nameEn || s.name) : s.name),
             String(s.containers ?? 0),
             edge.cloudflaredPqc ? 'X25519MLKEM768' : 'OFF',
             edge.traefikTls13 ? 'VersionTLS13' : 'TLS 1.2',
-            'AES-256 + TLS 1.3',
+            rlTxt,
             isoTxt,
-            badge(Boolean(edge.cloudflaredPqc && edge.traefikTls13), 'PQC OK', 'VERIFICAR')
+            badge(Boolean(edge.cloudflaredPqc && edge.traefikTls13 && zt.traefikHeaders && zt.traefikRateLimit), 'HARDENED', 'VERIFICAR')
           ];
         })
       ));
