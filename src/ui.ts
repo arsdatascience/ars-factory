@@ -341,8 +341,17 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       <div id="sys-kpis" class="grid grid-cols-2 md:grid-cols-5 gap-4"></div>
       <div class="glass-card rounded-2xl p-4 space-y-3">
         <h3 class="text-sm font-bold text-foreground" data-en="System Containers (cAdvisor · Click Logs / Restart)">Containers do Sistema (cAdvisor · Clique em Logs / Reiniciar)</h3>
-        <div id="sys-containers" class="overflow-x-auto"></div>
-        <pre id="sys-ops-output" class="hidden ops-output p-3 rounded-lg bg-muted/40 border border-border text-[11px] text-foreground max-h-60 overflow-y-auto"></pre>
+        <div id="sys-containers" class="space-y-4 overflow-x-auto"></div>
+        <div id="sys-ops-output-wrap" class="hidden rounded-xl border border-clinical-500/35 bg-muted/40 p-3 space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span id="sys-ops-output-title" class="text-xs font-bold text-foreground font-mono" data-en="Container Logs / Action Output">Saída / Logs do Container</span>
+            <div class="flex items-center gap-1.5">
+              <button id="btn-export-sys-ops" type="button" class="px-2.5 py-1 rounded-lg bg-clinical-btn hover:bg-clinical-btn-hover text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"><i class="fa-solid fa-download"></i> <span data-en="Export">Exportar</span></button>
+              <button id="btn-close-sys-ops" type="button" class="px-2.5 py-1 rounded-lg border border-border bg-background hover:bg-muted text-foreground text-[11px] font-semibold cursor-pointer" data-en="Close">Fechar</button>
+            </div>
+          </div>
+          <pre id="sys-ops-output" class="ops-output p-2.5 rounded-lg bg-background/80 border border-border text-[11px] text-foreground max-h-72 overflow-y-auto scroll-slim whitespace-pre-wrap break-words"></pre>
+        </div>
       </div>
 
       <!-- Per-System Analytical RAM, Swap & cgroup v2 Governance -->
@@ -384,7 +393,10 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
           <div id="sys-backups" class="overflow-x-auto space-y-3"></div>
         </div>
         <div class="glass-card rounded-2xl p-4 space-y-3">
-          <h3 class="text-sm font-bold text-foreground" data-en="Recent System Logs (Loki · 7d fallback)">Logs Recentes do Sistema (Loki · fallback até 7d)</h3>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-sm font-bold text-foreground" data-en="Recent System Logs (Loki · 7d fallback)">Logs Recentes do Sistema (Loki · fallback até 7d)</h3>
+            <button id="btn-export-sys-logs" type="button" class="px-2.5 py-1 rounded-lg border border-border bg-background hover:bg-muted text-foreground text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"><i class="fa-solid fa-download"></i> <span data-en="Export">Exportar</span></button>
+          </div>
           <div id="sys-logs" class="space-y-1 max-h-80 overflow-y-auto scroll-slim font-mono text-[11px]"></div>
         </div>
       </div>
@@ -918,9 +930,12 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
         <button id="btn-fetch-logs" type="button" data-en="Query" class="px-4 py-1.5 rounded-lg bg-clinical-btn hover:bg-clinical-btn-hover text-white font-semibold">Consultar</button>
       </div>
       <div class="glass-card rounded-2xl p-4 space-y-2">
-        <div class="flex flex-wrap justify-between text-[11px] text-muted-foreground font-mono">
+        <div class="flex flex-wrap justify-between items-center gap-2 text-[11px] text-muted-foreground font-mono">
           <span id="log-selector" data-en="Selector: —">Seletor: —</span>
-          <span id="log-count" data-en="0 lines">0 linhas</span>
+          <div class="flex items-center gap-2">
+            <span id="log-count" data-en="0 lines">0 linhas</span>
+            <button id="btn-export-logs" type="button" class="px-2.5 py-1 rounded-lg border border-border bg-background hover:bg-muted text-foreground font-sans text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"><i class="fa-solid fa-download"></i> <span data-en="Export">Exportar</span></button>
+          </div>
         </div>
         <div id="logs-list" class="space-y-1 max-h-[540px] overflow-y-auto scroll-slim font-mono text-[11px]" data-en="Click Query or wait for logs to load…">Clique em Consultar ou aguarde o carregamento…</div>
       </div>
@@ -1579,15 +1594,37 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       return parts.join('\\n');
     }
 
+    function downloadTextFile(filename, content) {
+      if (typeof document === 'undefined' || typeof Blob === 'undefined') return;
+      const blob = new Blob([String(content || '')], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
     async function runOpsAction(payload, label, outputId) {
-      const out = byId(outputId || 'ops-action-output');
+      const targetId = outputId || 'ops-action-output';
+      const out = byId(targetId);
+      const wrap = targetId === 'sys-ops-output' ? byId('sys-ops-output-wrap') : null;
+      const titleEl = targetId === 'sys-ops-output' ? byId('sys-ops-output-title') : null;
+      if (wrap) wrap.classList.remove('hidden');
+      if (titleEl) titleEl.textContent = label;
       if (out) {
         out.dataset.touched = '1';
         out.classList.remove('hidden');
         out.textContent = t('Executando ', 'Executing ') + label + '…';
+        try { (wrap || out).scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch {}
       }
       const res = await postJson('/api/v1/ops/actions', payload);
-      if (out) out.textContent = formatActionResult(label, res);
+      if (out) {
+        out.textContent = formatActionResult(label, res);
+        try { (wrap || out).scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch {}
+      }
       if (currentTab === 'incidents') await loadOpsLive();
       if (currentTab === 'overview' || currentTab === 'backups') await loadOverview();
       return res;
@@ -3182,35 +3219,64 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
         kpiCard(t('Disco no Servidor', 'Server Disk'), d.summary.diskBytes != null ? fmtBytes(d.summary.diskBytes) : '—', dParts.join(' · ') || 'Docker + Mounts', 'text-clinical-600 dark:text-clinical-500'),
         kpiCard(t('Backups Associados', 'Associated Backups'), totalBkp, 'Restic R2 + Coolify S3', 'text-status-success')
       );
-      byId('sys-containers').replaceChildren(simpleTable(
-        ['Container', t('Ambiente', 'Environment'), 'RAM', 'CPU %', 'RX/s', 'TX/s', t('Ações', 'Actions')],
-        (d.containers || []).map((c) => {
-          const act = el('div', 'flex gap-1.5');
-          act.append(
-            actionButton('Logs', 'px-2 py-0.5 rounded bg-muted hover:bg-muted/70 text-foreground text-[10px]', () => {
-              runOpsAction({ action: 'container_logs', container: c.name, tail: 80 }, 'Logs ' + c.name, 'sys-ops-output');
-            }),
-            actionButton(t('Reiniciar', 'Restart'), 'px-2 py-0.5 rounded bg-amber-600 hover:bg-amber-700 text-white text-[10px]', () => {
-              const needsConfirm = /(postgres|timescale|redis|neo4j|db|minio|silo|qdrant|emqx|pgbouncer|prometheus|loki|tempo|grafana|uptime-kuma|zljexo7)/i.test(c.name);
-              const isStatefulDb = /(postgres|timescale|redis|neo4j|db|minio|silo|qdrant|emqx|pgbouncer)/i.test(c.name);
-              const promptTxt = isStatefulDb
-                ? t('Container stateful/DB: executa CHECKPOINT prévio + SIGTERM gracioso (60s) e bloqueia se houver backup ativo. Confirmar reinício de "', 'Stateful/DB container: runs pre-CHECKPOINT + 60s graceful SIGTERM and blocks if backup is active. Confirm restart of "') + c.name + '"?'
-                : t('Confirmar reinício de "', 'Confirm restart of "') + c.name + '"?';
-              if (!confirmDangerous(promptTxt)) return;
-              runOpsAction({ action: 'container_restart', container: c.name, ...(needsConfirm ? { confirm: 'CONFIRMAR' } : {}) }, t('Reiniciar ', 'Restart ') + c.name, 'sys-ops-output');
-            })
-          );
-          return [
-            c.name,
-            c.environment,
-            fmtBytes(c.memoryBytes),
-            (c.cpuPercent ?? 0) + '%',
-            fmtBytes(c.rxBytesPerSec) + '/s',
-            fmtBytes(c.txBytesPerSec) + '/s',
-            act
-          ];
-        })
-      ));
+      const allContainers = d.containers || [];
+      const envBuckets = [
+        { key: 'production', label: 'Production', badgeCls: 'bg-status-success/15 text-status-success border-status-success/30', items: [] },
+        { key: 'staging', label: 'Staging', badgeCls: 'bg-status-warning/15 text-status-warning border-status-warning/35', items: [] },
+        { key: 'other', label: t('Outros', 'Other'), badgeCls: 'bg-muted text-muted-foreground border-border', items: [] }
+      ];
+      for (const c of allContainers) {
+        const envStr = String(c.environment || '').toLowerCase();
+        if (envStr.includes('prod')) envBuckets[0].items.push(c);
+        else if (envStr.includes('stag')) envBuckets[1].items.push(c);
+        else envBuckets[2].items.push(c);
+      }
+      const buildContainerRow = (c) => {
+        const act = el('div', 'flex gap-1.5');
+        act.append(
+          actionButton('Logs', 'px-2 py-0.5 rounded bg-muted hover:bg-muted/70 text-foreground text-[10px] cursor-pointer', () => {
+            runOpsAction({ action: 'container_logs', container: c.name, tail: 80 }, 'Logs ' + c.name, 'sys-ops-output');
+          }),
+          actionButton(t('Reiniciar', 'Restart'), 'px-2 py-0.5 rounded bg-amber-600 hover:bg-amber-700 text-white text-[10px] cursor-pointer', () => {
+            const needsConfirm = /(postgres|timescale|redis|neo4j|db|minio|silo|qdrant|emqx|pgbouncer|prometheus|loki|tempo|grafana|uptime-kuma|zljexo7)/i.test(c.name);
+            const isStatefulDb = /(postgres|timescale|redis|neo4j|db|minio|silo|qdrant|emqx|pgbouncer)/i.test(c.name);
+            const promptTxt = isStatefulDb
+              ? t('Container stateful/DB: executa CHECKPOINT prévio + SIGTERM gracioso (60s) e bloqueia se houver backup ativo. Confirmar reinício de "', 'Stateful/DB container: runs pre-CHECKPOINT + 60s graceful SIGTERM and blocks if backup is active. Confirm restart of "') + c.name + '"?'
+              : t('Confirmar reinício de "', 'Confirm restart of "') + c.name + '"?';
+            if (!confirmDangerous(promptTxt)) return;
+            runOpsAction({ action: 'container_restart', container: c.name, ...(needsConfirm ? { confirm: 'CONFIRMAR' } : {}) }, t('Reiniciar ', 'Restart ') + c.name, 'sys-ops-output');
+          })
+        );
+        return [
+          c.name,
+          c.environment,
+          fmtBytes(c.memoryBytes),
+          (c.cpuPercent ?? 0) + '%',
+          fmtBytes(c.rxBytesPerSec) + '/s',
+          fmtBytes(c.txBytesPerSec) + '/s',
+          act
+        ];
+      };
+      const containerSections = [];
+      for (const bucket of envBuckets) {
+        if (!bucket.items.length) continue;
+        bucket.items.sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'pt-BR', { sensitivity: 'base' }));
+        const sec = el('div', 'space-y-1.5');
+        const hdr = el('div', 'flex items-center gap-2');
+        hdr.append(
+          el('span', 'px-2 py-0.5 rounded-full text-[11px] font-bold border ' + bucket.badgeCls, bucket.label),
+          el('span', 'text-[11px] text-muted-foreground font-mono', bucket.items.length + (bucket.items.length === 1 ? ' container' : ' containers'))
+        );
+        sec.append(hdr, simpleTable(
+          ['Container', t('Ambiente', 'Environment'), 'RAM', 'CPU %', 'RX/s', 'TX/s', t('Ações', 'Actions')],
+          bucket.items.map(buildContainerRow)
+        ));
+        containerSections.push(sec);
+      }
+      if (!containerSections.length) {
+        containerSections.push(simpleTable(['Container', t('Ambiente', 'Environment'), 'RAM', 'CPU %', 'RX/s', 'TX/s', t('Ações', 'Actions')], []));
+      }
+      byId('sys-containers').replaceChildren(...containerSections);
       const bNodes = [
         simpleTable(
           [t('Dump / Banco Restic R2', 'Restic R2 Dump / Database'), t('Lido', 'Read'), t('Novo no R2', 'New on R2'), t('Duração', 'Duration')],
@@ -3241,6 +3307,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       currentSystemSlug = slug;
       byId('sys-slug-crumb').textContent = slug;
       byId('sys-title').textContent = t('Carregando ', 'Loading ') + slug + '…';
+      byId('sys-ops-output-wrap')?.classList.add('hidden');
       byId('sys-ops-output')?.classList.add('hidden');
       try {
         const [d] = await Promise.all([
@@ -3622,6 +3689,27 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
         });
       }
       byId('btn-fetch-logs')?.addEventListener('click', loadLogs);
+      byId('btn-export-logs')?.addEventListener('click', () => {
+        const items = lastLogs?.items || [];
+        const text = items.length
+          ? items.map((e) => '[' + (e.ts || '') + '] [' + (e.level || 'info') + '] [' + (e.job || '') + '/' + (e.container || '') + '] ' + (e.line || '')).join('\\n')
+          : (byId('logs-list')?.textContent || '');
+        downloadTextFile('loki-logs-' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-') + '.log', text);
+      });
+      byId('btn-export-sys-logs')?.addEventListener('click', () => {
+        const items = lastSystemDetail?.logs || [];
+        const text = items.length
+          ? items.map((e) => '[' + (e.ts || '') + '] [' + (e.level || 'info') + '] [' + (e.container || '') + '] ' + (e.line || '')).join('\\n')
+          : (byId('sys-logs')?.textContent || '');
+        downloadTextFile('system-logs-' + (currentSystemSlug || 'sistema') + '-' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-') + '.log', text);
+      });
+      byId('btn-export-sys-ops')?.addEventListener('click', () => {
+        const text = byId('sys-ops-output')?.textContent || '';
+        downloadTextFile('container-logs-' + (currentSystemSlug || 'sistema') + '-' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-') + '.log', text);
+      });
+      byId('btn-close-sys-ops')?.addEventListener('click', () => {
+        byId('sys-ops-output-wrap')?.classList.add('hidden');
+      });
       byId('log-query')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') loadLogs(); });
       byId('container-filter')?.addEventListener('input', () => { if (lastOverview) renderContainers(lastOverview); });
       byId('storage-db-sys-filter')?.addEventListener('change', () => { if (lastOverview) renderStorageDatabases(lastOverview); });
