@@ -14,7 +14,9 @@ import {
   listMemoryPolicies,
   listRecentSecurityEvents,
   listTeamTasks,
+  listUserActivityEvents,
   parseDurationToExpiresAt,
+  persistActivityRadarSnapshot,
   recordMonitoringLog,
   recordSecurityThreatEvent,
   saveWorkspacePreferences,
@@ -570,6 +572,7 @@ opsRoutes.post("/api/v1/ops/memory-guard/update", async (c) => {
 });
 
 
+
 opsRoutes.post("/api/v1/ops/memory-guard/system-profile", async (c) => {
   const raw = await c.req.json();
   const parsed = memorySystemProfileSchema.safeParse(raw);
@@ -742,6 +745,7 @@ opsRoutes.post("/api/v1/ops/cpu-guard/update", async (c) => {
   if (!agentRes.available) return c.json({ error: agentRes.error || "Ops agent unavailable", ok: false }, 503);
   return c.json(agentRes.data ?? { ok }, agentRes.status as 200 | 400 | 404 | 409 | 500);
 });
+
 
 
 opsRoutes.post("/api/v1/ops/cpu-guard/system-profile", async (c) => {
@@ -1072,8 +1076,12 @@ opsRoutes.delete("/api/v1/ops/team-tasks/:id", async (c) => {
 
 opsRoutes.get("/api/v1/ops/activity-radar", async (c) => {
   const res = await callOpsAgent<Record<string, unknown>>("/v1/ops/activity-radar", { timeoutMs: 20000 });
-  if (!res.available) {
-    return c.json({ available: false, error: res.error || "Ops agent unavailable" }, 503);
+  if (res.available && res.data) {
+    await persistActivityRadarSnapshot(res.data as Parameters<typeof persistActivityRadarSnapshot>[0]);
   }
-  return c.json(res.data ?? { available: true });
+  const persistedHistory = await listUserActivityEvents(100);
+  if (!res.available) {
+    return c.json({ available: false, error: res.error || "Ops agent unavailable", persistedHistory }, 503);
+  }
+  return c.json({ ...(res.data ?? { available: true }), persistedHistory });
 });

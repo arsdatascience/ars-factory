@@ -898,6 +898,16 @@ export async function runPersistenceCycle(): Promise<void> {
     logger.warn({ err }, "Policy sync failed inside persistence cycle");
   }
 
+  // 3b. Archive Coolify logins, activity_log, deploys, SSH/IDE logins & sudo commands
+  try {
+    const radarRes = await callOpsAgent<Parameters<typeof persistActivityRadarSnapshot>[0]>("/v1/ops/activity-radar", { timeoutMs: 20000 });
+    if (radarRes.available && radarRes.data) {
+      await persistActivityRadarSnapshot(radarRes.data);
+    }
+  } catch (err) {
+    logger.warn({ err }, "Activity radar sync failed inside persistence cycle");
+  }
+
   // 4. Record background orchestrator heartbeat into rpa_task_audit_logs
   await recordRpaTaskAudit({
     taskId: `persist-${randomUUID().slice(0, 8)}`,
@@ -1057,4 +1067,136 @@ export async function deleteTeamTask(id: number): Promise<boolean> {
   if (!pool) return false;
   const res = await pool.query(`DELETE FROM team_tasks WHERE id = $1`, [id]);
   return (res.rowCount ?? 0) > 0;
+}
+
+export interface UserActivityEventRow {
+  id: number;
+  eventUid: string;
+  source: string;
+  actor: string;
+  originIp: string;
+  channel: string;
+  target: string;
+  action: string;
+  summary: string;
+  occurredAt: string;
+}
+
+export async function persistActivityRadarSnapshot(radar: {
+  coolifySessions?: Array<{ id: string; ip?: string; user_agent?: string; last_activity?: string; user_name?: string }>;
+  coolifyActivity?: Array<{ id: number; description?: string; subject_type?: string; subject_id?: string; actor?: string; created_at?: string }>;
+  coolifyDeploys?: Array<{ id: number; application_name?: string; status?: string; commit?: string; is_api?: boolean; is_webhook?: boolean; created_at?: string }>;
+  sshLogins?: Array<{ ts?: string; ip?: string; origin?: string; detail?: string }>;
+  sudoCommands?: Array<{ ts?: string; detail?: string }>;
+}): Promise<number> {
+  if (!pool || !radar) return 0;
+  const rows: Array<[string, string, string, string, string, string, string, string, string]> = [];
+
+  for (const s of radar.coolifySessions || []) {
+    if (!s.id || !s.last_activity) continue;
+    rows.push([
+      `csess:${s.id}:${s.last_activity}`,
+      "coolify_session",
+      clip(s.user_name, 80, "Coolify User"),
+      clip(s.ip, 64, ""),
+      "Coolify Web",
+      "coolify.arsdatascience.com",
+      "session_active",
+      clip(s.user_agent, 200, "Browser"),
+      s.last_activity
+    ]);
+  }
+  for (const a of radar.coolifyActivity || []) {
+    if (!a.id) continue;
+    const subj = `${String(a.subject_type || "").split("\\").pop()} #${a.subject_id || ""}`.trim();
+    rows.push([
+      `cact:${a.id}`,
+      "coolify_activity",
+      clip(a.actor, 80, "system/agent"),
+      "",
+      "Coolify DB",
+      clip(subj, 120, "resource"),
+      clip(a.description, 80, "updated"),
+      clip(`${a.description || ""} ${subj}`, 240, ""),
+      a.created_at || new Date().toISOString()
+    ]);
+  }
+  for (const d of radar.coolifyDeploys || []) {
+    if (!d.id) continue;
+    const chan = d.is_api ? "Coolify API/Agente" : d.is_webhook ? "Git Webhook" : "Coolify UI";
+    rows.push([
+      `cdep:${d.id}:${d.status || ""}`,
+      "coolify_deploy",
+      chan,
+      "",
+      chan,
+      clip(d.application_name, 120, "app"),
+      clip(d.status, 40, "queued"),
+      clip(`Deploy ${d.application_name || ""} (${d.commit || "—"}) -> ${d.status || ""}`, 240, ""),
+      d.created_at || new Date().toISOString()
+    ]);
+  }
+  for (const l of radar.sshLogins || []) {
+    if (!l.ts) continue;
+    rows.push([
+      `ssh:${l.ts}:${l.ip || ""}`,
+      "ssh_login",
+      "securityroot",
+      clip(l.ip, 64, ""),
+      clip(l.origin, 64, "SSH"),
+      "eveo-host:2247",
+      "Accepted publickey",
+      clip(l.detail, 240, ""),
+      l.ts
+    ]);
+  }
+  for (const sc of radar.sudoCommands || []) {
+    if (!sc.ts) continue;
+    rows.push([
+      `sudo:${sc.ts}:${clip(sc.detail, 60, "")}`,
+      "sudo_cmd",
+      "securityroot",
+      "",
+      "Terminal/Agente Sudo",
+      "eveo-host",
+      "sudo",
+      clip(sc.detail, 240, ""),
+      sc.ts
+    ]);
+  }
+
+  let inserted = 0;
+  for (const r of rows) {
+    try {
+      const res = await pool.query(
+        `INSERT INTO user_activity_events
+         (event_uid, source, actor, origin_ip, channel, target, action, summary, occurred_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::timestamptz)
+         ON CONFLICT (event_uid) DO NOTHING`,
+        r
+      );
+      inserted += res.rowCount ?? 0;
+    } catch {
+      // ignore single malformed timestamp
+    }
+  }
+  return inserted;
+}
+
+export async function listUserActivityEvents(limit = 100): Promise<UserActivityEventRow[]> {
+  if (!pool) return [];
+  try {
+    const res = await pool.query<UserActivityEventRow>(
+      `SELECT id, event_uid AS "eventUid", source, actor, origin_ip AS "originIp",
+              channel, target, action, summary, occurred_at::text AS "occurredAt"
+       FROM user_activity_events
+       ORDER BY occurred_at DESC, id DESC
+       LIMIT $1`,
+      [Math.min(Math.max(limit, 1), 300)]
+    );
+    return res.rows;
+  } catch (err) {
+    logger.warn({ err }, "Failed to list user_activity_events");
+    return [];
+  }
 }

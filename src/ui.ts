@@ -4141,12 +4141,26 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
         radarHost.replaceChildren(secWrap);
       }
 
-      // 6. Auditoria & Entregas
-      const doneItems = tasks.filter((x) => x.status === 'done');
-      byId('tops-view-audit')?.replaceChildren(simpleTable(
-        ['ID', 'Título', 'Sistema', 'Responsável', 'Concluída em'],
-        doneItems.map((d) => ['#' + d.id, d.title, d.systemSlug, d.assignee, d.completedAt || d.updatedAt])
-      ));
+      // 6. Auditoria & Entregas (Tarefas Concluídas + Histórico Persistido de Usuários/Agentes)
+      const auditHost = byId('tops-view-audit');
+      if (auditHost) {
+        const wrap = el('div', 'space-y-4');
+        const doneItems = tasks.filter((x) => x.status === 'done');
+        const dBox = el('div', 'space-y-2');
+        dBox.append(el('h4', 'text-xs font-bold uppercase tracking-wider text-muted-foreground', 'Entregas & Tarefas Concluídas'));
+        dBox.append(simpleTable(
+          ['ID', 'Título', 'Sistema', 'Responsável', 'Concluída em'],
+          doneItems.map((d) => ['#' + d.id, d.title, d.systemSlug, d.assignee, d.completedAt || d.updatedAt])
+        ));
+        const hBox = el('div', 'space-y-2');
+        hBox.append(el('h4', 'text-xs font-bold uppercase tracking-wider text-muted-foreground', 'Trilha Persistida no PostgreSQL (user_activity_events · Coolify / SSH / IDEs / Sudo)'));
+        hBox.append(simpleTable(
+          ['Quando', 'Canal / Origem', 'Ator / IP', 'Alvo', 'Resumo'],
+          (r.persistedHistory || []).slice(0, 60).map((ev) => [ev.occurredAt, ev.channel + ' (' + ev.source + ')', ev.actor + (ev.originIp ? ' · ' + ev.originIp : ''), ev.target, ev.summary])
+        ));
+        wrap.append(dBox, hBox);
+        auditHost.replaceChildren(wrap);
+      }
     }
 
     async function loadTeamOps() {
