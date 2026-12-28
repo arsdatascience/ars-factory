@@ -51,7 +51,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Ars Factory | Painel 360° Mission Control &amp; Observability</title>
-  <link rel="icon" href="/favicon.svg">
+  <link rel="icon" href="/favicon.svg?v=2">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
   ${renderPrePaintScript(nonce)}
   <style nonce="${nonce}">${dashboardCss}</style>
