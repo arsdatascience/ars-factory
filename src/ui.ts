@@ -765,38 +765,22 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       </div>
       <div id="sec-kpis" class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3.5"></div>
 
-      <!-- 360° PQC, Zero Trust & WireGuard VPN Posture -->
-      <div class="glass-card rounded-2xl p-4 space-y-3 border border-clinical-500/30">
-        <div class="flex flex-wrap justify-between items-center gap-2">
-          <div>
-            <h3 class="text-sm font-bold text-foreground flex items-center gap-2"><i class="fa-solid fa-key text-clinical-500"></i> <span data-en="360° PQC Cryptography, Zero Trust & WireGuard VPN">Criptografia Pós-Quântica (PQC), Zero Trust &amp; VPN WireGuard 360°</span></h3>
-            <p class="text-[11px] text-muted-foreground mt-0.5" data-en="Live verification of Cloudflare/Traefik ML-KEM, OpenSSH sntrup761, UFW Deny-by-Default, Docker isolation and WireGuard PSK.">Verificação ao vivo de ML-KEM na borda, OpenSSH sntrup761, UFW Deny-by-Default, isolamento Docker e WireGuard com PSK.</p>
-          </div>
-          <div id="sec-pqc-badges" class="flex flex-wrap items-center gap-1.5 text-xs"></div>
-        </div>
-        <div class="grid grid-cols-1 xl:grid-cols-12 gap-4">
-          <div class="xl:col-span-6 space-y-2">
-            <div class="text-xs font-semibold text-muted-foreground uppercase tracking-wider" data-en="Cryptographic & Zero Trust Matrix">Matriz Criptográfica &amp; Zero Trust</div>
-            <div id="sec-pqc-matrix" class="overflow-x-auto"></div>
-          </div>
-          <div class="xl:col-span-6 space-y-2.5">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <div class="text-xs font-semibold text-muted-foreground uppercase tracking-wider" data-en="WireGuard VPN (wg0 · :51820/udp · PQC PSK)">VPN WireGuard (wg0 · :51820/udp · PSK PQC)</div>
-              <button id="btn-wg-restart" type="button" data-en="Restart wg0" class="px-2.5 py-1 rounded-lg border border-border bg-background hover:bg-muted text-foreground text-[11px] font-semibold cursor-pointer">Reiniciar wg0</button>
-            </div>
-            <div id="sec-wg-peers" class="overflow-x-auto"></div>
-            <div class="flex flex-wrap items-center gap-2 pt-1 text-xs">
-              <input id="wg-peer-name" type="text" maxlength="24" placeholder="nome-dispositivo (ex.: notebook)" data-en-placeholder="device-name (e.g. laptop)" class="px-2.5 py-1.5 rounded-lg bg-background border border-border text-foreground font-mono flex-1 min-w-[160px]">
-              <select id="wg-peer-mode" class="px-2.5 py-1.5 rounded-lg bg-background border border-border text-foreground">
-                <option value="split" data-en="Split-Tunnel (Admin EVEO)">Split-Tunnel (Admin EVEO)</option>
-                <option value="full" data-en="Full-Tunnel (All Traffic)">Full-Tunnel (Todo Tráfego)</option>
-              </select>
-              <button id="btn-wg-add-peer" type="button" data-en="Generate Peer + PSK" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold cursor-pointer">Gerar Peer + PSK</button>
-            </div>
-          </div>
-        </div>
+      <!-- Sub-tabs inside /visoes/soc-seguranca -->
+      <div class="flex flex-wrap items-center gap-2 border-b border-border pb-2.5">
+        <button id="btn-sec-subtab-soc" type="button" class="px-3.5 py-1.5 rounded-xl bg-clinical-btn text-white text-xs font-bold cursor-pointer inline-flex items-center gap-1.5">
+          <i class="fa-solid fa-shield-halved"></i>
+          <span data-en="SOC Overview & Threats">Visão SOC &amp; Ameaças</span>
+        </button>
+        <button id="btn-sec-subtab-pqc" type="button" class="px-3.5 py-1.5 rounded-xl border border-border bg-card hover:bg-muted text-foreground text-xs font-bold cursor-pointer inline-flex items-center gap-1.5">
+          <i class="fa-solid fa-key text-clinical-500"></i>
+          <span data-en="PQC Architecture & Monitoring (Server & Systems)">Estrutura &amp; Monitoramento PQC (Servidor &amp; Sistemas)</span>
+        </button>
       </div>
 
+      <pre id="sec-action-output" class="hidden ops-output p-3 rounded-lg bg-muted/40 border border-border text-[11px] text-status-success max-h-64 overflow-y-auto"></pre>
+
+      <!-- SUBPANEL 1: SOC & AMEAÇAS -->
+      <div id="sec-subpanel-soc" class="space-y-4">
       <!-- Active Cybersecurity Controls -->
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div class="glass-card rounded-2xl p-4 space-y-3">
@@ -835,8 +819,6 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
         </div>
       </div>
 
-      <pre id="sec-action-output" class="hidden ops-output p-3 rounded-lg bg-muted/40 border border-border text-[11px] text-status-success max-h-64 overflow-y-auto"></pre>
-
       <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <div class="glass-card rounded-2xl p-4 space-y-2">
           <h3 class="text-sm font-bold text-foreground" data-en="Services & Hermes Guardians">Serviços &amp; Guardiões Hermes</h3>
@@ -860,6 +842,46 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
             <button id="btn-export-sec-loki" type="button" class="px-2.5 py-1 rounded-lg border border-border bg-background hover:bg-muted text-foreground text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"><i class="fa-solid fa-download"></i> <span data-en="Export">Exportar</span></button>
           </div>
           <div id="sec-loki-logs" class="space-y-1 max-h-72 overflow-y-auto scroll-slim font-mono text-[11px]"></div>
+        </div>
+      </div>
+      </div>
+
+      <!-- SUBPANEL 2: ESTRUTURA & MONITORAMENTO PQC (SERVIDOR & SISTEMAS) -->
+      <div id="sec-subpanel-pqc" class="hidden space-y-4">
+        <div id="sec-pqc-kpis" class="grid grid-cols-2 md:grid-cols-4 gap-3.5"></div>
+        <div class="glass-card rounded-2xl p-4 space-y-3 border border-clinical-500/30">
+          <div class="flex flex-wrap justify-between items-center gap-2">
+            <div>
+              <h3 class="text-sm font-bold text-foreground flex items-center gap-2"><i class="fa-solid fa-key text-clinical-500"></i> <span data-en="Server & Edge Post-Quantum Cryptography (PQC) Architecture">Estrutura de Criptografia Pós-Quântica (PQC) — Servidor &amp; Borda</span></h3>
+              <p class="text-[11px] text-muted-foreground mt-0.5" data-en="Live verification of Cloudflare/Traefik ML-KEM-768, OpenSSH sntrup761, UFW Deny-by-Default, Docker isolation and WireGuard PSK.">Verificação ao vivo de ML-KEM-768 na borda, OpenSSH sntrup761, UFW Deny-by-Default, isolamento Docker e WireGuard com PSK.</p>
+            </div>
+            <div id="sec-pqc-badges" class="flex flex-wrap items-center gap-1.5 text-xs"></div>
+          </div>
+          <div class="grid grid-cols-1 xl:grid-cols-12 gap-4">
+            <div class="xl:col-span-6 space-y-2">
+              <div class="text-xs font-semibold text-muted-foreground uppercase tracking-wider" data-en="Cryptographic & Zero Trust Matrix">Matriz Criptográfica &amp; Zero Trust</div>
+              <div id="sec-pqc-matrix" class="overflow-x-auto"></div>
+            </div>
+            <div class="xl:col-span-6 space-y-2.5">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="text-xs font-semibold text-muted-foreground uppercase tracking-wider" data-en="WireGuard VPN (wg0 · :51820/udp · PQC PSK)">VPN WireGuard (wg0 · :51820/udp · PSK PQC)</div>
+                <button id="btn-wg-restart" type="button" data-en="Restart wg0" class="px-2.5 py-1 rounded-lg border border-border bg-background hover:bg-muted text-foreground text-[11px] font-semibold cursor-pointer">Reiniciar wg0</button>
+              </div>
+              <div id="sec-wg-peers" class="overflow-x-auto"></div>
+              <div class="flex flex-wrap items-center gap-2 pt-1 text-xs">
+                <input id="wg-peer-name" type="text" maxlength="24" placeholder="nome-dispositivo (ex.: notebook)" data-en-placeholder="device-name (e.g. laptop)" class="px-2.5 py-1.5 rounded-lg bg-background border border-border text-foreground font-mono flex-1 min-w-[160px]">
+                <select id="wg-peer-mode" class="px-2.5 py-1.5 rounded-lg bg-background border border-border text-foreground">
+                  <option value="split" data-en="Split-Tunnel (Admin EVEO)">Split-Tunnel (Admin EVEO)</option>
+                  <option value="full" data-en="Full-Tunnel (All Traffic)">Full-Tunnel (Todo Tráfego)</option>
+                </select>
+                <button id="btn-wg-add-peer" type="button" data-en="Generate Peer + PSK" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold cursor-pointer">Gerar Peer + PSK</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="glass-card rounded-2xl p-4 space-y-3">
+          <h3 class="text-sm font-bold text-foreground flex items-center gap-2"><i class="fa-solid fa-diagram-project text-clinical-500"></i> <span data-en="PQC & Zero Trust Coverage by System (All Systems)">Cobertura PQC &amp; Zero Trust por Sistema (Todos os Sistemas)</span></h3>
+          <div id="sec-pqc-systems" class="overflow-x-auto"></div>
         </div>
       </div>
     </section>
@@ -2642,6 +2664,13 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       const zt = p.zeroTrust || {};
       const peers = wg.peers || [];
 
+      byId('sec-pqc-kpis')?.replaceChildren(
+        kpiCard(t('Borda ML-KEM-768', 'Edge ML-KEM-768'), (edge.pqcPercent ?? 0) + '%', (edge.pqcSampleHits ?? 0) + '/' + (edge.pqcSampleTotal ?? 0) + ' ' + t('sessões PQC', 'PQC sessions'), edge.cloudflaredPqc ? 'text-status-success' : 'text-status-danger'),
+        kpiCard('SSH PQC KEX', ssh.pqc ? 'sntrup761' : 'OFF', (ssh.allowRules || []).length + ' ' + t('regras UFW (sem Anywhere)', 'UFW rules (no Anywhere)'), (ssh.pqc && ssh.denyAnywhere) ? 'text-status-success' : 'text-status-warning'),
+        kpiCard('Traefik Edge TLS', edge.traefikTls13 ? 'TLS 1.3' : 'TLS 1.2', edge.traefikPqcCurve ? 'X25519MLKEM768 ativo' : 'Sem curva ML-KEM', (edge.traefikTls13 && edge.traefikPqcCurve) ? 'text-clinical-600 dark:text-clinical-500' : 'text-status-warning'),
+        kpiCard('WireGuard wg0', wg.up ? 'UP :' + (wg.port || 51820) : 'DOWN', peers.length + ' peer(s) · PSK 256-bit', wg.up ? 'text-status-success' : 'text-status-warning')
+      );
+
       byId('sec-pqc-badges')?.replaceChildren(
         badge(Boolean(ssh.pqc), 'SSH PQC: sntrup761', 'SSH PQC: OFF'),
         badge(Boolean(edge.cloudflaredPqc), 'Cloudflared PQC: ON', 'Cloudflared PQC: OFF'),
@@ -2691,6 +2720,26 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
           pr.endpoint || '—',
           fmtBytes(pr.rxBytes) + ' / ' + fmtBytes(pr.txBytes)
         ])
+      ));
+
+      const sysList = (lastOverview?.systems || []);
+      const en = getLang() === 'en';
+      byId('sec-pqc-systems')?.replaceChildren(simpleTable(
+        [t('Sistema', 'System'), t('Borda Túnel PQC', 'PQC Tunnel Edge'), 'Traefik TLS 1.3', t('Backup Restic R2', 'Restic R2 Backup'), t('Isolamento / Rede', 'Isolation / Network'), 'Status'],
+        sysList.map((s) => {
+          const isAios = s.slug === 'aios-ars';
+          const isoTxt = isAios
+            ? (zt.sandboxIsolated && zt.previewIsolated ? t('Sandboxes + Qdrant 403', 'Sandboxes + Qdrant 403') : t('Parcial', 'Partial'))
+            : t('Borda Cloudflare + DOCKER_EXT_GUARD', 'Cloudflare Edge + DOCKER_EXT_GUARD');
+          return [
+            el('span', 'font-semibold text-foreground', en ? (s.nameEn || s.name) : s.name),
+            edge.cloudflaredPqc ? 'X25519MLKEM768' : 'OFF',
+            edge.traefikTls13 ? 'VersionTLS13' : 'TLS 1.2',
+            'AES-256 + TLS 1.3',
+            isoTxt,
+            badge(Boolean(edge.cloudflaredPqc && edge.traefikTls13), 'PQC OK', 'VERIFICAR')
+          ];
+        })
       ));
     }
 
@@ -4118,6 +4167,19 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
         if (!confirmDangerous(t('Aceitar a nova linha de base de arquivos/portas/containers (--aceitar)?', 'Accept new files/ports/containers baseline (--aceitar)?'))) return;
         runSecurityAction({ action: 'sec_accept_baseline', confirm: 'CONFIRMAR' }, t('Aceitar Baseline SOC', 'Accept SOC Baseline'));
       });
+      function setSecSubtab(which) {
+        const isPqc = which === 'pqc';
+        byId('sec-subpanel-soc')?.classList.toggle('hidden', isPqc);
+        byId('sec-subpanel-pqc')?.classList.toggle('hidden', !isPqc);
+        const bSoc = byId('btn-sec-subtab-soc');
+        const bPqc = byId('btn-sec-subtab-pqc');
+        if (bSoc && bPqc) {
+          bSoc.className = 'px-3.5 py-1.5 rounded-xl text-xs font-bold cursor-pointer inline-flex items-center gap-1.5 ' + (isPqc ? 'border border-border bg-card hover:bg-muted text-foreground' : 'bg-clinical-btn text-white');
+          bPqc.className = 'px-3.5 py-1.5 rounded-xl text-xs font-bold cursor-pointer inline-flex items-center gap-1.5 ' + (isPqc ? 'bg-clinical-btn text-white' : 'border border-border bg-card hover:bg-muted text-foreground');
+        }
+      }
+      byId('btn-sec-subtab-soc')?.addEventListener('click', () => setSecSubtab('soc'));
+      byId('btn-sec-subtab-pqc')?.addEventListener('click', () => setSecSubtab('pqc'));
       byId('btn-wg-restart')?.addEventListener('click', () => {
         if (!confirmDangerous(t('Reiniciar interface WireGuard wg0?', 'Restart WireGuard interface wg0?'))) return;
         runSecurityAction({ action: 'wg_restart' }, t('Reiniciar WireGuard wg0', 'Restart WireGuard wg0'));
