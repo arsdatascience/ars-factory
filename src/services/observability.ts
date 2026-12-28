@@ -690,9 +690,14 @@ async function computeObservabilityOverview() {
   for (const r of coolifyBackupOkTsRaw) coolifyOkMap.set(r.metric.backup_id || r.metric.banco || "", num(r.value[1]));
   const coolifyBackups = coolifyBackupFailRaw.map((r) => {
     const id = r.metric.backup_id || "";
+    const database = r.metric.banco || id || "unknown";
+    const sysMeta = matchSystemForBackupItem(`${database} ${id}`);
     return {
       id,
-      database: r.metric.banco || id || "unknown",
+      database,
+      systemSlug: sysMeta.slug,
+      systemName: sysMeta.name,
+      systemNameEn: sysMeta.nameEn,
       s3: r.metric.s3 === "t" || r.metric.s3 === "true",
       lastFailed: num(r.value[1]) === 1,
       lastSuccessTimestamp: coolifyOkMap.get(id) ?? null

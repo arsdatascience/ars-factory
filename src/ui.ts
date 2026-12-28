@@ -1822,8 +1822,14 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
         ])
       ));
       byId('backups-coolify').replaceChildren(simpleTable(
-        [t('Banco Coolify', 'Coolify Database'), 'S3/R2', t('Último Sucesso', 'Last Success'), 'Status'],
-        (b.coolifyS3 || []).map((cb) => [cb.database, cb.s3 ? t('Sim', 'Yes') : t('Não', 'No'), fmtEpoch(cb.lastSuccessTimestamp), badge(!cb.lastFailed, 'OK', t('FALHA', 'FAILED'))])
+        [t('Banco Coolify', 'Coolify Database'), t('Sistema', 'System'), 'S3/R2', t('Último Sucesso', 'Last Success'), 'Status'],
+        (b.coolifyS3 || []).map((cb) => [
+          cb.database,
+          el('span', 'px-1.5 py-0.5 rounded bg-clinical-500/12 text-clinical-600 dark:text-clinical-500 border border-clinical-500/25 text-[10px] whitespace-nowrap', en ? (cb.systemNameEn || cb.systemName || cb.systemSlug || '—') : (cb.systemName || cb.systemSlug || '—')),
+          cb.s3 ? t('Sim', 'Yes') : t('Não', 'No'),
+          fmtEpoch(cb.lastSuccessTimestamp),
+          badge(!cb.lastFailed, 'OK', t('FALHA', 'FAILED'))
+        ])
       ));
     }
 
