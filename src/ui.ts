@@ -791,7 +791,19 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
         <div id="storage-disk-io" class="overflow-x-auto"></div>
       </div>
       <div class="glass-card rounded-2xl p-4 space-y-3">
-        <h3 class="text-sm font-bold text-foreground" data-en="Database, Cache & Object Storage Containers (PostgreSQL, TimescaleDB, Redis, Neo4j, MinIO, Qdrant)">Containers de Bancos, Caches &amp; Object Storage (PostgreSQL, TimescaleDB, Redis, Neo4j, MinIO, Qdrant)</h3>
+        <div class="flex flex-wrap justify-between items-center gap-2">
+          <h3 class="text-sm font-bold text-foreground" data-en="Database, Cache & Object Storage Containers (PostgreSQL, TimescaleDB, Redis, Neo4j, MinIO, Qdrant)">Containers de Bancos, Caches &amp; Object Storage (PostgreSQL, TimescaleDB, Redis, Neo4j, MinIO, Qdrant)</h3>
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            <select id="storage-db-sys-filter" aria-label="Filtrar por sistema" data-en-aria-label="Filter by system" class="px-2.5 py-1.5 rounded-lg bg-background border border-border text-foreground">
+              <option value="all" data-en="All systems">Todos os sistemas</option>
+            </select>
+            <select id="storage-db-svc-filter" aria-label="Filtrar por serviço" data-en-aria-label="Filter by service" class="px-2.5 py-1.5 rounded-lg bg-background border border-border text-foreground">
+              <option value="all" data-en="All services">Todos os serviços</option>
+            </select>
+            <input id="storage-db-search" type="search" placeholder="Filtrar container…" data-en-placeholder="Filter container…" class="px-2.5 py-1.5 rounded-lg bg-background border border-border text-foreground placeholder-muted-foreground w-40">
+            <span id="storage-db-count" class="text-[11px] font-mono text-muted-foreground"></span>
+          </div>
+        </div>
         <div id="storage-dbs" class="overflow-x-auto"></div>
       </div>
     </section>
@@ -1919,6 +1931,148 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       box.replaceChildren(...(evNodes.length ? evNodes : [el('p', 'text-muted-foreground', t('Sem eventos SOC recentes ou guardados.', 'No recent or archived SOC events.'))]));
     }
 
+    function detectDbServiceKind(name) {
+      const n = String(name || '').toLowerCase();
+      if (n.includes('pgbouncer')) return ['pgbouncer', 'PgBouncer Pooler'];
+      if (n.includes('timescale')) return ['timescaledb', 'TimescaleDB'];
+      if (n.includes('postgres')) return ['postgresql', 'PostgreSQL'];
+      if (n.includes('redis') || n.includes('valkey')) return ['redis', 'Redis / Valkey'];
+      if (n.includes('neo4j')) return ['neo4j', 'Neo4j Graph'];
+      if (n.includes('qdrant')) return ['qdrant', 'Qdrant Vector'];
+      if (n.includes('minio') || n.includes('silo')) return ['minio', 'MinIO / Silo S3'];
+      if (n.includes('emqx')) return ['emqx', 'EMQX MQTT'];
+      return ['other', t('Outros', 'Other')];
+    }
+
+    function renderStorageDatabases(d) {
+      if (!hasDomLists || !d) return;
+      const en = getLang() === 'en';
+      const dbs = d.containers?.databases || [];
+      const sysSel = byId('storage-db-sys-filter');
+      const svcSel = byId('storage-db-svc-filter');
+      const searchEl = byId('storage-db-search');
+      const countEl = byId('storage-db-count');
+
+      const sysEntries = new Map();
+      for (const db of dbs) {
+        const slug = db.systemSlug || 'coolify-core';
+        if (!sysEntries.has(slug)) {
+          sysEntries.set(slug, en ? (db.systemNameEn || db.systemName || slug) : (db.systemName || slug));
+        }
+      }
+      if (sysSel) {
+        const prevSys = sysSel.value || 'all';
+        const sysOpts = [el('option', '', t('Todos os sistemas', 'All systems'))];
+        sysOpts[0].value = 'all';
+        for (const [slug, label] of sysEntries.entries()) {
+          const opt = el('option', '', label);
+          opt.value = slug;
+          sysOpts.push(opt);
+        }
+        sysSel.replaceChildren(...sysOpts);
+        sysSel.value = sysEntries.has(prevSys) ? prevSys : 'all';
+      }
+
+      const selectedSys = sysSel?.value || 'all';
+      const scopedBySys = selectedSys === 'all' ? dbs : dbs.filter((db) => (db.systemSlug || 'coolify-core') === selectedSys);
+
+      const svcEntries = new Map();
+      for (const db of scopedBySys) {
+        const [k, label] = detectDbServiceKind(db.name);
+        if (!svcEntries.has(k)) svcEntries.set(k, label);
+      }
+      if (svcSel) {
+        const prevSvc = svcSel.value || 'all';
+        const svcOpts = [el('option', '', t('Todos os serviços', 'All services'))];
+        svcOpts[0].value = 'all';
+        for (const [k, label] of svcEntries.entries()) {
+          const opt = el('option', '', label);
+          opt.value = k;
+          svcOpts.push(opt);
+        }
+        svcSel.replaceChildren(...svcOpts);
+        svcSel.value = svcEntries.has(prevSvc) ? prevSvc : 'all';
+      }
+
+      const selectedSvc = svcSel?.value || 'all';
+      const q = (searchEl?.value || '').trim().toLowerCase();
+      const filtered = scopedBySys.filter((db) => {
+        if (selectedSvc !== 'all' && detectDbServiceKind(db.name)[0] !== selectedSvc) return false;
+        if (q && !(db.name + ' ' + (db.environment || '') + ' ' + (db.systemName || '')).toLowerCase().includes(q)) return false;
+        return true;
+      });
+      if (countEl) countEl.textContent = filtered.length + ' / ' + dbs.length;
+
+      if (!filtered.length) {
+        byId('storage-dbs').replaceChildren(el('p', 'text-muted-foreground text-xs py-2', t('Nenhum container de banco/serviço corresponde ao filtro selecionado.', 'No database/service containers match the selected filter.')));
+        return;
+      }
+
+      const dbGroups = new Map();
+      for (const db of filtered) {
+        const slug = db.systemSlug || 'coolify-core';
+        let g = dbGroups.get(slug);
+        if (!g) {
+          g = {
+            slug,
+            name: en ? (db.systemNameEn || db.systemName || slug) : (db.systemName || slug),
+            items: [],
+            ram: 0,
+            disk: 0,
+            hasDisk: false
+          };
+          dbGroups.set(slug, g);
+        }
+        g.items.push(db);
+        g.ram += db.memoryBytes || 0;
+        if (db.diskBytes != null) {
+          g.disk += db.diskBytes;
+          g.hasDisk = true;
+        }
+      }
+      const groupNodes = [];
+      for (const g of dbGroups.values()) {
+        const card = el('div', 'rounded-xl border border-border/80 bg-muted/20 p-3 space-y-2');
+        const hdr = el('div', 'flex flex-wrap justify-between items-center gap-2 pb-2 border-b border-border/60');
+        const link = el('a', 'text-xs font-bold text-foreground hover:text-clinical-500 flex items-center gap-2', g.name);
+        link.href = '/sistemas/' + g.slug;
+        link.addEventListener('click', (e) => {
+          e.preventDefault();
+          openSystem(g.slug, true);
+        });
+        const meta = el('div', 'flex flex-wrap items-center gap-3 font-mono text-[11px] text-muted-foreground');
+        meta.append(
+          el('span', '', g.items.length + ' ' + t(g.items.length === 1 ? 'banco/serviço' : 'bancos/serviços', g.items.length === 1 ? 'db/store' : 'dbs/stores')),
+          el('span', '', 'RAM: ' + fmtBytes(g.ram)),
+          el('span', 'text-foreground font-semibold', t('Disco: ', 'Disk: ') + (g.hasDisk ? fmtBytes(g.disk) : '—'))
+        );
+        hdr.append(link, meta);
+        const tbl = simpleTable(
+          [t('Container (Banco / Cache / Object Store)', 'Container (DB / Cache / Object Store)'), t('Serviço', 'Service'), 'RAM Working Set', 'CPU %', t('Disco no Servidor', 'Server Disk'), t('Detalhe Disco', 'Disk Breakdown')],
+          g.items.map((db) => {
+            const dp = [];
+            if ((db.diskVolumesBytes || 0) > 0) dp.push('Vols ' + fmtBytes(db.diskVolumesBytes));
+            if ((db.diskBindsBytes || 0) > 0) dp.push('Dirs ' + fmtBytes(db.diskBindsBytes));
+            if ((db.diskContainersBytes || 0) > 0) dp.push('RW ' + fmtBytes(db.diskContainersBytes));
+            const svcLabel = detectDbServiceKind(db.name)[1];
+            return [
+              db.name + (db.environment ? ' (' + db.environment + ')' : ''),
+              el('span', 'px-1.5 py-0.5 rounded bg-muted text-[10px] text-foreground whitespace-nowrap', svcLabel),
+              fmtBytes(db.memoryBytes),
+              (db.cpuPercent ?? 0) + '%',
+              el('span', 'font-mono font-semibold text-foreground', db.diskBytes != null ? fmtBytes(db.diskBytes) : '—'),
+              dp.join(' · ') || '—'
+            ];
+          })
+        );
+        card.append(hdr, tbl);
+        groupNodes.push(card);
+      }
+      const wrap = el('div', 'space-y-3');
+      wrap.append(...groupNodes);
+      byId('storage-dbs').replaceChildren(wrap);
+    }
+
     function renderNetworkAndStorage(d) {
       if (!d || !d.host) return;
       const net = d.host.network || {};
@@ -1938,13 +2092,36 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
         (tr.topRouters || []).map((r) => [r.router, r.rps ?? '—'])
       ));
 
-      const fwNodes = [
-        el('p', 'text-foreground/90', t('Túnel Cloudflare PQC: cloudflared.service -> localhost:443 (X25519MLKEM768)', 'Cloudflare PQC Tunnel: cloudflared.service -> localhost:443 (X25519MLKEM768)')),
-        el('p', 'text-foreground/90', t('SSH Admin Hardened: porta 2247/tcp · PasswordAuthentication=no · sntrup761x25519', 'SSH Admin Hardened: port 2247/tcp · PasswordAuthentication=no · sntrup761x25519')),
-        el('p', 'text-foreground/90', t('Borda Docker: chain DOCKER_EXT_GUARD (IPv4 + IPv6) + CROWDSEC_CHAIN ativa na DOCKER-USER', 'Docker Edge: DOCKER_EXT_GUARD chain (IPv4 + IPv6) + CROWDSEC_CHAIN active on DOCKER-USER')),
-        el('p', 'text-muted-foreground font-mono text-[11px]', t('Traefik Proxy port 8080 fechada externamente (coleta apenas na rede interna coolify)', 'Traefik Proxy port 8080 closed externally (scraped only on internal coolify network)'))
-      ];
-      byId('net-firewall').replaceChildren(...fwNodes);
+      byId('net-firewall').replaceChildren(simpleTable(
+        [t('Camada / Controle', 'Layer / Control'), t('Configuração / Regra', 'Configuration / Rule'), 'Status'],
+        [
+          [
+            t('Túnel Cloudflare PQC', 'Cloudflare PQC Tunnel'),
+            'cloudflared.service -> localhost:443 (X25519MLKEM768)',
+            badge(true, 'PQC TLS 1.3', 'PQC TLS 1.3')
+          ],
+          [
+            'SSH Admin Hardened',
+            t('2247/tcp · PasswordAuth=no · sntrup761x25519 · UFW 10.0.1.0/24', '2247/tcp · PasswordAuth=no · sntrup761x25519 · UFW 10.0.1.0/24'),
+            badge(true, 'HARDENED', 'HARDENED')
+          ],
+          [
+            t('Borda Docker (DOCKER-USER)', 'Docker Edge (DOCKER-USER)'),
+            'DOCKER_EXT_GUARD + CROWDSEC_CHAIN',
+            badge(true, t('ATIVO', 'ACTIVE'), t('ATIVO', 'ACTIVE'))
+          ],
+          [
+            'Traefik Proxy (:8080)',
+            t('Fechada externamente · coleta interna coolify', 'Closed externally · internal coolify scrape only'),
+            badge(true, t('ISOLADO', 'ISOLATED'), t('ISOLADO', 'ISOLATED'))
+          ],
+          [
+            t('Rotas Qdrant (*.sslip.io)', 'Qdrant Routes (*.sslip.io)'),
+            t('Bloqueio HTTP/HTTPS 403 (priority 10000)', 'HTTP/HTTPS 403 block (priority 10000)'),
+            badge(true, t('403 BLOQ.', '403 BLOCKED'), t('403 BLOQ.', '403 BLOCKED'))
+          ]
+        ]
+      ));
 
       const h = d.host;
       byId('storage-kpis').replaceChildren(
@@ -1971,73 +2148,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
         })
       ));
 
-      const en = getLang() === 'en';
-      const dbs = d.containers?.databases || [];
-      if (!dbs.length) {
-        byId('storage-dbs').replaceChildren(el('p', 'text-muted-foreground text-xs', t('Nenhum container de banco/cache encontrado.', 'No database/cache containers found.')));
-      } else {
-        const dbGroups = new Map();
-        for (const db of dbs) {
-          const slug = db.systemSlug || 'coolify-core';
-          let g = dbGroups.get(slug);
-          if (!g) {
-            g = {
-              slug,
-              name: en ? (db.systemNameEn || db.systemName || slug) : (db.systemName || slug),
-              items: [],
-              ram: 0,
-              disk: 0,
-              hasDisk: false
-            };
-            dbGroups.set(slug, g);
-          }
-          g.items.push(db);
-          g.ram += db.memoryBytes || 0;
-          if (db.diskBytes != null) {
-            g.disk += db.diskBytes;
-            g.hasDisk = true;
-          }
-        }
-        const groupNodes = [];
-        for (const g of dbGroups.values()) {
-          const card = el('div', 'rounded-xl border border-border/80 bg-muted/20 p-3 space-y-2');
-          const hdr = el('div', 'flex flex-wrap justify-between items-center gap-2 pb-2 border-b border-border/60');
-          const link = el('a', 'text-xs font-bold text-foreground hover:text-clinical-500 flex items-center gap-2', g.name);
-          link.href = '/sistemas/' + g.slug;
-          link.addEventListener('click', (e) => {
-            e.preventDefault();
-            openSystem(g.slug, true);
-          });
-          const meta = el('div', 'flex flex-wrap items-center gap-3 font-mono text-[11px] text-muted-foreground');
-          meta.append(
-            el('span', '', g.items.length + ' ' + t(g.items.length === 1 ? 'banco/serviço' : 'bancos/serviços', g.items.length === 1 ? 'db/store' : 'dbs/stores')),
-            el('span', '', 'RAM: ' + fmtBytes(g.ram)),
-            el('span', 'text-foreground font-semibold', t('Disco: ', 'Disk: ') + (g.hasDisk ? fmtBytes(g.disk) : '—'))
-          );
-          hdr.append(link, meta);
-          const tbl = simpleTable(
-            [t('Container (Banco / Cache / Object Store)', 'Container (DB / Cache / Object Store)'), 'RAM Working Set', 'CPU %', t('Disco no Servidor', 'Server Disk'), t('Detalhe Disco', 'Disk Breakdown')],
-            g.items.map((db) => {
-              const dp = [];
-              if ((db.diskVolumesBytes || 0) > 0) dp.push('Vols ' + fmtBytes(db.diskVolumesBytes));
-              if ((db.diskBindsBytes || 0) > 0) dp.push('Dirs ' + fmtBytes(db.diskBindsBytes));
-              if ((db.diskContainersBytes || 0) > 0) dp.push('RW ' + fmtBytes(db.diskContainersBytes));
-              return [
-                db.name + (db.environment ? ' (' + db.environment + ')' : ''),
-                fmtBytes(db.memoryBytes),
-                (db.cpuPercent ?? 0) + '%',
-                el('span', 'font-mono font-semibold text-foreground', db.diskBytes != null ? fmtBytes(db.diskBytes) : '—'),
-                dp.join(' · ') || '—'
-              ];
-            })
-          );
-          card.append(hdr, tbl);
-          groupNodes.push(card);
-        }
-        const wrap = el('div', 'space-y-3');
-        wrap.append(...groupNodes);
-        byId('storage-dbs').replaceChildren(wrap);
-      }
+      renderStorageDatabases(d);
 
       const alerts = d.alerts || [];
       const aNodes = alerts.map((a) => {
@@ -3507,6 +3618,9 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       byId('btn-fetch-logs')?.addEventListener('click', loadLogs);
       byId('log-query')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') loadLogs(); });
       byId('container-filter')?.addEventListener('input', () => { if (lastOverview) renderContainers(lastOverview); });
+      byId('storage-db-sys-filter')?.addEventListener('change', () => { if (lastOverview) renderStorageDatabases(lastOverview); });
+      byId('storage-db-svc-filter')?.addEventListener('change', () => { if (lastOverview) renderStorageDatabases(lastOverview); });
+      byId('storage-db-search')?.addEventListener('input', () => { if (lastOverview) renderStorageDatabases(lastOverview); });
 
       byId('btn-reload-uptime')?.addEventListener('click', loadUptimeAndTempo);
       byId('btn-reload-sec')?.addEventListener('click', loadSecurityLive);
