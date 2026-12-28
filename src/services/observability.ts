@@ -1415,9 +1415,10 @@ export async function getSystemDetail(slug: string) {
     const key = sanitizeContainerName(r.metric.name) + "::" + (r.metric.id || r.metric.name || "");
     let row = map.get(key);
     if (!row) {
+      const cidMatch = /([0-9a-f]{12,64})(?:\.scope)?$/i.exec(r.metric.id || "");
       row = {
         name: sanitizeContainerName(r.metric.name),
-        dockerName: r.metric.name || sanitizeContainerName(r.metric.name),
+        dockerName: cidMatch ? cidMatch[1].slice(0, 12) : (r.metric.name || sanitizeContainerName(r.metric.name)),
         environment: r.metric.environment || "—",
         project: r.metric.project || sys.slug,
         memoryBytes: null,

@@ -3503,8 +3503,8 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
             runOpsAction({ action: 'container_logs', container: targetContainer, tail: 80 }, 'Logs ' + c.name, 'sys-ops-output');
           }),
           actionButton(t('Reiniciar', 'Restart'), 'px-2 py-0.5 rounded bg-amber-600 hover:bg-amber-700 text-white text-[10px] cursor-pointer', () => {
-            const needsConfirm = /(postgres|timescale|redis|neo4j|db|minio|silo|qdrant|emqx|pgbouncer|prometheus|loki|tempo|grafana|uptime-kuma|zljexo7)/i.test(targetContainer);
-            const isStatefulDb = /(postgres|timescale|redis|neo4j|db|minio|silo|qdrant|emqx|pgbouncer)/i.test(targetContainer);
+            const needsConfirm = /(postgres|timescale|redis|neo4j|db|minio|silo|qdrant|emqx|pgbouncer|prometheus|loki|tempo|grafana|uptime-kuma|zljexo7)/i.test(c.name + ' ' + targetContainer);
+            const isStatefulDb = /(postgres|timescale|redis|neo4j|db|minio|silo|qdrant|emqx|pgbouncer)/i.test(c.name + ' ' + targetContainer);
             const promptTxt = isStatefulDb
               ? t('Container stateful/DB: executa CHECKPOINT prévio + SIGTERM gracioso (60s) e bloqueia se houver backup ativo. Confirmar reinício de "', 'Stateful/DB container: runs pre-CHECKPOINT + 60s graceful SIGTERM and blocks if backup is active. Confirm restart of "') + c.name + '"?'
               : t('Confirmar reinício de "', 'Confirm restart of "') + c.name + '"?';
