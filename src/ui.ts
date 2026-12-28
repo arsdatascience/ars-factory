@@ -387,6 +387,40 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
         <div id="sys-memory-table" class="overflow-x-auto max-h-96 overflow-y-auto scroll-slim text-xs" data-en="Loading cgroup v2 limits…">Carregando limites cgroup v2…</div>
         <pre id="sys-mem-output" class="hidden ops-output p-3 rounded-lg bg-muted/40 border border-border text-[11px] text-foreground max-h-60 overflow-y-auto"></pre>
       </div>
+
+      <!-- Per-System Analytical vCPU, Shares & cgroup v2 Governance -->
+      <div id="sys-cpu-panel" class="glass-card rounded-2xl p-4 space-y-3 border border-clinical-500/30">
+        <div class="flex flex-wrap justify-between items-center gap-2">
+          <div>
+            <h3 class="text-sm font-bold text-foreground flex items-center gap-2"><i class="fa-solid fa-microchip text-clinical-500"></i> <span data-en="Analytical vCPU, Shares & cgroup v2 Governance (System)">Governança Analítica de vCPU, Shares &amp; Limites cgroup v2 (Sistema)</span></h3>
+            <p class="text-[11px] text-muted-foreground mt-0.5" data-en="Balance 40 cores / 80 vCPUs across containers without restarts, preventing starvation and preserving host headroom.">Equilibre os 40 cores / 80 threads entre containers sem reiniciar, evitando gargalos e preservando folga do servidor.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <div id="sys-cpu-badges" class="flex flex-wrap items-center gap-1.5 text-xs"></div>
+            <button id="btn-sys-cpu-reload" type="button" data-en="Refresh vCPU" class="px-2.5 py-1 rounded-lg bg-clinical-btn hover:bg-clinical-btn-hover text-white text-xs font-semibold cursor-pointer">Atualizar vCPU</button>
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted/35 border border-border px-3 py-2 text-xs">
+          <div class="flex flex-wrap items-center gap-3">
+            <label class="inline-flex items-center gap-1.5 cursor-pointer text-foreground/90">
+              <input id="sys-cpu-dryrun" type="checkbox" checked class="rounded bg-background border-border">
+              <span data-en="Preview (Dry-Run)">Preview (Dry-Run)</span>
+            </label>
+            <label class="inline-flex items-center gap-1.5 cursor-pointer text-foreground/90">
+              <input id="sys-cpu-persist" type="checkbox" checked class="rounded bg-background border-border">
+              <span data-en="Persist in Coolify">Persistir no Coolify</span>
+            </label>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="btn-sys-cpu-cap-unlim" type="button" data-en="Cap Unlimited vCPUs" class="px-2.5 py-1 rounded-lg bg-clinical-btn hover:bg-clinical-btn-hover text-white font-semibold cursor-pointer">Limitar Sem Teto</button>
+            <button id="btn-sys-cpu-rec" type="button" data-en="Apply Ideal vCPU Profile" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold cursor-pointer">Aplicar Perfil Ideal</button>
+            <button id="btn-sys-cpu-rebalance" type="button" data-en="Rebalance Staging" class="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold cursor-pointer">Rebalancear Staging</button>
+          </div>
+        </div>
+        <div id="sys-cpu-editor-slot"></div>
+        <div id="sys-cpu-table" class="overflow-x-auto max-h-96 overflow-y-auto scroll-slim text-xs" data-en="Loading vCPU cgroup v2 limits…">Carregando limites vCPU cgroup v2…</div>
+        <pre id="sys-cpu-output" class="hidden ops-output p-3 rounded-lg bg-muted/40 border border-border text-[11px] text-foreground max-h-60 overflow-y-auto"></pre>
+      </div>
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div class="glass-card rounded-2xl p-4 space-y-3">
           <h3 class="text-sm font-bold text-foreground" data-en="Associated Restic & Coolify S3 Backups">Backups Restic &amp; Coolify S3 Associados</h3>
@@ -654,6 +688,55 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
             <div class="flex items-center gap-2">
               <button id="btn-mg-cancel" type="button" data-en="Close" class="px-3 py-1.5 rounded-lg bg-muted hover:bg-muted/80 text-foreground font-semibold">Fechar</button>
               <button id="btn-mg-apply" type="button" data-en="Apply Live Limit" class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold disabled:opacity-45 disabled:cursor-not-allowed">Aplicar Limite Ao Vivo</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Shared Inline vCPU Limit Editor Card -->
+      <div id="cg-editor-warehouse" class="hidden">
+        <div id="cg-editor-card" class="rounded-xl bg-muted/45 border border-clinical-500/45 p-3.5 space-y-3 text-xs">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h4 id="cg-edit-title" class="text-sm font-bold text-foreground font-mono">—</h4>
+              <p id="cg-edit-meta" class="text-[11px] text-muted-foreground">—</p>
+            </div>
+            <div class="flex flex-wrap gap-1.5">
+              <button id="btn-cg-preset-rec" type="button" data-en="Recommended Ideal" class="px-2 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold cursor-pointer">Ideal Recomendado</button>
+              <button id="btn-cg-preset-db" type="button" data-en="Critical DB" class="px-2 py-1 rounded bg-clinical-btn hover:bg-clinical-btn-hover text-white text-[11px] font-semibold cursor-pointer">Banco Crítico</button>
+              <button id="btn-cg-preset-ml" type="button" data-en="ML Worker" class="px-2 py-1 rounded bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-semibold cursor-pointer">Worker ML</button>
+              <button id="btn-cg-preset-api" type="button" data-en="Web / API" class="px-2 py-1 rounded bg-muted hover:bg-muted/80 border border-border text-foreground text-[11px] font-semibold cursor-pointer">Web / API</button>
+            </div>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <label class="space-y-1">
+              <span class="block text-[11px] text-muted-foreground" data-en="vCPU Limit (0.25 - 32.0)">Teto vCPU (0.25 - 32.0)</span>
+              <input id="cg-edit-cpus" type="number" min="0.25" max="32" step="0.25" class="w-full px-2.5 py-1.5 rounded bg-background border border-border text-foreground font-mono">
+            </label>
+            <label class="space-y-1">
+              <span class="block text-[11px] text-muted-foreground" data-en="CPU Shares (128 - 4096)">CPU Shares (128 - 4096)</span>
+              <input id="cg-edit-shares" type="number" min="128" max="4096" step="128" class="w-full px-2.5 py-1.5 rounded bg-background border border-border text-foreground font-mono">
+            </label>
+            <label class="space-y-1">
+              <span class="block text-[11px] text-muted-foreground" data-en="CPUset Pinning (optional, e.g. 0-19)">CPUset (opcional, ex.: 0-19)</span>
+              <input id="cg-edit-cpuset" type="text" placeholder="ex.: 0-19 ou vazio" class="w-full px-2.5 py-1.5 rounded bg-background border border-border text-foreground font-mono">
+            </label>
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <div class="flex flex-wrap items-center gap-4">
+              <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                <input id="cg-edit-persist" type="checkbox" checked class="rounded bg-background border-border">
+                <span data-en="Persist in Coolify DB (survives deploys)">Persistir no Coolify (mantém no deploy)</span>
+              </label>
+              <label class="inline-flex items-center gap-1.5 cursor-pointer text-status-warning">
+                <input id="cg-edit-allow-dep" type="checkbox">
+                <span data-en="Allow during active deploy">Permitir durante deploy ativo</span>
+              </label>
+              <span id="cg-edit-guard-hint" class="font-mono text-[11px] text-status-success">—</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <button id="btn-cg-cancel" type="button" data-en="Close" class="px-3 py-1.5 rounded-lg bg-muted hover:bg-muted/80 text-foreground font-semibold cursor-pointer">Fechar</button>
+              <button id="btn-cg-apply" type="button" data-en="Apply Live vCPU" class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer">Aplicar vCPU Ao Vivo</button>
             </div>
           </div>
         </div>
@@ -3131,6 +3214,187 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       renderMemoryContainersTable('mg-containers-table', filteredGlobalMemoryContainers(d.containers), 'mg-editor-slot', 'mg-action-output');
     }
 
+    const cgState = { system: null, editing: null, slotId: 'sys-cpu-editor-slot', outId: 'sys-cpu-output' };
+
+    function updateCpuGuardHint() {
+      const c = cgState.editing;
+      const hint = byId('cg-edit-guard-hint');
+      const applyBtn = byId('btn-cg-apply');
+      if (!c || !hint) return;
+      const cpus = Number(byId('cg-edit-cpus')?.value || 0);
+      const shares = Number(byId('cg-edit-shares')?.value || 1024);
+      const minSafe = Number(c.minSafeCpus || 0.25);
+      let blocked = false;
+      if (!Number.isFinite(cpus) || cpus < 0.25 || cpus > 32) {
+        hint.className = 'font-mono text-[11px] text-status-danger font-bold';
+        hint.textContent = t('Bloqueado: vCPU deve ficar entre 0.25 e 32', 'Blocked: vCPU must be between 0.25 and 32');
+        blocked = true;
+      } else if (cpus < minSafe) {
+        hint.className = 'font-mono text-[11px] text-status-danger font-bold';
+        hint.textContent = t('Bloqueado: abaixo do piso seguro (', 'Blocked: below safe floor (') + minSafe + ' vCPU)';
+        blocked = true;
+      } else if (!Number.isFinite(shares) || shares < 128 || shares > 4096) {
+        hint.className = 'font-mono text-[11px] text-status-danger font-bold';
+        hint.textContent = t('Bloqueado: Shares entre 128 e 4096', 'Blocked: Shares must be 128..4096');
+        blocked = true;
+      } else {
+        hint.className = 'font-mono text-[11px] text-status-success';
+        hint.textContent = t('OK: piso seguro ', 'OK: safe floor ') + minSafe + ' vCPU · Shares=' + shares;
+      }
+      if (applyBtn) applyBtn.disabled = blocked;
+    }
+
+    function closeCpuEditor() {
+      const card = byId('cg-editor-card');
+      const wh = byId('cg-editor-warehouse');
+      if (card && wh) wh.appendChild(card);
+      cgState.editing = null;
+    }
+
+    function openCpuEditor(c, slotId, outId) {
+      if (!hasDomLists || !c) return;
+      const card = byId('cg-editor-card');
+      const slot = byId(slotId);
+      if (!card || !slot) return;
+      cgState.editing = c;
+      cgState.slotId = slotId;
+      cgState.outId = outId;
+      slot.replaceChildren(card);
+
+      const curCpus = c.cpuLimitCpus > 0 ? c.cpuLimitCpus : (c.recommended?.cpus || 2);
+      byId('cg-edit-title').textContent = c.name + ' (' + c.systemSlug + ')';
+      byId('cg-edit-meta').textContent =
+        t('Papel: ', 'Role: ') + c.role + ' · ' + c.environment +
+        t(' · Uso atual: ', ' · Current usage: ') + (c.currentCpuPercent ?? 0) + '%' +
+        t(' · Throttle: ', ' · Throttle: ') + (c.throttledPercent ?? 0) + '%' +
+        ' · Coolify: ' + c.coolifyKind;
+      byId('cg-edit-cpus').value = curCpus;
+      byId('cg-edit-shares').value = c.cpuShares || 1024;
+      byId('cg-edit-cpuset').value = c.cpusetCpus || '';
+
+      const canPersist = ['application', 'standalone_pg', 'standalone_redis'].includes(c.coolifyKind);
+      const pChk = byId('cg-edit-persist');
+      if (pChk) {
+        pChk.disabled = !canPersist;
+        pChk.checked = canPersist;
+      }
+      updateCpuGuardHint();
+    }
+
+    function applyCpuPreset(kind) {
+      const c = cgState.editing;
+      if (!c) return;
+      const rec = c.recommended || { cpus: 2, cpuShares: 1024 };
+      const floor = Number(c.minSafeCpus || 0.25);
+      let cpus = Math.max(floor, rec.cpus);
+      let shares = rec.cpuShares;
+      if (kind === 'db') {
+        cpus = Math.max(floor, 6);
+        shares = 2048;
+      } else if (kind === 'ml') {
+        cpus = Math.max(floor, 4);
+        shares = 768;
+      } else if (kind === 'api') {
+        cpus = Math.max(floor, 2);
+        shares = 1280;
+      }
+      byId('cg-edit-cpus').value = cpus;
+      byId('cg-edit-shares').value = shares;
+      updateCpuGuardHint();
+    }
+
+    async function runCpuAction(endpoint, payload, label, outId) {
+      const out = byId(outId || 'sys-cpu-output');
+      if (out) {
+        out.classList.remove('hidden');
+        out.textContent = t('Executando ', 'Executing ') + label + '…';
+        try { out.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch {}
+      }
+      const res = await postJson(endpoint, payload);
+      if (out) out.textContent = formatActionResult(label, res);
+      if (currentTab === 'system' && currentSystemSlug) await loadCpuGuard(currentSystemSlug);
+      return res;
+    }
+
+    function renderSystemCpuPanel(d) {
+      if (!hasDomLists || !d || !d.containers) return;
+      const slug = currentSystemSlug;
+      const sa = (d.bySystem || []).find((x) => x.systemSlug === slug) || {
+        containersCount: d.containers.length,
+        limitedCount: d.containers.filter((c) => c.cpuLimitCpus > 0).length,
+        unlimitedCount: d.containers.filter((c) => c.cpuLimitCpus === 0 && !c.transient).length,
+        currentCpuPercent: d.containers.reduce((a, b) => a + (b.currentCpuPercent || 0), 0),
+        sumLimitCpus: d.containers.reduce((a, b) => a + (b.cpuLimitCpus || 0), 0),
+        throttledCount: d.containers.filter((c) => (c.throttledPercent || 0) >= 5).length
+      };
+      const hostVcpus = d.host?.logicalVcpus || 80;
+      byId('sys-cpu-badges')?.replaceChildren(
+        badge(sa.unlimitedCount === 0, t('Todos com teto (', 'All capped (') + sa.limitedCount + ')', t('Sem teto: ', 'Unlimited: ') + sa.unlimitedCount),
+        el('span', 'px-2 py-0.5 rounded-full text-[10px] font-mono bg-muted border border-border text-foreground', 'Uso: ' + Number(sa.currentCpuPercent || 0).toFixed(1) + '%'),
+        el('span', 'px-2 py-0.5 rounded-full text-[10px] font-mono bg-muted border border-border text-foreground', t('Teto: ', 'Cap: ') + Number(sa.sumLimitCpus || 0).toFixed(2) + ' / ' + hostVcpus + ' vCPU'),
+        el('span', 'px-2 py-0.5 rounded-full text-[10px] font-mono bg-muted border border-border ' + (sa.throttledCount > 0 ? 'text-status-warning' : 'text-muted-foreground'), 'Throttled: ' + sa.throttledCount)
+      );
+      const host = byId('sys-cpu-table');
+      if (!host) return;
+      const rows = (d.containers || []).map((c) => {
+        const unlim = !c.cpuLimitCpus || c.cpuLimitCpus === 0;
+        const nameCol = el('div', 'space-y-0.5');
+        nameCol.append(el('div', 'font-mono text-foreground font-semibold text-[11px] break-all', c.name));
+        nameCol.append(el('div', 'text-[10px] text-muted-foreground', c.role + ' · ' + c.environment + ' · ' + c.coolifyKind));
+        const limEl = unlim
+          ? badge(false, '', t('SEM LIMITE', 'UNLIMITED'))
+          : el('span', 'font-mono ' + ((c.usagePercentOfLimit || 0) >= 85 ? 'text-status-danger font-bold' : 'text-foreground'), c.cpuLimitCpus + ' vCPU (' + (c.usagePercentOfLimit ?? 0) + '%)');
+        const thCls = (c.throttledPercent || 0) >= 10 ? 'text-status-danger font-bold' : ((c.throttledPercent || 0) >= 3 ? 'text-status-warning' : 'text-muted-foreground');
+        const thEl = el('span', 'font-mono text-[11px] ' + thCls, (c.throttledPercent ?? 0) + '% · PSI:' + (c.psiSomeAvg10 ?? 0) + '%');
+        const rec = c.recommended || {};
+        const recTxt = c.transient ? t('Efêmero', 'Transient') : (rec.cpus + ' vCPU · S:' + rec.cpuShares);
+        const acts = el('div', 'flex gap-1.5');
+        if (!c.transient) {
+          acts.append(
+            actionButton(t('Ajustar', 'Tune'), 'px-2 py-0.5 rounded bg-clinical-btn hover:bg-clinical-btn-hover text-white text-[10px] font-semibold cursor-pointer', () => {
+              openCpuEditor(c, 'sys-cpu-editor-slot', 'sys-cpu-output');
+            }),
+            actionButton('Ideal', 'px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-semibold cursor-pointer', () => {
+              if (!confirmDangerous(t('Aplicar perfil vCPU ideal em "', 'Apply ideal vCPU profile on "') + c.name + '": ' + rec.cpus + ' vCPU, shares=' + rec.cpuShares + '?')) return;
+              runCpuAction('/api/v1/ops/cpu-guard/update', {
+                container: c.name,
+                cpus: Math.max(rec.cpus, c.minSafeCpus || 0.25),
+                cpuShares: rec.cpuShares,
+                persistCoolify: true,
+                confirm: 'CONFIRMAR'
+              }, 'Ideal vCPU ' + c.name, 'sys-cpu-output');
+            })
+          );
+        }
+        return [
+          nameCol,
+          el('span', 'font-mono text-[11px] ' + ((c.currentCpuPercent || 0) >= 100 ? 'text-status-warning font-bold' : 'text-foreground'), (c.currentCpuPercent ?? 0) + '%'),
+          limEl,
+          el('span', 'font-mono text-muted-foreground', String(c.cpuShares || 1024)),
+          thEl,
+          el('span', 'font-mono text-[10px] text-muted-foreground', c.cpusetCpus || c.cpusetEffective || 'all'),
+          el('span', 'font-mono text-[10px] text-clinical-600 dark:text-clinical-500', recTxt),
+          acts
+        ];
+      });
+      host.replaceChildren(simpleTable(
+        ['Container', 'CPU %', t('Teto vCPU', 'vCPU Limit'), 'Shares', 'Throttle / PSI', 'CPUset', t('Perfil Ideal', 'Ideal Profile'), t('Ação', 'Action')],
+        rows
+      ));
+    }
+
+    async function loadCpuGuard(systemSlug) {
+      if (!hasDomLists || !systemSlug) return;
+      try {
+        const res = await getJson('/api/v1/ops/cpu-guard?system=' + encodeURIComponent(systemSlug));
+        if (!res || !res.available) return;
+        cgState.system = res;
+        renderSystemCpuPanel(res);
+      } catch {
+        // ignore
+      }
+    }
+
     async function loadMemoryGuard(systemSlug) {
       if (!hasDomLists) return;
       try {
@@ -3312,7 +3576,8 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       try {
         const [d] = await Promise.all([
           getJson('/api/v1/observability/systems/' + encodeURIComponent(slug)),
-          loadMemoryGuard(slug)
+          loadMemoryGuard(slug),
+          loadCpuGuard(slug)
         ]);
         lastSystemDetail = d;
         renderSystemDetail(d);
@@ -3906,6 +4171,53 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
           allowDuringDeploy
         }, t('Esvaziar Swap Analítico', 'Analytical Swap Drain'), 'mg-action-output');
       });
+
+      // Analytical vCPU Governance controls
+      byId('btn-sys-cpu-reload')?.addEventListener('click', () => { if (currentSystemSlug) loadCpuGuard(currentSystemSlug); });
+      byId('btn-cg-preset-rec')?.addEventListener('click', () => applyCpuPreset('rec'));
+      byId('btn-cg-preset-db')?.addEventListener('click', () => applyCpuPreset('db'));
+      byId('btn-cg-preset-ml')?.addEventListener('click', () => applyCpuPreset('ml'));
+      byId('btn-cg-preset-api')?.addEventListener('click', () => applyCpuPreset('api'));
+      byId('cg-edit-cpus')?.addEventListener('input', updateCpuGuardHint);
+      byId('cg-edit-shares')?.addEventListener('input', updateCpuGuardHint);
+      byId('btn-cg-cancel')?.addEventListener('click', closeCpuEditor);
+      byId('btn-cg-apply')?.addEventListener('click', () => {
+        const c = cgState.editing;
+        if (!c) return;
+        const cpus = Number(byId('cg-edit-cpus')?.value || 0);
+        const cpuShares = Number(byId('cg-edit-shares')?.value || 1024);
+        const cpusetCpus = (byId('cg-edit-cpuset')?.value || '').trim();
+        const persistCoolify = Boolean(byId('cg-edit-persist')?.checked);
+        const allowDuringDeploy = Boolean(byId('cg-edit-allow-dep')?.checked);
+        if (!confirmDangerous(t('Aplicar limite vCPU ao vivo em "', 'Apply live vCPU limit to "') + c.name + '": ' + cpus + ' vCPU, shares=' + cpuShares + '?')) return;
+        runCpuAction('/api/v1/ops/cpu-guard/update', {
+          container: c.name,
+          cpus,
+          cpuShares,
+          cpusetCpus,
+          persistCoolify,
+          allowDuringDeploy,
+          confirm: 'CONFIRMAR'
+        }, t('Ajustar vCPU ', 'Tune vCPU ') + c.name, cgState.outId);
+      });
+      function bindCpuBatch(btnId, mode) {
+        byId(btnId)?.addEventListener('click', () => {
+          if (!currentSystemSlug) return;
+          const dryRun = Boolean(byId('sys-cpu-dryrun')?.checked);
+          const persistCoolify = Boolean(byId('sys-cpu-persist')?.checked);
+          if (!dryRun && !confirmDangerous(t('Confirmar ajuste vCPU em lote [', 'Confirm batch vCPU profile [') + mode + t('] em "', '] on "') + currentSystemSlug + '"?')) return;
+          runCpuAction('/api/v1/ops/cpu-guard/system-profile', {
+            systemSlug: currentSystemSlug,
+            mode,
+            dryRun,
+            persistCoolify,
+            ...(dryRun ? {} : { confirm: 'CONFIRMAR' })
+          }, (dryRun ? 'Preview vCPU ' : 'Aplicar vCPU ') + mode + ' (' + currentSystemSlug + ')', 'sys-cpu-output');
+        });
+      }
+      bindCpuBatch('btn-sys-cpu-cap-unlim', 'cap_unlimited');
+      bindCpuBatch('btn-sys-cpu-rec', 'recommended');
+      bindCpuBatch('btn-sys-cpu-rebalance', 'rebalance_staging');
     }
 
     byId('new-task')?.addEventListener('click', () => submitDemo('tasks', t('Nome da tarefa de demonstração', 'Demo task name')));

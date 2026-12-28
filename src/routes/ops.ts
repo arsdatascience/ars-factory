@@ -8,6 +8,7 @@ import {
   getPersistenceSummary,
   getWorkspacePreferences,
   listActiveBlacklistedIps,
+  listCpuPolicies,
   listMemoryPolicies,
   listRecentSecurityEvents,
   parseDurationToExpiresAt,
@@ -16,6 +17,7 @@ import {
   saveWorkspacePreferences,
   syncBlacklistBan,
   syncBlacklistUnban,
+  upsertCpuPolicy,
   upsertGuardPolicy,
   upsertMemoryPolicy
 } from "../services/persistence.js";
@@ -631,4 +633,139 @@ opsRoutes.post("/api/v1/ops/memory-guard/swap-flush", async (c) => {
 
   if (!agentRes.available) return c.json({ error: agentRes.error || "Ops agent unavailable", ok: false }, 503);
   return c.json(agentRes.data ?? { ok }, agentRes.status as 200 | 400 | 409 | 500);
+});
+
+const CPUSET_RE = /^(\d+(-\d+)?(,\d+(-\d+)?)*)?$/;
+
+const cpuUpdateSchema = z.object({
+  container: z.string().regex(CONTAINER_RE),
+  cpus: z.number().min(0.25).max(32),
+  cpuShares: z.number().int().min(128).max(4096).default(1024),
+  cpusetCpus: z.string().max(64).regex(CPUSET_RE).optional().default(""),
+  persistCoolify: z.boolean().default(true),
+  allowDuringDeploy: z.boolean().default(false),
+  forceBelowFloor: z.boolean().default(false),
+  confirm: z.literal("CONFIRMAR")
+});
+
+const cpuSystemProfileSchema = z.object({
+  systemSlug: z.string().regex(/^[a-z0-9-]{2,40}$/),
+  mode: z.enum(["cap_unlimited", "recommended", "rebalance_staging"]),
+  dryRun: z.boolean().default(true),
+  persistCoolify: z.boolean().default(true),
+  allowDuringDeploy: z.boolean().default(false),
+  confirm: z.string().max(16).optional()
+}).refine((d) => d.dryRun || d.confirm === "CONFIRMAR", { message: "Explicit CONFIRMAR required when dryRun=false" });
+
+opsRoutes.get("/api/v1/ops/cpu-guard", async (c) => {
+  const sysParam = c.req.query("system")?.trim();
+  if (sysParam && !getSystemDefinition(sysParam)) {
+    return c.json({ error: "Unknown system slug" }, 400);
+  }
+  const qs = sysParam ? `?system=${encodeURIComponent(sysParam)}` : "";
+  const res = await callOpsAgent(`/v1/ops/cpu-guard${qs}`, { timeoutMs: 25000 });
+  if (!res.available) {
+    return c.json({ error: res.error || "Ops agent unavailable", available: false }, 503);
+  }
+  return c.json({ available: true, ...(res.data as Record<string, unknown>) });
+});
+
+opsRoutes.get("/api/v1/ops/cpu-policies", async (c) => {
+  const sysParam = c.req.query("system")?.trim();
+  if (sysParam && !getSystemDefinition(sysParam)) {
+    return c.json({ error: "Unknown system slug" }, 400);
+  }
+  return c.json({ items: await listCpuPolicies(sysParam) });
+});
+
+opsRoutes.post("/api/v1/ops/cpu-guard/update", async (c) => {
+  const raw = await c.req.json();
+  const parsed = cpuUpdateSchema.safeParse(raw);
+  if (!parsed.success) return c.json({ error: "Invalid container vCPU adjustment payload" }, 400);
+
+  const body = parsed.data;
+  const actorIp = clientIpFromHeaders((name) => c.req.header(name));
+  const agentRes = await callOpsAgent<{ ok?: boolean; stdout?: string; error?: string }>(
+    "/v1/ops/cpu-guard/update",
+    { method: "POST", body, timeoutMs: 25000 }
+  );
+
+  const ok = agentRes.available && agentRes.status === 200 && agentRes.data?.ok !== false;
+  await recordOpsAudit({
+    category: "ops",
+    action: "cpu_container_update",
+    target: `${body.container} (${body.cpus} vCPU / shares=${body.cpuShares})`,
+    actorIp,
+    confirmProvided: true,
+    ok,
+    statusCode: agentRes.status,
+    durationMs: 0,
+    params: { ...body, confirm: undefined },
+    outputExcerpt: [agentRes.data?.stdout, agentRes.data?.error, agentRes.error].filter(Boolean).join("\n").slice(0, 4000)
+  });
+
+  if (ok) {
+    await Promise.all([
+      upsertCpuPolicy({
+        containerName: body.container,
+        cpus: body.cpus,
+        cpuShares: body.cpuShares,
+        cpusetCpus: body.cpusetCpus || null,
+        source: "manual"
+      }),
+      recordMonitoringLog({
+        level: "INFO",
+        source: "ars-cpu-guard",
+        message: agentRes.data?.stdout || `Updated ${body.container} -> ${body.cpus} vCPU`,
+        metadata: { ...body, confirm: undefined }
+      })
+    ]);
+  }
+
+  if (!agentRes.available) return c.json({ error: agentRes.error || "Ops agent unavailable", ok: false }, 503);
+  return c.json(agentRes.data ?? { ok }, agentRes.status as 200 | 400 | 404 | 409 | 500);
+});
+
+opsRoutes.post("/api/v1/ops/cpu-guard/system-profile", async (c) => {
+  const raw = await c.req.json();
+  const parsed = cpuSystemProfileSchema.safeParse(raw);
+  if (!parsed.success) return c.json({ error: "Invalid system vCPU profile payload" }, 400);
+
+  const body = parsed.data;
+  if (body.systemSlug !== "all" && !getSystemDefinition(body.systemSlug)) {
+    return c.json({ error: "Unknown system slug" }, 400);
+  }
+
+  const actorIp = clientIpFromHeaders((name) => c.req.header(name));
+  const agentRes = await callOpsAgent<{ ok?: boolean; stdout?: string; error?: string; applied?: number }>(
+    "/v1/ops/cpu-guard/system-profile",
+    { method: "POST", body, timeoutMs: 65000 }
+  );
+
+  const ok = agentRes.available && (agentRes.status === 200 || agentRes.status === 207) && agentRes.data?.ok !== false;
+  if (!body.dryRun) {
+    await recordOpsAudit({
+      category: "ops",
+      action: "cpu_system_profile",
+      target: `${body.systemSlug} (${body.mode})`,
+      actorIp,
+      confirmProvided: true,
+      ok,
+      statusCode: agentRes.status,
+      durationMs: 0,
+      params: { ...body, confirm: undefined },
+      outputExcerpt: [agentRes.data?.stdout, agentRes.data?.error, agentRes.error].filter(Boolean).join("\n").slice(0, 4000)
+    });
+    if (ok) {
+      await recordMonitoringLog({
+        level: "INFO",
+        source: "ars-cpu-guard",
+        project: body.systemSlug,
+        message: `Batch vCPU profile ${body.mode} applied to ${body.systemSlug} (${agentRes.data?.applied ?? 0} containers)`
+      });
+    }
+  }
+
+  if (!agentRes.available) return c.json({ error: agentRes.error || "Ops agent unavailable", ok: false }, 503);
+  return c.json(agentRes.data ?? { ok }, agentRes.status as 200 | 207 | 400 | 409 | 500);
 });

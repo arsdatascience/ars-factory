@@ -39,6 +39,18 @@ export interface MemoryPolicyRow {
   updatedAt: string;
 }
 
+export interface CpuPolicyRow {
+  containerName: string;
+  systemSlug: string;
+  coolifyKind: string | null;
+  coolifyUuid: string | null;
+  cpus: number;
+  cpuShares: number;
+  cpusetCpus: string | null;
+  source: string;
+  updatedAt: string;
+}
+
 export interface SecurityThreatEventRow {
   id: number;
   timestamp: string;
@@ -278,6 +290,75 @@ export async function listMemoryPolicies(systemSlug?: string): Promise<MemoryPol
   }
 }
 
+export async function upsertCpuPolicy(entry: {
+  containerName: string;
+  systemSlug?: string;
+  coolifyKind?: string | null;
+  coolifyUuid?: string | null;
+  cpus: number;
+  cpuShares: number;
+  cpusetCpus?: string | null;
+  source?: string;
+}): Promise<void> {
+  if (!pool) return;
+  try {
+    await pool.query(
+      `INSERT INTO cpu_guard_policies
+       (container_name, system_slug, coolify_kind, coolify_uuid, cpus, cpu_shares, cpuset_cpus, source, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW())
+       ON CONFLICT (container_name) DO UPDATE SET
+         system_slug = EXCLUDED.system_slug,
+         coolify_kind = COALESCE(EXCLUDED.coolify_kind, cpu_guard_policies.coolify_kind),
+         coolify_uuid = COALESCE(EXCLUDED.coolify_uuid, cpu_guard_policies.coolify_uuid),
+         cpus = EXCLUDED.cpus,
+         cpu_shares = EXCLUDED.cpu_shares,
+         cpuset_cpus = EXCLUDED.cpuset_cpus,
+         source = EXCLUDED.source,
+         updated_at = NOW()`,
+      [
+        clip(entry.containerName, 128),
+        clip(entry.systemSlug, 64, "coolify-core"),
+        entry.coolifyKind ? clip(entry.coolifyKind, 32) : null,
+        entry.coolifyUuid ? clip(entry.coolifyUuid, 64) : null,
+        Number(entry.cpus.toFixed(2)),
+        Math.round(entry.cpuShares),
+        entry.cpusetCpus ? clip(entry.cpusetCpus, 64) : null,
+        clip(entry.source, 32, "manual")
+      ]
+    );
+  } catch (err) {
+    logger.warn({ err, container: entry.containerName }, "Failed to upsert cpu_guard_policies");
+  }
+}
+
+export async function listCpuPolicies(systemSlug?: string): Promise<CpuPolicyRow[]> {
+  if (!pool) return [];
+  try {
+    const params: unknown[] = [];
+    const where = systemSlug ? (params.push(systemSlug), "WHERE system_slug = $1") : "";
+    const { rows } = await pool.query<CpuPolicyRow>(
+      `SELECT container_name AS "containerName",
+              system_slug AS "systemSlug",
+              coolify_kind AS "coolifyKind",
+              coolify_uuid AS "coolifyUuid",
+              cpus::float8 AS "cpus",
+              cpu_shares AS "cpuShares",
+              cpuset_cpus AS "cpusetCpus",
+              source,
+              updated_at AS "updatedAt"
+       FROM cpu_guard_policies
+       ${where}
+       ORDER BY system_slug, container_name
+       LIMIT 400`,
+      params
+    );
+    return rows;
+  } catch (err) {
+    logger.warn({ err }, "Failed to list cpu_guard_policies");
+    return [];
+  }
+}
+
 export async function recordSecurityThreatEvent(entry: {
   eventType: string;
   sourceIp: string;
@@ -502,6 +583,7 @@ export async function getPersistenceSummary(): Promise<{
       "ops_audit_log",
       "guard_policies",
       "memory_guard_policies",
+      "cpu_guard_policies",
       "workspace_preferences",
       "monitoring_logs",
       "security_threat_events",
