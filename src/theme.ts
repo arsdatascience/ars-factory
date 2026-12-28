@@ -171,8 +171,16 @@ export const PALETTES: PaletteSpec[] = [
 
 export const FAVICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
   <rect width="64" height="64" rx="16" fill="#044066"/>
-  <path d="M20 14c0 12 24 12 24 24s-24 12-24 24M44 14c0 12-24 12-24 24s24 12 24 24" stroke="#38bdf8" stroke-width="3.5" stroke-linecap="round"/>
-  <path d="M23 20h18M23 32h18M23 44h18" stroke="#d1b585" stroke-width="2.5" stroke-linecap="round"/>
+  <circle cx="32" cy="32" r="20" stroke="#38bdf8" stroke-width="2.5" stroke-dasharray="6 4" opacity="0.7"/>
+  <rect x="20" y="20" width="24" height="10" rx="3" stroke="#38bdf8" stroke-width="2.5" fill="#0b5582"/>
+  <rect x="20" y="34" width="24" height="10" rx="3" stroke="#38bdf8" stroke-width="2.5" fill="#0b5582"/>
+  <circle cx="25.5" cy="25" r="2" fill="#d1b585"/>
+  <circle cx="25.5" cy="39" r="2" fill="#34d399"/>
+  <path d="M31 25h8M31 39h8" stroke="#e0f2fe" stroke-width="2.2" stroke-linecap="round"/>
+  <circle cx="32" cy="12" r="2.5" fill="#d1b585"/>
+  <circle cx="32" cy="52" r="2.5" fill="#d1b585"/>
+  <circle cx="12" cy="32" r="2.5" fill="#38bdf8"/>
+  <circle cx="52" cy="32" r="2.5" fill="#38bdf8"/>
 </svg>`;
 
 export function renderPrePaintScript(nonce: string): string {
@@ -200,16 +208,48 @@ export function renderPalettePickerMarkup(): string {
 
 export const SIDEBAR_WATERMARK_SVG = `<div aria-hidden="true" class="pointer-events-none select-none absolute inset-0 overflow-hidden text-clinical-500 opacity-[0.07] dark:opacity-[0.10]">
   <svg viewBox="0 0 280 760" preserveAspectRatio="xMidYMid slice" class="w-full h-full" fill="none">
-    <path d="M54 20 C226 110 226 230 140 310 C54 390 54 510 226 600 C246 640 226 700 140 740" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
-    <path d="M226 20 C54 110 54 230 140 310 C226 390 226 510 54 600 C34 640 54 700 140 740" stroke="currentColor" stroke-width="3" stroke-linecap="round" opacity="0.75"/>
-    <g opacity="0.85">
-      <line x1="78" y1="70" x2="202" y2="70" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-      <line x1="168" y1="130" x2="112" y2="130" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-      <line x1="90" y1="610" x2="190" y2="610" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-      <line x1="110" y1="670" x2="170" y2="670" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-      <circle cx="140" cy="310" r="54" stroke="currentColor" stroke-width="1.8" stroke-dasharray="5 5"/>
-      <circle cx="140" cy="310" r="24" stroke="currentColor" stroke-width="2"/>
-      <circle cx="140" cy="310" r="6" fill="currentColor"/>
+    <!-- Subtle infrastructure grid lines -->
+    <g opacity="0.45" stroke="currentColor" stroke-width="1">
+      <line x1="40" y1="0" x2="40" y2="760" stroke-dasharray="4 8"/>
+      <line x1="140" y1="0" x2="140" y2="760" stroke-dasharray="4 8"/>
+      <line x1="240" y1="0" x2="240" y2="760" stroke-dasharray="4 8"/>
+      <line x1="0" y1="180" x2="280" y2="180" stroke-dasharray="4 8"/>
+      <line x1="0" y1="580" x2="280" y2="580" stroke-dasharray="4 8"/>
+    </g>
+    <!-- Top server rack / cluster nodes -->
+    <g stroke="currentColor" stroke-width="2">
+      <rect x="64" y="48" width="152" height="30" rx="6"/>
+      <circle cx="82" cy="63" r="3" fill="currentColor"/>
+      <line x1="96" y1="63" x2="196" y2="63" stroke-linecap="round"/>
+      <rect x="64" y="90" width="152" height="30" rx="6"/>
+      <circle cx="82" cy="105" r="3" fill="currentColor"/>
+      <line x1="96" y1="105" x2="180" y2="105" stroke-linecap="round"/>
+      <path d="M140 120 v46" stroke-linecap="round"/>
+    </g>
+    <!-- Central 360° Mission Control radar & topology -->
+    <g stroke="currentColor">
+      <circle cx="140" cy="340" r="108" stroke-width="1.5" stroke-dasharray="6 6" opacity="0.7"/>
+      <circle cx="140" cy="340" r="74" stroke-width="2"/>
+      <circle cx="140" cy="340" r="40" stroke-width="1.8" stroke-dasharray="4 4"/>
+      <polygon points="140,312 164,326 164,354 140,368 116,354 116,326" stroke-width="2.2"/>
+      <circle cx="140" cy="340" r="6" fill="currentColor"/>
+      <!-- Satellite system nodes connected to hub -->
+      <line x1="140" y1="232" x2="140" y2="266" stroke-width="1.8"/>
+      <line x1="140" y1="414" x2="140" y2="448" stroke-width="1.8"/>
+      <line x1="32" y1="340" x2="66" y2="340" stroke-width="1.8"/>
+      <line x1="214" y1="340" x2="248" y2="340" stroke-width="1.8"/>
+      <circle cx="140" cy="224" r="8" stroke-width="2"/>
+      <circle cx="140" cy="456" r="8" stroke-width="2"/>
+      <circle cx="24" cy="340" r="8" stroke-width="2"/>
+      <circle cx="256" cy="340" r="8" stroke-width="2"/>
+    </g>
+    <!-- Bottom telemetry & control bus -->
+    <g stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M140 464 v56 l-52 36 v48"/>
+      <path d="M140 520 l52 36 v48"/>
+      <path d="M36 660 H82 L102 630 L124 686 L146 644 L168 672 L192 660 H244"/>
+      <circle cx="88" cy="604" r="5" fill="currentColor"/>
+      <circle cx="192" cy="604" r="5" fill="currentColor"/>
     </g>
   </svg>
 </div>`;
