@@ -909,6 +909,7 @@ async function computeObservabilityOverview() {
       description: sys.description,
       descriptionEn: sys.descriptionEn ?? sys.description,
       category: sys.category,
+      projects: sys.projects,
       grafanaUrl: sys.grafanaPath ? `${config.observability.grafanaPublicUrl}${sys.grafanaPath}` : null,
       containers: agg.count,
       memoryBytes: agg.memoryBytes,

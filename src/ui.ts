@@ -2324,6 +2324,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       });
       byId('sec-hermes').replaceChildren(...(hNodes.length ? hNodes : [el('p', 'text-muted-foreground', t('Sem métricas Hermes.', 'No Hermes metrics.'))]));
 
+      renderSecSystemFocusCard();
       renderSecurityEvents();
     }
 
@@ -2401,12 +2402,16 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       const pqc = lastSecLive?.pqcStatus || {};
       const edge = pqc.edge || {};
       const zt = pqc.zeroTrust || {};
-      const isAios = sys === 'aios-ars';
+      const isAios = sys === 'aios-ars-matraix';
+      const allProbes = lastOverview?.platforms?.probes || [];
+      const sysProbes = allProbes.filter((pr) => secMatchSystem((pr.target || '') + ' ' + (pr.system || '') + ' ' + (pr.name || ''), sys));
+      const probesUp = sysProbes.filter((pr) => pr.up).length;
+      const projLabel = (s.projects && s.projects.length) ? s.projects.join(', ') : sys;
       kpiRow.append(
-        kpiCard(t('Containers Ativos', 'Active Containers'), String(s.runningContainers ?? s.containersCount ?? '—'), (s.projects || []).join(', ') || sys, 'text-clinical-600 dark:text-clinical-500'),
-        kpiCard(t('Túnel & TLS PQC', 'Tunnel & TLS PQC'), edge.cloudflaredPqc ? 'ML-KEM-768' : 'OFF', edge.traefikTls13 ? 'Traefik TLS 1.3' : 'TLS 1.2', edge.cloudflaredPqc ? 'text-status-success' : 'text-status-warning'),
-        kpiCard(t('Sondas HTTP/SSL', 'HTTP/SSL Probes'), String((s.probesUp ?? 0) + ' / ' + (s.probesTotal ?? 0)), t('Monitoramento Blackbox', 'Blackbox probes'), (s.probesTotal && s.probesUp === s.probesTotal) ? 'text-status-success' : 'text-status-warning'),
-        kpiCard(t('Isolamento & Backup', 'Isolation & Backup'), isAios ? (zt.sandboxIsolated ? 'Sandbox + Qdrant 403' : 'Parcial') : 'Edge + DOCKER_EXT_GUARD', 'Restic AES-256 + R2', 'text-status-success')
+        kpiCard(t('Containers Ativos', 'Active Containers'), String(s.containers ?? 0), projLabel + ' · ' + fmtBytes(s.memoryBytes), 'text-clinical-600 dark:text-clinical-500'),
+        kpiCard(t('Túnel & TLS PQC', 'Tunnel & TLS PQC'), edge.cloudflaredPqc ? 'ML-KEM-768 (' + (edge.pqcPercent ?? 0) + '%)' : 'OFF', edge.traefikTls13 ? 'Traefik TLS 1.3' : 'TLS 1.2', edge.cloudflaredPqc ? 'text-status-success' : 'text-status-warning'),
+        kpiCard(t('Sondas HTTP/SSL', 'HTTP/SSL Probes'), sysProbes.length ? (probesUp + ' / ' + sysProbes.length) : t('Sem sonda HTTP', 'No HTTP probe'), t('Monitoramento Blackbox', 'Blackbox probes'), (!sysProbes.length || probesUp === sysProbes.length) ? 'text-status-success' : 'text-status-warning'),
+        kpiCard(t('Isolamento & Backup', 'Isolation & Backup'), isAios ? (zt.sandboxIsolated ? 'Sandboxes + Qdrant 403' : 'Parcial') : 'Edge + DOCKER_EXT_GUARD', 'Restic AES-256 + R2 (' + (s.backupsCount ?? 0) + ')', 'text-status-success')
       );
       card.replaceChildren(hdr, kpiRow);
     }
@@ -3099,13 +3104,13 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       byId('sec-pqc-systems')?.replaceChildren(simpleTable(
         [t('Sistema', 'System'), 'Containers', t('Borda Túnel PQC', 'PQC Tunnel Edge'), 'Traefik TLS 1.3', t('Backup Restic R2', 'Restic R2 Backup'), t('Isolamento / Rede', 'Isolation / Network'), 'Status'],
         sysList.map((s) => {
-          const isAios = s.slug === 'aios-ars';
+          const isAios = s.slug === 'aios-ars-matraix';
           const isoTxt = isAios
             ? (zt.sandboxIsolated && zt.previewIsolated ? t('Sandboxes + Qdrant 403', 'Sandboxes + Qdrant 403') : t('Parcial', 'Partial'))
             : t('Borda Cloudflare + DOCKER_EXT_GUARD', 'Cloudflare Edge + DOCKER_EXT_GUARD');
           return [
             el('span', 'font-semibold text-foreground', en ? (s.nameEn || s.name) : s.name),
-            String(s.runningContainers ?? s.containersCount ?? '—'),
+            String(s.containers ?? 0),
             edge.cloudflaredPqc ? 'X25519MLKEM768' : 'OFF',
             edge.traefikTls13 ? 'VersionTLS13' : 'TLS 1.2',
             'AES-256 + TLS 1.3',
