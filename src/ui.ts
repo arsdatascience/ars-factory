@@ -1014,6 +1014,20 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       <div id="sec-kpis" class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3.5"></div>
       <div id="sec-pqc-badges" class="flex flex-wrap items-center gap-1.5 text-xs"></div>
 
+      <!-- Global System Filter + Focused Monitoring Sub-Tabs inside /visoes/soc-seguranca -->
+      <div class="glass-card rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2 border border-clinical-500/35 text-xs">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="font-bold text-foreground flex items-center gap-1.5"><i class="fa-solid fa-filter text-clinical-500"></i> <span data-en="Filter by System (All Sub-tabs):">Filtrar por Sistema (Todas as Abas):</span></span>
+          <select id="sec-sys-filter" class="px-3 py-1.5 rounded-lg bg-background border border-border text-foreground font-semibold">
+            <option value="all" data-en="All Systems (Global Server)">Todos os Sistemas (Servidor Global)</option>
+            ${systemOptionsHtml}
+          </select>
+        </div>
+        <span id="sec-sys-filter-badge" class="font-mono text-[11px] text-muted-foreground" data-en="Scope: Entire EVEO Server (12 systems)">Escopo: Servidor EVEO Global (12 sistemas)</span>
+      </div>
+
+      <div id="sec-sys-focus-card" class="hidden glass-card rounded-2xl p-4 space-y-3 border border-clinical-500/45"></div>
+
       <!-- Focused Monitoring Sub-Tabs inside /visoes/soc-seguranca -->
       <div class="flex flex-wrap items-center gap-2 border-b border-border pb-2.5">
         <button id="btn-sec-subtab-global" type="button" class="px-3.5 py-1.5 rounded-xl bg-clinical-btn text-white text-xs font-bold cursor-pointer inline-flex items-center gap-1.5">
@@ -2344,10 +2358,64 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       return parsed;
     }
 
+    function getSecSystemFilter() {
+      return byId('sec-sys-filter')?.value || 'all';
+    }
+
+    function secMatchSystem(text, sys) {
+      if (!sys || sys === 'all') return true;
+      const hay = String(text || '').toLowerCase();
+      const sysObj = (lastOverview?.systems || []).find((x) => x.slug === sys);
+      const tokens = [sys, ...(sysObj?.projects || []), sysObj?.name || '']
+        .map((t) => String(t || '').toLowerCase().trim())
+        .filter((t) => t.length >= 3);
+      return tokens.some((tok) => hay.includes(tok));
+    }
+
+    function renderSecSystemFocusCard() {
+      const card = byId('sec-sys-focus-card');
+      const badgeEl = byId('sec-sys-filter-badge');
+      if (!card) return;
+      const sys = getSecSystemFilter();
+      if (sys === 'all') {
+        card.classList.add('hidden');
+        if (badgeEl) badgeEl.textContent = t('Escopo: Servidor EVEO Global (12 sistemas)', 'Scope: Entire EVEO Server (12 systems)');
+        return;
+      }
+      const s = (lastOverview?.systems || []).find((x) => x.slug === sys);
+      if (!s) {
+        card.classList.add('hidden');
+        return;
+      }
+      const en = getLang() === 'en';
+      const sysName = en ? (s.nameEn || s.name) : s.name;
+      if (badgeEl) badgeEl.textContent = t('Escopo filtrado: ', 'Filtered scope: ') + sysName + ' (' + sys + ')';
+      card.classList.remove('hidden');
+
+      const hdr = el('div', 'flex flex-wrap items-center justify-between gap-2');
+      hdr.append(
+        el('div', 'text-sm font-bold text-foreground flex items-center gap-2', sysName + ' · ' + t('Postura Individual de Segurança & Zero Trust', 'Individual Security & Zero Trust Posture')),
+        actionButton(t('Abrir Página do Sistema →', 'Open System Page →'), 'px-2.5 py-1 rounded-lg bg-clinical-btn hover:bg-clinical-btn-hover text-white text-xs font-semibold cursor-pointer', () => openSystem(sys, true))
+      );
+      const kpiRow = el('div', 'grid grid-cols-2 md:grid-cols-4 gap-3');
+      const pqc = lastSecLive?.pqcStatus || {};
+      const edge = pqc.edge || {};
+      const zt = pqc.zeroTrust || {};
+      const isAios = sys === 'aios-ars';
+      kpiRow.append(
+        kpiCard(t('Containers Ativos', 'Active Containers'), String(s.runningContainers ?? s.containersCount ?? '—'), (s.projects || []).join(', ') || sys, 'text-clinical-600 dark:text-clinical-500'),
+        kpiCard(t('Túnel & TLS PQC', 'Tunnel & TLS PQC'), edge.cloudflaredPqc ? 'ML-KEM-768' : 'OFF', edge.traefikTls13 ? 'Traefik TLS 1.3' : 'TLS 1.2', edge.cloudflaredPqc ? 'text-status-success' : 'text-status-warning'),
+        kpiCard(t('Sondas HTTP/SSL', 'HTTP/SSL Probes'), String((s.probesUp ?? 0) + ' / ' + (s.probesTotal ?? 0)), t('Monitoramento Blackbox', 'Blackbox probes'), (s.probesTotal && s.probesUp === s.probesTotal) ? 'text-status-success' : 'text-status-warning'),
+        kpiCard(t('Isolamento & Backup', 'Isolation & Backup'), isAios ? (zt.sandboxIsolated ? 'Sandbox + Qdrant 403' : 'Parcial') : 'Edge + DOCKER_EXT_GUARD', 'Restic AES-256 + R2', 'text-status-success')
+      );
+      card.replaceChildren(hdr, kpiRow);
+    }
+
     function renderSecurityEvents() {
       const box = byId('sec-events');
       if (!box) return;
       const loc = localeCode();
+      const sysFilter = getSecSystemFilter();
       const s = lastOverview?.security || {};
       const promEvents = [
         ...(s.summary || []).map((x) => ({ label: t('Resumo: ', 'Summary: ') + x.label, detail: x.detail || '', when: '', value: x.value })),
@@ -2373,6 +2441,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
         const sig = (ev.when || '') + '|' + (ev.detail || ev.label || '');
         if (seen.has(sig)) continue;
         seen.add(sig);
+        if (sysFilter !== 'all' && !secMatchSystem((ev.label || '') + ' ' + (ev.detail || ''), sysFilter)) continue;
         combined.push(ev);
       }
       const evNodes = combined.slice(0, 45).map((e) => {
@@ -3024,10 +3093,11 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
         : [el('p', 'text-muted-foreground', t('Nenhuma regra encontrada.', 'No rules found.'))]
       ));
 
-      const sysList = (lastOverview?.systems || []);
+      const sysFilter = getSecSystemFilter();
+      const sysList = (lastOverview?.systems || []).filter((s) => sysFilter === 'all' || s.slug === sysFilter);
       const en = getLang() === 'en';
       byId('sec-pqc-systems')?.replaceChildren(simpleTable(
-        [t('Sistema', 'System'), t('Borda Túnel PQC', 'PQC Tunnel Edge'), 'Traefik TLS 1.3', t('Backup Restic R2', 'Restic R2 Backup'), t('Isolamento / Rede', 'Isolation / Network'), 'Status'],
+        [t('Sistema', 'System'), 'Containers', t('Borda Túnel PQC', 'PQC Tunnel Edge'), 'Traefik TLS 1.3', t('Backup Restic R2', 'Restic R2 Backup'), t('Isolamento / Rede', 'Isolation / Network'), 'Status'],
         sysList.map((s) => {
           const isAios = s.slug === 'aios-ars';
           const isoTxt = isAios
@@ -3035,6 +3105,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
             : t('Borda Cloudflare + DOCKER_EXT_GUARD', 'Cloudflare Edge + DOCKER_EXT_GUARD');
           return [
             el('span', 'font-semibold text-foreground', en ? (s.nameEn || s.name) : s.name),
+            String(s.runningContainers ?? s.containersCount ?? '—'),
             edge.cloudflaredPqc ? 'X25519MLKEM768' : 'OFF',
             edge.traefikTls13 ? 'VersionTLS13' : 'TLS 1.2',
             'AES-256 + TLS 1.3',
@@ -3043,6 +3114,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
           ];
         })
       ));
+      renderSecSystemFocusCard();
     }
 
     function renderSecurityLive(res) {
@@ -3112,7 +3184,10 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
         byId('sec-crowdsec-live').replaceChildren(...(csNodes.length ? csNodes : [el('p', 'text-muted-foreground', t('Nenhum banimento local ou bloqueio recente.', 'No local bans or recent firewall blocks.'))]));
       }
 
-      const secLogNodes = (res.logs || []).map((entry) => {
+      const sysFilter = getSecSystemFilter();
+      const secLogNodes = (res.logs || [])
+        .filter((entry) => sysFilter === 'all' || secMatchSystem((entry.container || '') + ' ' + (entry.line || ''), sysFilter))
+        .map((entry) => {
         const row = el('div', 'px-2.5 py-1.5 rounded log-row-' + (entry.level === 'error' ? 'error' : entry.level === 'warn' ? 'warn' : 'info'));
         const meta = el('div', 'flex gap-2 text-[10px] text-muted-foreground');
         meta.append(el('span', 'text-muted-foreground', entry.ts.replace('T', ' ').slice(0, 19)), el('span', 'text-status-danger', entry.container));
@@ -5042,6 +5117,11 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
         }
       }
       byId('btn-sec-subtab-global')?.addEventListener('click', () => setSecSubtab('global'));
+      byId('sec-sys-filter')?.addEventListener('change', () => {
+        renderSecSystemFocusCard();
+        if (lastSecLive) renderSecurityLive(lastSecLive);
+        else renderSecurityEvents();
+      });
       byId('btn-sec-subtab-threats')?.addEventListener('click', () => setSecSubtab('threats'));
       byId('btn-sec-subtab-pqc')?.addEventListener('click', () => setSecSubtab('pqc'));
       byId('btn-sec-subtab-vpn')?.addEventListener('click', () => setSecSubtab('vpn'));
