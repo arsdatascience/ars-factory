@@ -60,6 +60,15 @@ const securityActionSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("sec_accept_baseline"),
     confirm: z.literal("CONFIRMAR")
+  }),
+  z.object({
+    action: z.literal("wg_restart")
+  }),
+  z.object({
+    action: z.literal("wg_add_peer"),
+    peerName: z.string().regex(/^[A-Za-z0-9_-]{2,24}$/),
+    mode: z.enum(["split", "full"]).default("split"),
+    confirm: z.literal("CONFIRMAR")
   })
 ]);
 
@@ -162,8 +171,9 @@ opsRoutes.get("/api/v1/observability/persistence", async (c) => {
 });
 
 opsRoutes.get("/api/v1/security/live", async (c) => {
-  const [agentRes, securityLogs, audit, persistedEvents, blacklistedIps] = await Promise.all([
+  const [agentRes, pqcRes, securityLogs, audit, persistedEvents, blacklistedIps] = await Promise.all([
     callOpsAgent("/v1/security/status", { timeoutMs: 12000 }),
+    callOpsAgent("/v1/ops/pqc-status", { timeoutMs: 8000 }),
     getSecurityLogs(30),
     listOpsAudit(25),
     listRecentSecurityEvents(45),
@@ -173,6 +183,7 @@ opsRoutes.get("/api/v1/security/live", async (c) => {
     available: agentRes.available,
     error: agentRes.error,
     live: agentRes.data ?? null,
+    pqcStatus: pqcRes.available ? pqcRes.data : null,
     logs: securityLogs,
     audit: audit.filter((a) => a.category === "security"),
     persistedEvents,

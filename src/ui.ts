@@ -765,6 +765,38 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       </div>
       <div id="sec-kpis" class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3.5"></div>
 
+      <!-- 360° PQC, Zero Trust & WireGuard VPN Posture -->
+      <div class="glass-card rounded-2xl p-4 space-y-3 border border-clinical-500/30">
+        <div class="flex flex-wrap justify-between items-center gap-2">
+          <div>
+            <h3 class="text-sm font-bold text-foreground flex items-center gap-2"><i class="fa-solid fa-key text-clinical-500"></i> <span data-en="360° PQC Cryptography, Zero Trust & WireGuard VPN">Criptografia Pós-Quântica (PQC), Zero Trust &amp; VPN WireGuard 360°</span></h3>
+            <p class="text-[11px] text-muted-foreground mt-0.5" data-en="Live verification of Cloudflare/Traefik ML-KEM, OpenSSH sntrup761, UFW Deny-by-Default, Docker isolation and WireGuard PSK.">Verificação ao vivo de ML-KEM na borda, OpenSSH sntrup761, UFW Deny-by-Default, isolamento Docker e WireGuard com PSK.</p>
+          </div>
+          <div id="sec-pqc-badges" class="flex flex-wrap items-center gap-1.5 text-xs"></div>
+        </div>
+        <div class="grid grid-cols-1 xl:grid-cols-12 gap-4">
+          <div class="xl:col-span-6 space-y-2">
+            <div class="text-xs font-semibold text-muted-foreground uppercase tracking-wider" data-en="Cryptographic & Zero Trust Matrix">Matriz Criptográfica &amp; Zero Trust</div>
+            <div id="sec-pqc-matrix" class="overflow-x-auto"></div>
+          </div>
+          <div class="xl:col-span-6 space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="text-xs font-semibold text-muted-foreground uppercase tracking-wider" data-en="WireGuard VPN (wg0 · :51820/udp · PQC PSK)">VPN WireGuard (wg0 · :51820/udp · PSK PQC)</div>
+              <button id="btn-wg-restart" type="button" data-en="Restart wg0" class="px-2.5 py-1 rounded-lg border border-border bg-background hover:bg-muted text-foreground text-[11px] font-semibold cursor-pointer">Reiniciar wg0</button>
+            </div>
+            <div id="sec-wg-peers" class="overflow-x-auto"></div>
+            <div class="flex flex-wrap items-center gap-2 pt-1 text-xs">
+              <input id="wg-peer-name" type="text" maxlength="24" placeholder="nome-dispositivo (ex.: notebook)" data-en-placeholder="device-name (e.g. laptop)" class="px-2.5 py-1.5 rounded-lg bg-background border border-border text-foreground font-mono flex-1 min-w-[160px]">
+              <select id="wg-peer-mode" class="px-2.5 py-1.5 rounded-lg bg-background border border-border text-foreground">
+                <option value="split" data-en="Split-Tunnel (Admin EVEO)">Split-Tunnel (Admin EVEO)</option>
+                <option value="full" data-en="Full-Tunnel (All Traffic)">Full-Tunnel (Todo Tráfego)</option>
+              </select>
+              <button id="btn-wg-add-peer" type="button" data-en="Generate Peer + PSK" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold cursor-pointer">Gerar Peer + PSK</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <!-- Active Cybersecurity Controls -->
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div class="glass-card rounded-2xl p-4 space-y-3">
@@ -823,7 +855,10 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
           <div id="sec-crowdsec-live" class="space-y-1.5 max-h-72 overflow-y-auto scroll-slim text-xs"></div>
         </div>
         <div class="glass-card rounded-2xl p-4 space-y-2">
-          <h3 class="text-sm font-bold text-foreground" data-en="SOC Streams in Loki (SSH Auth / Fail2ban / HTTP 401-5xx)">Streams SOC no Loki (SSH Auth / Fail2ban / HTTP 401-5xx)</h3>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-sm font-bold text-foreground" data-en="SOC Streams in Loki (SSH Auth / Fail2ban / HTTP 401-5xx)">Streams SOC no Loki (SSH Auth / Fail2ban / HTTP 401-5xx)</h3>
+            <button id="btn-export-sec-loki" type="button" class="px-2.5 py-1 rounded-lg border border-border bg-background hover:bg-muted text-foreground text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"><i class="fa-solid fa-download"></i> <span data-en="Export">Exportar</span></button>
+          </div>
           <div id="sec-loki-logs" class="space-y-1 max-h-72 overflow-y-auto scroll-slim font-mono text-[11px]"></div>
         </div>
       </div>
@@ -1718,9 +1753,13 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       if (out) {
         out.classList.remove('hidden');
         out.textContent = t('Executando ', 'Executing ') + label + '…';
+        try { out.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch {}
       }
       const res = await postJson('/api/v1/security/actions', payload);
-      if (out) out.textContent = formatActionResult(label, res);
+      if (out) {
+        out.textContent = formatActionResult(label, res);
+        try { out.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch {}
+      }
       await loadSecurityLive();
       return res;
     }
@@ -2595,8 +2634,69 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       }
     }
 
+    function renderPqcAndWireGuard(p) {
+      if (!hasDomLists || !p) return;
+      const ssh = p.ssh || {};
+      const edge = p.edge || {};
+      const wg = p.wireguard || {};
+      const zt = p.zeroTrust || {};
+      const peers = wg.peers || [];
+
+      byId('sec-pqc-badges')?.replaceChildren(
+        badge(Boolean(ssh.pqc), 'SSH PQC: sntrup761', 'SSH PQC: OFF'),
+        badge(Boolean(edge.cloudflaredPqc), 'Cloudflared PQC: ON', 'Cloudflared PQC: OFF'),
+        badge(Boolean(edge.traefikTls13 && edge.traefikPqcCurve), 'Traefik TLS 1.3 + ML-KEM', 'Traefik TLS 1.2'),
+        badge(Boolean(ssh.denyAnywhere), 'SSH Deny-by-Default', 'SSH Anywhere'),
+        badge(Boolean(wg.up), 'WireGuard wg0: UP', 'WireGuard: DOWN'),
+        badge(Boolean(zt.qdrantRoutesBlocked && zt.sandboxIsolated && zt.previewIsolated), 'Zero Trust Docker: OK', 'Docker: Parcial')
+      );
+
+      byId('sec-pqc-matrix')?.replaceChildren(simpleTable(
+        [t('Camada / Controle', 'Layer / Control'), t('Configuração Ativa', 'Active Configuration'), 'Status'],
+        [
+          [
+            t('Túnel Cloudflare PQC', 'Cloudflare PQC Tunnel'),
+            el('span', 'break-words', 'TUNNEL_POST_QUANTUM=true · X25519MLKEM768'),
+            badge(Boolean(edge.cloudflaredPqc), 'PQC ATIVO', 'INATIVO')
+          ],
+          [
+            'Traefik Edge TLS',
+            el('span', 'break-words', 'minVersion: VersionTLS13 · X25519MLKEM768 (' + (edge.pqcPercent ?? 0) + '% amostra)'),
+            badge(Boolean(edge.traefikTls13 && edge.traefikPqcCurve), 'TLS 1.3 PQC', 'VERIFICAR')
+          ],
+          [
+            'SSH Admin (2247/tcp)',
+            el('span', 'break-words', (ssh.kex || '—').split(',')[0] + ' · ' + (ssh.allowRules || []).length + ' regra(s) UFW'),
+            badge(Boolean(ssh.pqc && ssh.denyAnywhere), 'PQC + RESTRITO', 'REVISAR')
+          ],
+          [
+            t('Isolamento Sandboxes', 'Sandbox Isolation'),
+            el('span', 'break-words', 'aios-sandbox-net + aios-preview-net (sem bridge coolify)'),
+            badge(Boolean(zt.sandboxIsolated && zt.previewIsolated), 'ISOLADO', 'COMPARTILHADO')
+          ],
+          [
+            'Qdrant *.sslip.io',
+            el('span', 'break-words', t('Bloqueio HTTP/HTTPS 403 no proxy', 'HTTP/HTTPS 403 proxy block')),
+            badge(Boolean(zt.qdrantRoutesBlocked), '403 BLOQ.', 'EXPOSTO')
+          ]
+        ]
+      ));
+
+      byId('sec-wg-peers')?.replaceChildren(simpleTable(
+        ['Peer (PublicKey)', 'PSK PQC', 'AllowedIPs', 'Endpoint', 'RX / TX'],
+        peers.map((pr) => [
+          el('span', 'font-mono text-[11px]', pr.publicKey),
+          badge(Boolean(pr.presharedKey), 'PSK 256b', 'NO PSK'),
+          pr.allowedIps,
+          pr.endpoint || '—',
+          fmtBytes(pr.rxBytes) + ' / ' + fmtBytes(pr.txBytes)
+        ])
+      ));
+    }
+
     function renderSecurityLive(res) {
       if (!hasDomLists || !res) return;
+      if (res.pqcStatus) renderPqcAndWireGuard(res.pqcStatus);
       const loc = localeCode();
       if (!res.available || !res.live) {
         byId('sec-live-summary').textContent = t('Ops-agent indisponível: ', 'Ops-agent unavailable: ') + (res.error || t('verifique OPS_AGENT_TOKEN', 'check OPS_AGENT_TOKEN'));
@@ -4017,6 +4117,28 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       byId('btn-sec-accept')?.addEventListener('click', () => {
         if (!confirmDangerous(t('Aceitar a nova linha de base de arquivos/portas/containers (--aceitar)?', 'Accept new files/ports/containers baseline (--aceitar)?'))) return;
         runSecurityAction({ action: 'sec_accept_baseline', confirm: 'CONFIRMAR' }, t('Aceitar Baseline SOC', 'Accept SOC Baseline'));
+      });
+      byId('btn-wg-restart')?.addEventListener('click', () => {
+        if (!confirmDangerous(t('Reiniciar interface WireGuard wg0?', 'Restart WireGuard interface wg0?'))) return;
+        runSecurityAction({ action: 'wg_restart' }, t('Reiniciar WireGuard wg0', 'Restart WireGuard wg0'));
+      });
+      byId('btn-wg-add-peer')?.addEventListener('click', () => {
+        const peerName = (byId('wg-peer-name')?.value || '').trim();
+        const mode = byId('wg-peer-mode')?.value === 'full' ? 'full' : 'split';
+        if (!/^[A-Za-z0-9_-]{2,24}$/.test(peerName)) {
+          const out = byId('sec-action-output');
+          if (out) { out.classList.remove('hidden'); out.textContent = t('Informe um nome válido (2-24 chars: letras, números, - ou _).', 'Enter a valid peer name (2-24 chars: letters, digits, - or _).'); }
+          return;
+        }
+        if (!confirmDangerous(t('Gerar novo peer WireGuard "', 'Generate new WireGuard peer "') + peerName + '" (' + mode + ') com PresharedKey 256-bit?')) return;
+        runSecurityAction({ action: 'wg_add_peer', peerName, mode, confirm: 'CONFIRMAR' }, 'WireGuard Add Peer ' + peerName);
+      });
+      byId('btn-export-sec-loki')?.addEventListener('click', () => {
+        const items = lastSecLive?.logs || [];
+        const text = items.length
+          ? items.map((e) => '[' + (e.ts || '') + '] [' + (e.level || 'info') + '] [' + (e.container || '') + '] ' + (e.line || '')).join('\\n')
+          : (byId('sec-loki-logs')?.textContent || '');
+        downloadTextFile('soc-loki-' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-') + '.log', text);
       });
 
       // Remediation & backup controls
