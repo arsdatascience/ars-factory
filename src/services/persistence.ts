@@ -921,3 +921,140 @@ export async function startPersistenceCollector(signal: AbortSignal): Promise<vo
     await delay(300_000, undefined, { signal }).catch(() => {});
   }
 }
+
+export interface TeamTaskRow {
+  id: number;
+  title: string;
+  description: string;
+  systemSlug: string;
+  taskType: string;
+  priority: string;
+  status: string;
+  assignee: string;
+  slaHours: number;
+  dueAt: string;
+  blockedReason: string;
+  sourceRef: string;
+  createdAt: string;
+  updatedAt: string;
+  completedAt: string | null;
+}
+
+export async function listTeamTasks(systemSlug?: string): Promise<TeamTaskRow[]> {
+  if (!pool) return [];
+  try {
+    const params: unknown[] = [];
+    const where = systemSlug ? (params.push(systemSlug), "WHERE system_slug = $1") : "";
+    const res = await pool.query<TeamTaskRow>(
+      `SELECT id, title, description, system_slug AS "systemSlug", task_type AS "taskType",
+              priority, status, assignee, sla_hours AS "slaHours",
+              due_at::text AS "dueAt", blocked_reason AS "blockedReason",
+              source_ref AS "sourceRef", created_at::text AS "createdAt",
+              updated_at::text AS "updatedAt", completed_at::text AS "completedAt"
+       FROM team_tasks ${where}
+       ORDER BY CASE status WHEN 'blocked' THEN 1 WHEN 'in_progress' THEN 2 WHEN 'qa' THEN 3 WHEN 'ready' THEN 4 WHEN 'triage' THEN 5 ELSE 6 END,
+                priority ASC, due_at ASC, id DESC
+       LIMIT 300`,
+      params
+    );
+    return res.rows;
+  } catch (err) {
+    logger.warn({ err }, "Failed to list team_tasks");
+    return [];
+  }
+}
+
+export async function createTeamTask(entry: {
+  title: string;
+  description?: string;
+  systemSlug?: string;
+  taskType?: string;
+  priority?: string;
+  status?: string;
+  assignee?: string;
+  slaHours?: number;
+  blockedReason?: string;
+  sourceRef?: string;
+}): Promise<TeamTaskRow | null> {
+  if (!pool) return null;
+  const slaHours = Math.min(Math.max(Math.round(entry.slaHours ?? 24), 1), 720);
+  const status = entry.status || "triage";
+  const res = await pool.query<TeamTaskRow>(
+    `INSERT INTO team_tasks
+     (title, description, system_slug, task_type, priority, status, assignee, sla_hours, due_at, blocked_reason, source_ref, completed_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW() + ($8 || ' hours')::interval, $9, $10, CASE WHEN $6 = 'done' THEN NOW() ELSE NULL END)
+     RETURNING id, title, description, system_slug AS "systemSlug", task_type AS "taskType",
+               priority, status, assignee, sla_hours AS "slaHours",
+               due_at::text AS "dueAt", blocked_reason AS "blockedReason",
+               source_ref AS "sourceRef", created_at::text AS "createdAt",
+               updated_at::text AS "updatedAt", completed_at::text AS "completedAt"`,
+    [
+      clip(entry.title, 180),
+      clip(entry.description, 2000, ""),
+      clip(entry.systemSlug, 64, "coolify-core"),
+      clip(entry.taskType, 24, "dev"),
+      clip(entry.priority, 8, "P2"),
+      clip(status, 24, "triage"),
+      clip(entry.assignee, 80, "Não atribuído"),
+      slaHours,
+      clip(entry.blockedReason, 400, ""),
+      clip(entry.sourceRef, 200, "")
+    ]
+  );
+  return res.rows[0] ?? null;
+}
+
+export async function updateTeamTask(
+  id: number,
+  patch: {
+    title?: string;
+    description?: string;
+    systemSlug?: string;
+    taskType?: string;
+    priority?: string;
+    status?: string;
+    assignee?: string;
+    blockedReason?: string;
+  }
+): Promise<TeamTaskRow | null> {
+  if (!pool) return null;
+  const res = await pool.query<TeamTaskRow>(
+    `UPDATE team_tasks SET
+       title = COALESCE($2, title),
+       description = COALESCE($3, description),
+       system_slug = COALESCE($4, system_slug),
+       task_type = COALESCE($5, task_type),
+       priority = COALESCE($6, priority),
+       status = COALESCE($7, status),
+       assignee = COALESCE($8, assignee),
+       blocked_reason = COALESCE($9, blocked_reason),
+       completed_at = CASE WHEN $7 = 'done' AND completed_at IS NULL THEN NOW()
+                           WHEN $7 IS NOT NULL AND $7 <> 'done' THEN NULL
+                           ELSE completed_at END,
+       updated_at = NOW()
+     WHERE id = $1
+     RETURNING id, title, description, system_slug AS "systemSlug", task_type AS "taskType",
+               priority, status, assignee, sla_hours AS "slaHours",
+               due_at::text AS "dueAt", blocked_reason AS "blockedReason",
+               source_ref AS "sourceRef", created_at::text AS "createdAt",
+               updated_at::text AS "updatedAt", completed_at::text AS "completedAt"`,
+    [
+      id,
+      patch.title !== undefined ? clip(patch.title, 180) : null,
+      patch.description !== undefined ? clip(patch.description, 2000, "") : null,
+      patch.systemSlug !== undefined ? clip(patch.systemSlug, 64, "coolify-core") : null,
+      patch.taskType !== undefined ? clip(patch.taskType, 24, "dev") : null,
+      patch.priority !== undefined ? clip(patch.priority, 8, "P2") : null,
+      patch.status !== undefined ? clip(patch.status, 24, "triage") : null,
+      patch.assignee !== undefined ? clip(patch.assignee, 80, "Não atribuído") : null,
+      patch.blockedReason !== undefined ? clip(patch.blockedReason, 400, "") : null
+    ]
+  );
+  return res.rows[0] ?? null;
+}
+
+export async function deleteTeamTask(id: number): Promise<boolean> {
+  if (!pool) return false;
+  const res = await pool.query(`DELETE FROM team_tasks WHERE id = $1`, [id]);
+  return (res.rowCount ?? 0) > 0;
+}

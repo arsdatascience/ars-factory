@@ -85,6 +85,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
             <div class="px-1 text-[11px] font-bold uppercase tracking-wider text-muted-foreground" data-en="Observability">Observabilidade</div>
             <button type="button" class="tab-btn active" data-tab="overview" data-path="/visoes/visao-360"><span class="flex items-center gap-2 min-w-0"><i class="fa-solid fa-compass shrink-0 text-clinical-500"></i><span class="truncate" data-en="360° Overview">Visão 360°</span></span></button>
             <button type="button" class="tab-btn" data-tab="governance-360" data-path="/visoes/governanca-sistemica"><span class="flex items-center gap-2 min-w-0"><i class="fa-solid fa-sliders shrink-0 text-clinical-500"></i><span class="truncate" data-en="Systemic Governance 360°">Governança Sistêmica 360°</span></span></button>
+            <button type="button" class="tab-btn" data-tab="team-ops" data-path="/visoes/operacao-equipe"><span class="flex items-center gap-2 min-w-0"><i class="fa-solid fa-list-check shrink-0 text-clinical-500"></i><span class="truncate" data-en="Tasks & Activity Radar">Tarefas &amp; Radar 360°</span></span></button>
             <button type="button" class="tab-btn" data-tab="systems" data-path="/sistemas"><span class="flex items-center gap-2 min-w-0"><i class="fa-solid fa-sitemap shrink-0"></i><span class="truncate" data-en="Systems (${SYSTEM_DEFINITIONS.length})">Sistemas (${SYSTEM_DEFINITIONS.length})</span></span></button>
             <button type="button" class="tab-btn" data-tab="incidents" data-path="/visoes/hermes-alerts"><span class="flex items-center gap-2 min-w-0"><i class="fa-solid fa-triangle-exclamation shrink-0 text-status-warning"></i><span class="truncate" data-en="Incidents & Fixes">Incidentes &amp; Correções</span></span><span id="nav-alert-badge" class="hidden px-1.5 py-0.5 rounded-full text-[10px] bg-status-danger/15 text-status-danger font-mono font-bold shrink-0">0</span></button>
             <button type="button" class="tab-btn" data-tab="security" data-path="/visoes/soc-seguranca"><span class="flex items-center gap-2 min-w-0"><i class="fa-solid fa-shield-halved shrink-0 text-status-danger"></i><span class="truncate" data-en="SOC & Security">SOC &amp; Segurança</span></span></button>
@@ -187,6 +188,93 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
 
       <!-- Main Content -->
       <main id="main-content" class="flex-1 space-y-5">
+
+    <!-- ================= TAB: TAREFAS & RADAR 360° ================= -->
+    <section id="tab-team-ops" class="tab-panel hidden space-y-5">
+      <div class="flex flex-wrap justify-between items-center gap-2">
+        <div>
+          <h2 class="text-base font-bold text-foreground flex items-center gap-2"><i class="fa-solid fa-list-check text-clinical-500"></i> <span data-en="Team Tasks, SLA & Coolify / IDE / Terminal Radar">Tarefas da Equipe, SLA &amp; Radar Coolify / IDEs / Terminais</span></h2>
+          <p class="text-[11px] text-muted-foreground mt-0.5" data-en="Dev & Support task control (Kanban, SLA, WIP, Systems) + real-time Coolify logins, activity_log, SSH/IDE sessions, and sudo commands.">Controle de tarefas Dev &amp; Suporte (Kanban, Fila SLA, Carga WIP, Sistemas) + monitoramento ao vivo de logins Coolify, alterações, IDEs, terminais e agentes.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <span id="tops-updated-at" class="text-[11px] font-mono text-muted-foreground">—</span>
+          <button id="btn-tops-reload" type="button" data-en="Refresh Tasks & Radar" class="px-3 py-1.5 rounded-lg bg-clinical-btn hover:bg-clinical-btn-hover text-white text-xs font-semibold cursor-pointer"><i class="fa-solid fa-rotate mr-1"></i> Atualizar Tudo</button>
+        </div>
+      </div>
+
+      <div id="tops-kpis" class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3.5"></div>
+
+      <!-- Quick Task Creation -->
+      <div class="glass-card rounded-2xl p-4 space-y-3 border border-clinical-500/35 text-xs">
+        <div class="flex items-center justify-between">
+          <h3 class="text-sm font-bold text-foreground flex items-center gap-2"><i class="fa-solid fa-plus-circle text-clinical-500"></i> <span data-en="New Task / Support Ticket">Nova Tarefa / Chamado</span></h3>
+          <span id="tops-form-status" class="font-mono text-[11px] text-muted-foreground"></span>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-6 gap-2.5">
+          <input id="tops-new-title" type="text" placeholder="Título da tarefa ou chamado…" class="md:col-span-2 px-3 py-1.5 rounded-lg bg-background border border-border text-foreground">
+          <select id="tops-new-system" class="px-2.5 py-1.5 rounded-lg bg-background border border-border text-foreground">
+            <option value="coolify-core">coolify-core</option>
+            ${systemOptionsHtml}
+          </select>
+          <select id="tops-new-type" class="px-2.5 py-1.5 rounded-lg bg-background border border-border text-foreground">
+            <option value="dev">Dev / Feature</option>
+            <option value="support">Suporte N1/N2</option>
+            <option value="bug">Bug / Incidente</option>
+            <option value="infra">Infra / Segurança</option>
+          </select>
+          <select id="tops-new-prio" class="px-2.5 py-1.5 rounded-lg bg-background border border-border text-foreground">
+            <option value="P0">P0 · Crítico</option>
+            <option value="P1">P1 · Alto</option>
+            <option value="P2" selected>P2 · Normal</option>
+            <option value="P3">P3 · Baixo</option>
+          </select>
+          <input id="tops-new-assignee" type="text" placeholder="Responsável (ex: Denis, Agente)" value="Denis" class="px-2.5 py-1.5 rounded-lg bg-background border border-border text-foreground">
+        </div>
+        <div class="flex flex-wrap items-center gap-2.5">
+          <input id="tops-new-desc" type="text" placeholder="Descrição curta, contexto ou link de PR/deploy (opcional)…" class="flex-1 min-w-[220px] px-3 py-1.5 rounded-lg bg-background border border-border text-foreground">
+          <label class="inline-flex items-center gap-1.5 text-muted-foreground">SLA (h):
+            <input id="tops-new-sla" type="number" min="1" max="720" value="24" class="w-16 px-2 py-1.5 rounded-lg bg-background border border-border text-foreground font-mono">
+          </label>
+          <button id="btn-tops-create" type="button" class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold cursor-pointer"><i class="fa-solid fa-plus mr-1"></i> Criar Tarefa</button>
+        </div>
+      </div>
+
+      <!-- Sub-navigation & Filters -->
+      <div class="glass-card rounded-2xl p-4 space-y-4 border border-clinical-500/35">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
+          <div class="flex flex-wrap gap-1.5 text-xs">
+            <button type="button" class="tops-sub-btn px-3 py-1.5 rounded-lg font-semibold bg-clinical-btn text-white cursor-pointer" data-tops-sub="kanban">Kanban</button>
+            <button type="button" class="tops-sub-btn px-3 py-1.5 rounded-lg font-semibold bg-muted text-foreground hover:bg-muted/80 cursor-pointer" data-tops-sub="sla">Fila SLA &amp; Suporte</button>
+            <button type="button" class="tops-sub-btn px-3 py-1.5 rounded-lg font-semibold bg-muted text-foreground hover:bg-muted/80 cursor-pointer" data-tops-sub="workload">Por Responsável (WIP)</button>
+            <button type="button" class="tops-sub-btn px-3 py-1.5 rounded-lg font-semibold bg-muted text-foreground hover:bg-muted/80 cursor-pointer" data-tops-sub="systems">Por Sistema</button>
+            <button type="button" class="tops-sub-btn px-3 py-1.5 rounded-lg font-semibold bg-muted text-foreground hover:bg-muted/80 cursor-pointer" data-tops-sub="radar">Radar Coolify, IDEs &amp; Terminais</button>
+            <button type="button" class="tops-sub-btn px-3 py-1.5 rounded-lg font-semibold bg-muted text-foreground hover:bg-muted/80 cursor-pointer" data-tops-sub="audit">Auditoria &amp; Entregas</button>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            <input id="tops-filter" type="text" placeholder="Filtrar tarefa ou responsável…" class="px-2.5 py-1.5 rounded-lg bg-background border border-border text-foreground w-48">
+            <select id="tops-sys-filter" class="px-2.5 py-1.5 rounded-lg bg-background border border-border text-foreground">
+              <option value="all">Todos os Sistemas</option>
+              <option value="coolify-core">coolify-core</option>
+              ${systemOptionsHtml}
+            </select>
+            <select id="tops-type-filter" class="px-2.5 py-1.5 rounded-lg bg-background border border-border text-foreground">
+              <option value="all">Todos os Tipos</option>
+              <option value="dev">Dev</option>
+              <option value="support">Suporte</option>
+              <option value="bug">Bug</option>
+              <option value="infra">Infra</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="tops-view-kanban" class="tops-sub-pane"></div>
+        <div id="tops-view-sla" class="tops-sub-pane hidden overflow-x-auto"></div>
+        <div id="tops-view-workload" class="tops-sub-pane hidden space-y-4"></div>
+        <div id="tops-view-systems" class="tops-sub-pane hidden space-y-4"></div>
+        <div id="tops-view-radar" class="tops-sub-pane hidden space-y-4"></div>
+        <div id="tops-view-audit" class="tops-sub-pane hidden space-y-4"></div>
+      </div>
+    </section>
 
     <!-- ================= TAB: GOVERNANÇA SISTÊMICA 360° ================= -->
     <section id="tab-governance-360" class="tab-panel hidden space-y-5">
@@ -1408,6 +1496,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
     const TAB_META = {
       overview: ['Visão 360°', 'Resumo executivo em tempo real da nuvem EVEO, containers, backups R2 e defesa SOC', '360° Overview', 'Real-time executive summary of EVEO Cloud, containers, R2 backups, and SOC defense'],
       'governance-360': ['Governança Sistêmica 360°', 'Controle unificado em tempo real de CPU, Memória/Swap e Rede QoS por sistema, serviço e container', 'Systemic Governance 360°', 'Unified real-time control plane for CPU, Memory/Swap, and Network QoS across all systems and containers'],
+      'team-ops': ['Tarefas & Radar 360°', 'Controle de tarefas Dev & Suporte (Kanban, SLA, WIP, Sistemas) + Radar Coolify, IDEs, terminais e agentes', 'Team Tasks & Activity Radar', 'Dev & Support task control (Kanban, SLA, WIP, Systems) + Coolify, IDE, terminal, and agent radar'],
       systems: ['Sistemas em Produção', 'Inventário unificado dos 12 projetos e stacks em operação na EVEO', 'Production Systems', 'Unified inventory of all 12 projects and active stacks running on EVEO'],
       system: ['Detalhe do Sistema', 'Containers, logs recentes, saúde HTTP e backups dedicados do sistema', 'System Detail', 'Containers, recent logs, HTTP health, and system-dedicated backups'],
       incidents: ['Incidentes & Correções', 'Guardião Hermes, containers anômalos, reinício seguro de serviços systemd e trilha de auditoria', 'Incidents & Remediation', 'Hermes Guardian, anomalous containers, safe systemd service restart, and audit trail'],
@@ -3866,6 +3955,219 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       renderCpuContainersTable('cg-containers-table', filteredGlobalCpuContainers(d.containers), 'cg-editor-slot', 'cg-action-output', true);
     }
 
+    const topsState = { tasks: [], summary: {}, radar: null, sub: 'kanban' };
+    const TOPS_STATUSES = [
+      { id: 'triage', label: 'Triagem' },
+      { id: 'ready', label: 'Priorizado' },
+      { id: 'in_progress', label: 'Em Execução' },
+      { id: 'qa', label: 'QA / Revisão' },
+      { id: 'blocked', label: 'Bloqueado' },
+      { id: 'done', label: 'Concluído' }
+    ];
+
+    function setTopsSubTab(sub) {
+      topsState.sub = sub;
+      document.querySelectorAll('.tops-sub-btn').forEach((btn) => {
+        const active = btn.dataset.topsSub === sub;
+        btn.className = 'tops-sub-btn px-3 py-1.5 rounded-lg font-semibold cursor-pointer ' + (active ? 'bg-clinical-btn text-white' : 'bg-muted text-foreground hover:bg-muted/80');
+      });
+      ['kanban', 'sla', 'workload', 'systems', 'radar', 'audit'].forEach((k) => {
+        const pane = byId('tops-view-' + k);
+        if (pane) pane.classList.toggle('hidden', k !== sub);
+      });
+    }
+
+    function filteredTeamTasks() {
+      const q = (byId('tops-filter')?.value || '').trim().toLowerCase();
+      const sys = byId('tops-sys-filter')?.value || 'all';
+      const typ = byId('tops-type-filter')?.value || 'all';
+      return (topsState.tasks || []).filter((item) => {
+        if (sys !== 'all' && item.systemSlug !== sys) return false;
+        if (typ !== 'all' && item.taskType !== typ) return false;
+        if (q && !(item.title + ' ' + item.assignee + ' ' + item.systemSlug + ' ' + (item.description || '')).toLowerCase().includes(q)) return false;
+        return true;
+      });
+    }
+
+    function slaStatusBadge(item) {
+      if (item.status === 'done') return badge(true, 'CONCLUÍDA', '');
+      const remMs = Date.parse(item.dueAt) - Date.now();
+      const remH = Math.round(remMs / 3600000);
+      if (remMs < 0) return el('span', 'px-2 py-0.5 rounded-full text-[10px] font-mono bg-status-danger/15 text-status-danger font-bold', 'SLA VENCIDO (' + Math.abs(remH) + 'h)');
+      if (remMs <= 4 * 3600000) return el('span', 'px-2 py-0.5 rounded-full text-[10px] font-mono bg-status-warning/15 text-status-warning font-bold', 'SLA ' + remH + 'h');
+      return el('span', 'px-2 py-0.5 rounded-full text-[10px] font-mono bg-muted border border-border text-muted-foreground', 'SLA ' + remH + 'h');
+    }
+
+    async function patchTeamTask(id, patch) {
+      await fetch('/api/v1/ops/team-tasks/' + id, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(patch)
+      });
+      await loadTeamOps();
+    }
+
+    async function removeTeamTask(id) {
+      if (!confirmDangerous('Excluir tarefa #' + id + '?')) return;
+      await fetch('/api/v1/ops/team-tasks/' + id, { method: 'DELETE' });
+      await loadTeamOps();
+    }
+
+    function renderTeamOpsAll() {
+      if (!hasDomLists) return;
+      const tasks = filteredTeamTasks();
+      const sum = topsState.summary || {};
+      const r = topsState.radar || {};
+
+      byId('tops-kpis')?.replaceChildren(
+        kpiCard('Em Execução', String(sum.inProgress ?? 0), 'Abertas: ' + (sum.open ?? 0), 'text-clinical-600 dark:text-clinical-500'),
+        kpiCard('Bloqueadas', String(sum.blocked ?? 0), 'Requer desbloqueio', (sum.blocked ?? 0) > 0 ? 'text-status-danger' : 'text-status-success'),
+        kpiCard('SLA em Risco / Venc.', String(sum.slaRisk ?? 0), 'Prazo <= 4h ou vencido', (sum.slaRisk ?? 0) > 0 ? 'text-status-warning' : 'text-status-success'),
+        kpiCard('Sessões Coolify', String((r.coolifySessions || []).length), 'Tokens API: ' + (r.coolifyTokens || []).length, 'text-clinical-600 dark:text-clinical-500'),
+        kpiCard('SSH / IDEs / Agentes', String((r.activeSessions || []).length), 'Logins SSH recentes: ' + (r.sshLogins || []).length, 'text-clinical-600 dark:text-clinical-500'),
+        kpiCard('Concluídas / Deploys', String(sum.done ?? 0), 'Deploys recentes: ' + (r.coolifyDeploys || []).length, 'text-status-success')
+      );
+
+      // 1. Kanban
+      const kanbanHost = byId('tops-view-kanban');
+      if (kanbanHost) {
+        const grid = el('div', 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-6 gap-3');
+        TOPS_STATUSES.forEach((col, colIdx) => {
+          const colTasks = tasks.filter((x) => x.status === col.id);
+          const box = el('div', 'rounded-xl bg-muted/30 border border-border p-2.5 space-y-2 min-h-[220px]');
+          const hdr = el('div', 'flex items-center justify-between text-xs font-bold text-foreground pb-1 border-b border-border/70');
+          hdr.append(el('span', '', col.label), el('span', 'px-1.5 py-0.5 rounded bg-background border border-border font-mono text-[10px]', String(colTasks.length)));
+          box.append(hdr);
+          colTasks.forEach((item) => {
+            const card = el('div', 'rounded-lg bg-card border border-border p-2.5 space-y-1.5 text-xs');
+            const topRow = el('div', 'flex items-center justify-between gap-1');
+            topRow.append(el('span', 'px-1.5 py-0.5 rounded text-[10px] font-mono font-bold ' + (item.priority === 'P0' ? 'bg-status-danger/15 text-status-danger' : 'bg-muted text-foreground'), item.priority + ' · ' + item.taskType), slaStatusBadge(item));
+            card.append(topRow, el('div', 'font-semibold text-foreground leading-snug', '#' + item.id + ' ' + item.title));
+            if (item.description) card.append(el('div', 'text-[10px] text-muted-foreground line-clamp-2', item.description));
+            card.append(el('div', 'text-[10px] font-mono text-clinical-600 dark:text-clinical-500', item.systemSlug + ' · ' + item.assignee));
+            const acts = el('div', 'flex flex-wrap gap-1 pt-1');
+            if (colIdx > 0) acts.append(actionButton('←', 'px-1.5 py-0.5 rounded bg-muted hover:bg-muted/80 text-[10px] cursor-pointer', () => patchTeamTask(item.id, { status: TOPS_STATUSES[colIdx - 1].id })));
+            if (colIdx < TOPS_STATUSES.length - 1) acts.append(actionButton('→', 'px-1.5 py-0.5 rounded bg-clinical-btn hover:bg-clinical-btn-hover text-white text-[10px] cursor-pointer', () => patchTeamTask(item.id, { status: TOPS_STATUSES[colIdx + 1].id })));
+            if (item.status !== 'blocked' && item.status !== 'done') acts.append(actionButton('Bloq.', 'px-1.5 py-0.5 rounded bg-amber-600 hover:bg-amber-700 text-white text-[10px] cursor-pointer', () => patchTeamTask(item.id, { status: 'blocked' })));
+            acts.append(actionButton('×', 'ml-auto px-1.5 py-0.5 rounded bg-rose-600/20 hover:bg-rose-600 hover:text-white text-status-danger text-[10px] cursor-pointer', () => removeTeamTask(item.id)));
+            card.append(acts);
+            box.append(card);
+          });
+          grid.append(box);
+        });
+        kanbanHost.replaceChildren(grid);
+      }
+
+      // 2. Fila SLA & Suporte
+      byId('tops-view-sla')?.replaceChildren(simpleTable(
+        ['ID', 'Prioridade / Tipo', 'Título', 'Sistema', 'Responsável', 'Status', 'SLA', 'Ação'],
+        tasks.map((item) => {
+          const acts = el('div', 'flex gap-1');
+          if (item.status !== 'in_progress') acts.append(actionButton('Executar', 'px-2 py-0.5 rounded bg-clinical-btn text-white text-[10px] cursor-pointer', () => patchTeamTask(item.id, { status: 'in_progress' })));
+          if (item.status !== 'done') acts.append(actionButton('Concluir', 'px-2 py-0.5 rounded bg-emerald-600 text-white text-[10px] cursor-pointer', () => patchTeamTask(item.id, { status: 'done' })));
+          return ['#' + item.id, item.priority + ' · ' + item.taskType, item.title, item.systemSlug, item.assignee, item.status, slaStatusBadge(item), acts];
+        })
+      ));
+
+      // 3. Workload por Responsavel
+      const byOwner = new Map();
+      tasks.forEach((item) => {
+        const k = item.assignee || 'Não atribuído';
+        if (!byOwner.has(k)) byOwner.set(k, { owner: k, active: 0, blocked: 0, done: 0, total: 0 });
+        const st = byOwner.get(k);
+        st.total++;
+        if (item.status === 'in_progress') st.active++;
+        else if (item.status === 'blocked') st.blocked++;
+        else if (item.status === 'done') st.done++;
+      });
+      byId('tops-view-workload')?.replaceChildren(simpleTable(
+        ['Responsável', 'Em Execução (WIP)', 'Bloqueadas', 'Concluídas', 'Total'],
+        Array.from(byOwner.values()).map((o) => [o.owner, String(o.active), String(o.blocked), String(o.done), String(o.total)])
+      ));
+
+      // 4. Por Sistema (Tarefas + Deploys)
+      const bySys = new Map();
+      tasks.forEach((item) => {
+        if (!bySys.has(item.systemSlug)) bySys.set(item.systemSlug, { sys: item.systemSlug, open: 0, blocked: 0, p01: 0, done: 0 });
+        const s = bySys.get(item.systemSlug);
+        if (item.status === 'done') s.done++;
+        else { s.open++; if (item.status === 'blocked') s.blocked++; if (item.priority === 'P0' || item.priority === 'P1') s.p01++; }
+      });
+      byId('tops-view-systems')?.replaceChildren(simpleTable(
+        ['Sistema', 'Abertas', 'P0 / P1', 'Bloqueadas', 'Concluídas'],
+        Array.from(bySys.values()).map((s) => [s.sys, String(s.open), String(s.p01), String(s.blocked), String(s.done)])
+      ));
+
+      // 5. Radar Coolify, IDEs, Terminais & Agentes
+      const radarHost = byId('tops-view-radar');
+      if (radarHost) {
+        const secWrap = el('div', 'space-y-4');
+        const grid1 = el('div', 'grid grid-cols-1 lg:grid-cols-2 gap-4');
+        const c1 = el('div', 'space-y-2');
+        c1.append(el('h4', 'text-xs font-bold uppercase tracking-wider text-muted-foreground', 'Sessões Web Coolify & Tokens de Agentes'));
+        c1.append(simpleTable(
+          ['Usuário / Token', 'Origem / IP', 'Cliente / Navegador', 'Última Atividade'],
+          [
+            ...(r.coolifyTokens || []).map((tk) => ['Token: ' + tk.name, 'API/Agente', tk.user_name, tk.last_used_at || '—']),
+            ...(r.coolifySessions || []).slice(0, 10).map((s) => [s.user_name, s.ip, s.user_agent || '—', s.last_activity])
+          ]
+        ));
+        const c2 = el('div', 'space-y-2');
+        c2.append(el('h4', 'text-xs font-bold uppercase tracking-wider text-muted-foreground', 'Alterações no Coolify (activity_log)'));
+        c2.append(simpleTable(
+          ['Quando', 'Ator', 'Ação', 'Alvo / Onde'],
+          (r.coolifyActivity || []).slice(0, 15).map((a) => [a.created_at, a.actor, a.description, (a.subject_type || '').split(String.fromCharCode(92)).pop() + ' #' + a.subject_id])
+        ));
+        grid1.append(c1, c2);
+
+        const grid2 = el('div', 'grid grid-cols-1 lg:grid-cols-2 gap-4');
+        const c3 = el('div', 'space-y-2');
+        c3.append(el('h4', 'text-xs font-bold uppercase tracking-wider text-muted-foreground', 'Sessões Ativas SSH / IDEs / Terminais / Agentes'));
+        c3.append(simpleTable(
+          ['Tipo', 'Usuário', 'TTY / Tempo', 'Processo / Comando'],
+          (r.activeSessions || []).map((s) => [s.kind, s.user, s.tty + ' · ' + s.elapsed, s.command])
+        ));
+        const c4 = el('div', 'space-y-2');
+        c4.append(el('h4', 'text-xs font-bold uppercase tracking-wider text-muted-foreground', 'Deploys Coolify & Comandos Sudo Recentes'));
+        c4.append(simpleTable(
+          ['Origem', 'App / Evento', 'Status / Canal', 'Quando'],
+          [
+            ...(r.coolifyDeploys || []).slice(0, 10).map((d) => ['Deploy', d.application_name + ' (' + (d.commit || '—') + ')', d.status + (d.is_api ? ' · API' : (d.is_webhook ? ' · Webhook' : ' · UI')), d.created_at]),
+            ...(r.sudoCommands || []).slice(0, 8).map((sc) => ['Sudo', sc.detail, 'root', sc.ts])
+          ]
+        ));
+        grid2.append(c3, c4);
+        secWrap.append(grid1, grid2);
+        radarHost.replaceChildren(secWrap);
+      }
+
+      // 6. Auditoria & Entregas
+      const doneItems = tasks.filter((x) => x.status === 'done');
+      byId('tops-view-audit')?.replaceChildren(simpleTable(
+        ['ID', 'Título', 'Sistema', 'Responsável', 'Concluída em'],
+        doneItems.map((d) => ['#' + d.id, d.title, d.systemSlug, d.assignee, d.completedAt || d.updatedAt])
+      ));
+    }
+
+    async function loadTeamOps() {
+      if (!hasDomLists) return;
+      try {
+        const [tasksRes, radarRes] = await Promise.all([
+          getJson('/api/v1/ops/team-tasks'),
+          getJson('/api/v1/ops/activity-radar').catch(() => null)
+        ]);
+        if (tasksRes) {
+          topsState.tasks = tasksRes.items || [];
+          topsState.summary = tasksRes.summary || {};
+        }
+        if (radarRes) topsState.radar = radarRes;
+        if (byId('tops-updated-at')) byId('tops-updated-at').textContent = 'Atualizado: ' + new Date().toLocaleTimeString(localeCode());
+        renderTeamOpsAll();
+      } catch {
+        // ignore
+      }
+    }
+
     const govState = { data: null, editingNet: null };
 
     function fmtRate(bps) {
@@ -4309,6 +4611,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       else if (tab === 'memory-server') loadMemoryGuard(null);
       else if (tab === 'cpu-server') loadCpuGuard(null);
       else if (tab === 'governance-360') loadSystemicGovernance();
+      else if (tab === 'team-ops') loadTeamOps();
       else if (tab === 'overview') {
         const tasks = [];
         if (!lastMetrics || Date.now() - lastJobsFetchedAt > 30000) {
@@ -4482,6 +4785,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
         else if (currentTab === 'memory-server') tasks.push(loadMemoryGuard(null));
         else if (currentTab === 'cpu-server') tasks.push(loadCpuGuard(null));
         else if (currentTab === 'governance-360') tasks.push(loadSystemicGovernance());
+        else if (currentTab === 'team-ops') tasks.push(loadTeamOps());
         else if (currentTab === 'system' && currentSystemSlug) tasks.push(loadSystemDetail(currentSystemSlug));
       }
       await Promise.all(tasks);
@@ -4972,6 +5276,38 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
         const txMbps = Number(byId('gov-net-tx-mbps')?.value || 0);
         if (!confirmDangerous(t('Aplicar QoS de rede em "', 'Apply network QoS on "') + c.name + '": ' + (txMbps === 0 ? 'Ilimitado' : (txMbps + ' Mbps')) + '?')) return;
         runNetAction({ container: c.name, txMbps, confirm: 'CONFIRMAR' }, 'QoS Rede ' + c.name);
+      });
+
+      // Team Tasks & Activity Radar controls
+      byId('btn-tops-reload')?.addEventListener('click', loadTeamOps);
+      document.querySelectorAll('.tops-sub-btn').forEach((btn) => {
+        btn.addEventListener('click', () => setTopsSubTab(btn.dataset.topsSub || 'kanban'));
+      });
+      byId('tops-filter')?.addEventListener('input', renderTeamOpsAll);
+      byId('tops-sys-filter')?.addEventListener('change', renderTeamOpsAll);
+      byId('tops-type-filter')?.addEventListener('change', renderTeamOpsAll);
+      byId('btn-tops-create')?.addEventListener('click', async () => {
+        const title = (byId('tops-new-title')?.value || '').trim();
+        if (title.length < 2) return;
+        const st = byId('tops-form-status');
+        if (st) st.textContent = 'Salvando…';
+        const res = await postJson('/api/v1/ops/team-tasks', {
+          title,
+          description: (byId('tops-new-desc')?.value || '').trim(),
+          systemSlug: byId('tops-new-system')?.value || 'coolify-core',
+          taskType: byId('tops-new-type')?.value || 'dev',
+          priority: byId('tops-new-prio')?.value || 'P2',
+          assignee: (byId('tops-new-assignee')?.value || 'Não atribuído').trim(),
+          slaHours: Number(byId('tops-new-sla')?.value || 24)
+        });
+        if (res && res.ok) {
+          if (byId('tops-new-title')) byId('tops-new-title').value = '';
+          if (byId('tops-new-desc')) byId('tops-new-desc').value = '';
+          if (st) st.textContent = 'Tarefa #' + res.task?.id + ' criada.';
+          await loadTeamOps();
+        } else if (st) {
+          st.textContent = res?.error || 'Erro ao criar tarefa.';
+        }
       });
     }
 

@@ -5,18 +5,22 @@ import { listOpsAudit, recordOpsAudit } from "../services/audit.js";
 import { getContainerNetworkRates, getSecurityLogs, getSystemDefinition, getTempoTraces } from "../services/observability.js";
 import { callOpsAgent } from "../services/ops.js";
 import {
+  createTeamTask,
+  deleteTeamTask,
   getPersistenceSummary,
   getWorkspacePreferences,
   listActiveBlacklistedIps,
   listCpuPolicies,
   listMemoryPolicies,
   listRecentSecurityEvents,
+  listTeamTasks,
   parseDurationToExpiresAt,
   recordMonitoringLog,
   recordSecurityThreatEvent,
   saveWorkspacePreferences,
   syncBlacklistBan,
   syncBlacklistUnban,
+  updateTeamTask,
   upsertCpuPolicy,
   upsertGuardPolicy,
   upsertMemoryPolicy,
@@ -565,6 +569,7 @@ opsRoutes.post("/api/v1/ops/memory-guard/update", async (c) => {
   return c.json(agentRes.data ?? { ok }, agentRes.status as 200 | 400 | 404 | 409 | 500);
 });
 
+
 opsRoutes.post("/api/v1/ops/memory-guard/system-profile", async (c) => {
   const raw = await c.req.json();
   const parsed = memorySystemProfileSchema.safeParse(raw);
@@ -737,6 +742,7 @@ opsRoutes.post("/api/v1/ops/cpu-guard/update", async (c) => {
   if (!agentRes.available) return c.json({ error: agentRes.error || "Ops agent unavailable", ok: false }, 503);
   return c.json(agentRes.data ?? { ok }, agentRes.status as 200 | 400 | 404 | 409 | 500);
 });
+
 
 opsRoutes.post("/api/v1/ops/cpu-guard/system-profile", async (c) => {
   const raw = await c.req.json();
@@ -946,4 +952,128 @@ opsRoutes.post("/api/v1/ops/network-guard/update", async (c) => {
 
   if (!agentRes.available) return c.json({ error: agentRes.error || "Ops agent unavailable", ok: false }, 503);
   return c.json(agentRes.data ?? { ok }, agentRes.status as 200 | 400 | 404 | 409 | 500);
+});
+
+const teamTaskCreateSchema = z.object({
+  title: z.string().trim().min(2).max(180),
+  description: z.string().max(2000).optional(),
+  systemSlug: z.string().trim().min(2).max(64).default("coolify-core"),
+  taskType: z.enum(["dev", "support", "infra", "bug"]).default("dev"),
+  priority: z.enum(["P0", "P1", "P2", "P3"]).default("P2"),
+  status: z.enum(["triage", "ready", "in_progress", "qa", "blocked", "done"]).default("triage"),
+  assignee: z.string().trim().min(1).max(80).default("Não atribuído"),
+  slaHours: z.number().int().min(1).max(720).default(24),
+  blockedReason: z.string().max(400).optional(),
+  sourceRef: z.string().max(200).optional()
+});
+
+const teamTaskPatchSchema = z.object({
+  title: z.string().trim().min(2).max(180).optional(),
+  description: z.string().max(2000).optional(),
+  systemSlug: z.string().trim().min(2).max(64).optional(),
+  taskType: z.enum(["dev", "support", "infra", "bug"]).optional(),
+  priority: z.enum(["P0", "P1", "P2", "P3"]).optional(),
+  status: z.enum(["triage", "ready", "in_progress", "qa", "blocked", "done"]).optional(),
+  assignee: z.string().trim().min(1).max(80).optional(),
+  blockedReason: z.string().max(400).optional()
+});
+
+opsRoutes.get("/api/v1/ops/team-tasks", async (c) => {
+  const sys = c.req.query("system")?.trim();
+  const items = await listTeamTasks(sys || undefined);
+  const now = Date.now();
+  const open = items.filter((t) => t.status !== "done");
+  const inProgress = items.filter((t) => t.status === "in_progress").length;
+  const blocked = items.filter((t) => t.status === "blocked").length;
+  const slaRisk = open.filter((t) => {
+    const due = Date.parse(t.dueAt);
+    return Number.isFinite(due) && due - now <= 4 * 3600_000;
+  }).length;
+  const doneCount = items.filter((t) => t.status === "done").length;
+  return c.json({
+    items,
+    summary: {
+      total: items.length,
+      open: open.length,
+      inProgress,
+      blocked,
+      slaRisk,
+      done: doneCount
+    }
+  });
+});
+
+opsRoutes.post("/api/v1/ops/team-tasks", async (c) => {
+  const raw = await c.req.json();
+  const parsed = teamTaskCreateSchema.safeParse(raw);
+  if (!parsed.success) return c.json({ error: "Invalid task payload" }, 400);
+  const task = await createTeamTask(parsed.data);
+  if (!task) return c.json({ error: "Database persistence unavailable" }, 503);
+  const actorIp = clientIpFromHeaders((name) => c.req.header(name));
+  await recordOpsAudit({
+    category: "ops",
+    action: "team_task_create",
+    target: `#${task.id} ${task.title}`,
+    actorIp,
+    confirmProvided: true,
+    ok: true,
+    statusCode: 201,
+    durationMs: 0,
+    params: { systemSlug: task.systemSlug, priority: task.priority, assignee: task.assignee },
+    outputExcerpt: `Created task #${task.id}`
+  });
+  return c.json({ ok: true, task }, 201);
+});
+
+opsRoutes.patch("/api/v1/ops/team-tasks/:id", async (c) => {
+  const id = Number(c.req.param("id"));
+  if (!Number.isInteger(id) || id <= 0) return c.json({ error: "Invalid task id" }, 400);
+  const raw = await c.req.json();
+  const parsed = teamTaskPatchSchema.safeParse(raw);
+  if (!parsed.success) return c.json({ error: "Invalid task patch payload" }, 400);
+  const task = await updateTeamTask(id, parsed.data);
+  if (!task) return c.json({ error: "Task not found or DB unavailable" }, 404);
+  const actorIp = clientIpFromHeaders((name) => c.req.header(name));
+  await recordOpsAudit({
+    category: "ops",
+    action: "team_task_update",
+    target: `#${task.id} -> ${task.status} (${task.assignee})`,
+    actorIp,
+    confirmProvided: true,
+    ok: true,
+    statusCode: 200,
+    durationMs: 0,
+    params: parsed.data,
+    outputExcerpt: `Updated task #${task.id}`
+  });
+  return c.json({ ok: true, task });
+});
+
+opsRoutes.delete("/api/v1/ops/team-tasks/:id", async (c) => {
+  const id = Number(c.req.param("id"));
+  if (!Number.isInteger(id) || id <= 0) return c.json({ error: "Invalid task id" }, 400);
+  const ok = await deleteTeamTask(id);
+  if (!ok) return c.json({ error: "Task not found" }, 404);
+  const actorIp = clientIpFromHeaders((name) => c.req.header(name));
+  await recordOpsAudit({
+    category: "ops",
+    action: "team_task_delete",
+    target: `#${id}`,
+    actorIp,
+    confirmProvided: true,
+    ok: true,
+    statusCode: 200,
+    durationMs: 0,
+    params: { id },
+    outputExcerpt: `Deleted task #${id}`
+  });
+  return c.json({ ok: true });
+});
+
+opsRoutes.get("/api/v1/ops/activity-radar", async (c) => {
+  const res = await callOpsAgent<Record<string, unknown>>("/v1/ops/activity-radar", { timeoutMs: 20000 });
+  if (!res.available) {
+    return c.json({ available: false, error: res.error || "Ops agent unavailable" }, 503);
+  }
+  return c.json(res.data ?? { available: true });
 });
