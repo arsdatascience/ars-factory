@@ -770,11 +770,11 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div class="glass-card rounded-2xl p-4 space-y-3">
           <h3 class="text-sm font-bold text-foreground" data-en="HTTP Rate by Status & Top Traefik Routers">Taxa HTTP por Status &amp; Top Routers Traefik</h3>
-          <div id="net-traefik" class="space-y-3 text-xs"></div>
+          <div id="net-traefik" class="space-y-3 text-xs overflow-x-auto"></div>
         </div>
         <div class="glass-card rounded-2xl p-4 space-y-3">
           <h3 class="text-sm font-bold text-foreground" data-en="Cloudflare Tunnel, PQC TLS & DOCKER_EXT_GUARD Firewall">Túnel Cloudflare, TLS PQC &amp; Firewall DOCKER_EXT_GUARD</h3>
-          <div id="net-firewall" class="space-y-2 text-xs"></div>
+          <div id="net-firewall" class="space-y-2 text-xs overflow-x-auto"></div>
         </div>
       </div>
     </section>
@@ -2095,7 +2095,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
 
       byId('net-traefik').replaceChildren(simpleTable(
         [t('Router Traefik', 'Traefik Router'), t('Taxa (req/s)', 'Rate (req/s)')],
-        (tr.topRouters || []).map((r) => [r.router, r.rps ?? '—'])
+        (tr.topRouters || []).map((r) => [el('span', 'break-all', r.router), el('span', 'whitespace-nowrap', r.rps ?? '—')])
       ));
 
       byId('net-firewall').replaceChildren(simpleTable(
@@ -2103,27 +2103,27 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
         [
           [
             t('Túnel Cloudflare PQC', 'Cloudflare PQC Tunnel'),
-            'cloudflared.service -> localhost:443 (X25519MLKEM768)',
+            el('span', 'break-words', 'cloudflared.service -> localhost:443 (X25519MLKEM768)'),
             badge(true, 'PQC TLS 1.3', 'PQC TLS 1.3')
           ],
           [
             'SSH Admin Hardened',
-            t('2247/tcp · PasswordAuth=no · sntrup761x25519 · UFW 10.0.1.0/24', '2247/tcp · PasswordAuth=no · sntrup761x25519 · UFW 10.0.1.0/24'),
+            el('span', 'break-words', t('2247/tcp · PasswordAuth=no · sntrup761x25519 · UFW 10.0.1.0/24', '2247/tcp · PasswordAuth=no · sntrup761x25519 · UFW 10.0.1.0/24')),
             badge(true, 'HARDENED', 'HARDENED')
           ],
           [
             t('Borda Docker (DOCKER-USER)', 'Docker Edge (DOCKER-USER)'),
-            'DOCKER_EXT_GUARD + CROWDSEC_CHAIN',
+            el('span', 'break-words', 'DOCKER_EXT_GUARD + CROWDSEC_CHAIN'),
             badge(true, t('ATIVO', 'ACTIVE'), t('ATIVO', 'ACTIVE'))
           ],
           [
             'Traefik Proxy (:8080)',
-            t('Fechada externamente · coleta interna coolify', 'Closed externally · internal coolify scrape only'),
+            el('span', 'break-words', t('Fechada externamente · coleta interna coolify', 'Closed externally · internal coolify scrape only')),
             badge(true, t('ISOLADO', 'ISOLATED'), t('ISOLADO', 'ISOLATED'))
           ],
           [
             t('Rotas Qdrant (*.sslip.io)', 'Qdrant Routes (*.sslip.io)'),
-            t('Bloqueio HTTP/HTTPS 403 (priority 10000)', 'HTTP/HTTPS 403 block (priority 10000)'),
+            el('span', 'break-words', t('Bloqueio HTTP/HTTPS 403 (priority 10000)', 'HTTP/HTTPS 403 block (priority 10000)')),
             badge(true, t('403 BLOQ.', '403 BLOCKED'), t('403 BLOQ.', '403 BLOCKED'))
           ]
         ]
