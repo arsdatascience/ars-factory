@@ -18,7 +18,16 @@ try {
       version TEXT PRIMARY KEY,
       applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
     )`);
-    for (const version of ["001-jobs.sql", "schema.sql", "002-ops-audit.sql", "003-persistence-suite.sql"]) {
+    for (const version of [
+      "001-jobs.sql",
+      "schema.sql",
+      "002-ops-audit.sql",
+      "003-persistence-suite.sql",
+      "004-cpu-guard.sql",
+      "005-network-guard.sql",
+      "006-team-tasks.sql",
+      "007-user-activity-logs.sql"
+    ]) {
       const existing = await client.query("SELECT 1 FROM factory_schema_migrations WHERE version = $1", [version]);
       if (existing.rowCount) continue;
       await client.query(await readFile(new URL(version, import.meta.url), "utf8"));

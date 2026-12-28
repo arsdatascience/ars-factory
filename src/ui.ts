@@ -4103,31 +4103,35 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       if (radarHost) {
         const secWrap = el('div', 'space-y-4');
         const grid1 = el('div', 'grid grid-cols-1 lg:grid-cols-2 gap-4');
-        const c1 = el('div', 'space-y-2');
+        const c1 = el('div', 'space-y-2 overflow-x-auto');
         c1.append(el('h4', 'text-xs font-bold uppercase tracking-wider text-muted-foreground', 'Sessões Web Coolify & Tokens de Agentes'));
         c1.append(simpleTable(
           ['Usuário / Token', 'Origem / IP', 'Cliente / Navegador', 'Última Atividade'],
           [
             ...(r.coolifyTokens || []).map((tk) => ['Token: ' + tk.name, 'API/Agente', tk.user_name, tk.last_used_at || '—']),
-            ...(r.coolifySessions || []).slice(0, 10).map((s) => [s.user_name, s.ip, s.user_agent || '—', s.last_activity])
+            ...(r.coolifySessions || []).slice(0, 10).map((s) => [s.user_name, s.ip, (s.user_agent || '—').slice(0, 48), s.last_activity])
           ]
         ));
-        const c2 = el('div', 'space-y-2');
+        const c2 = el('div', 'space-y-2 overflow-x-auto');
         c2.append(el('h4', 'text-xs font-bold uppercase tracking-wider text-muted-foreground', 'Alterações no Coolify (activity_log)'));
         c2.append(simpleTable(
           ['Quando', 'Ator', 'Ação', 'Alvo / Onde'],
-          (r.coolifyActivity || []).slice(0, 15).map((a) => [a.created_at, a.actor, a.description, (a.subject_type || '').split(String.fromCharCode(92)).pop() + ' #' + a.subject_id])
+          (r.coolifyActivity || []).slice(0, 15).map((a) => {
+            const desc = String(a.description || '');
+            const shortDesc = desc.length > 72 ? desc.slice(0, 72) + '…' : desc;
+            return [a.created_at, a.actor, shortDesc, (a.subject_type || '').split(String.fromCharCode(92)).pop() + ' #' + a.subject_id];
+          })
         ));
         grid1.append(c1, c2);
 
         const grid2 = el('div', 'grid grid-cols-1 lg:grid-cols-2 gap-4');
-        const c3 = el('div', 'space-y-2');
+        const c3 = el('div', 'space-y-2 overflow-x-auto');
         c3.append(el('h4', 'text-xs font-bold uppercase tracking-wider text-muted-foreground', 'Sessões Ativas SSH / IDEs / Terminais / Agentes'));
         c3.append(simpleTable(
           ['Tipo', 'Usuário', 'TTY / Tempo', 'Processo / Comando'],
           (r.activeSessions || []).map((s) => [s.kind, s.user, s.tty + ' · ' + s.elapsed, s.command])
         ));
-        const c4 = el('div', 'space-y-2');
+        const c4 = el('div', 'space-y-2 overflow-x-auto');
         c4.append(el('h4', 'text-xs font-bold uppercase tracking-wider text-muted-foreground', 'Deploys Coolify & Comandos Sudo Recentes'));
         c4.append(simpleTable(
           ['Origem', 'App / Evento', 'Status / Canal', 'Quando'],
