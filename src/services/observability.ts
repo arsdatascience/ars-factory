@@ -1401,6 +1401,7 @@ export async function getSystemDetail(slug: string) {
 
   type ContainerRow = {
     name: string;
+    dockerName: string;
     environment: string;
     project: string;
     memoryBytes: number | null;
@@ -1416,6 +1417,7 @@ export async function getSystemDetail(slug: string) {
     if (!row) {
       row = {
         name: sanitizeContainerName(r.metric.name),
+        dockerName: r.metric.name || sanitizeContainerName(r.metric.name),
         environment: r.metric.environment || "—",
         project: r.metric.project || sys.slug,
         memoryBytes: null,
