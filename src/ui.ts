@@ -861,14 +861,14 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       </div>
       <pre id="backups-ops-output" class="hidden ops-output p-3 rounded-lg bg-muted/40 border border-border text-[11px] text-status-success max-h-48 overflow-y-auto"></pre>
       <div id="backups-kpis" class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3.5"></div>
-      <div class="grid grid-cols-1 xl:grid-cols-12 gap-4">
-        <div class="glass-card rounded-2xl p-4 space-y-3 xl:col-span-7">
+      <div class="grid grid-cols-1 gap-4">
+        <div class="glass-card rounded-2xl p-4 space-y-3">
           <h3 class="text-sm font-bold text-foreground" data-en="All Uploaded Dumps / Databases (Latest Restic Run)">Todos os Dumps / Bancos Enviados (Última Execução Restic)</h3>
-          <div id="backups-items" class="overflow-x-auto max-h-[520px] overflow-y-auto scroll-slim"></div>
+          <div id="backups-items" class="max-h-[520px] overflow-y-auto scroll-slim"></div>
         </div>
-        <div class="glass-card rounded-2xl p-4 space-y-3 xl:col-span-5">
+        <div class="glass-card rounded-2xl p-4 space-y-3">
           <h3 class="text-sm font-bold text-foreground" data-en="Coolify Backup Routines (S3 / R2)">Rotinas de Backup Coolify (S3 / R2)</h3>
-          <div id="backups-coolify" class="overflow-x-auto"></div>
+          <div id="backups-coolify" class="max-h-[520px] overflow-y-auto scroll-slim"></div>
         </div>
       </div>
     </section>
@@ -1813,21 +1813,21 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
           t('Duração', 'Duration')
         ],
         (b.topItems || []).map((i) => [
-          i.item,
+          el('span', 'break-all', i.item),
           el('span', 'px-1.5 py-0.5 rounded bg-clinical-500/12 text-clinical-600 dark:text-clinical-500 border border-clinical-500/25 text-[10px] whitespace-nowrap', en ? (i.systemNameEn || i.systemName || i.systemSlug || '—') : (i.systemName || i.systemSlug || '—')),
-          fmtEpoch(i.createdAtTimestamp ?? b.lastEndTimestamp),
-          fmtBytes(i.readBytes),
-          fmtBytes(i.newBytes),
-          fmtDuration(i.durationSeconds)
+          el('span', 'whitespace-nowrap', fmtEpoch(i.createdAtTimestamp ?? b.lastEndTimestamp)),
+          el('span', 'whitespace-nowrap', fmtBytes(i.readBytes)),
+          el('span', 'whitespace-nowrap', fmtBytes(i.newBytes)),
+          el('span', 'whitespace-nowrap', fmtDuration(i.durationSeconds))
         ])
       ));
       byId('backups-coolify').replaceChildren(simpleTable(
         [t('Banco Coolify', 'Coolify Database'), t('Sistema', 'System'), 'S3/R2', t('Último Sucesso', 'Last Success'), 'Status'],
         (b.coolifyS3 || []).map((cb) => [
-          cb.database,
+          el('span', 'break-all', cb.database),
           el('span', 'px-1.5 py-0.5 rounded bg-clinical-500/12 text-clinical-600 dark:text-clinical-500 border border-clinical-500/25 text-[10px] whitespace-nowrap', en ? (cb.systemNameEn || cb.systemName || cb.systemSlug || '—') : (cb.systemName || cb.systemSlug || '—')),
-          cb.s3 ? t('Sim', 'Yes') : t('Não', 'No'),
-          fmtEpoch(cb.lastSuccessTimestamp),
+          el('span', 'whitespace-nowrap', cb.s3 ? t('Sim', 'Yes') : t('Não', 'No')),
+          el('span', 'whitespace-nowrap', fmtEpoch(cb.lastSuccessTimestamp)),
           badge(!cb.lastFailed, 'OK', t('FALHA', 'FAILED'))
         ])
       ));
