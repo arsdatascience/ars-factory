@@ -331,6 +331,27 @@ export async function upsertCpuPolicy(entry: {
   }
 }
 
+export async function upsertNetworkPolicy(entry: {
+  containerName: string;
+  txMbps: number;
+  source?: string;
+}): Promise<void> {
+  if (!pool) return;
+  try {
+    await pool.query(
+      `INSERT INTO network_guard_policies (container_name, tx_mbps, source, updated_at)
+       VALUES ($1, $2, $3, NOW())
+       ON CONFLICT (container_name) DO UPDATE SET
+         tx_mbps = EXCLUDED.tx_mbps,
+         source = EXCLUDED.source,
+         updated_at = NOW()`,
+      [clip(entry.containerName, 128), Math.max(0, Math.round(entry.txMbps)), clip(entry.source, 32, "manual")]
+    );
+  } catch (err) {
+    logger.warn({ err, container: entry.containerName }, "Failed to upsert network_guard_policies");
+  }
+}
+
 export async function listCpuPolicies(systemSlug?: string): Promise<CpuPolicyRow[]> {
   if (!pool) return [];
   try {

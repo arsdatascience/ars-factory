@@ -84,6 +84,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
           <div class="space-y-1.5">
             <div class="px-1 text-[11px] font-bold uppercase tracking-wider text-muted-foreground" data-en="Observability">Observabilidade</div>
             <button type="button" class="tab-btn active" data-tab="overview" data-path="/visoes/visao-360"><span class="flex items-center gap-2 min-w-0"><i class="fa-solid fa-compass shrink-0 text-clinical-500"></i><span class="truncate" data-en="360° Overview">Visão 360°</span></span></button>
+            <button type="button" class="tab-btn" data-tab="governance-360" data-path="/visoes/governanca-sistemica"><span class="flex items-center gap-2 min-w-0"><i class="fa-solid fa-sliders shrink-0 text-clinical-500"></i><span class="truncate" data-en="Systemic Governance 360°">Governança Sistêmica 360°</span></span></button>
             <button type="button" class="tab-btn" data-tab="systems" data-path="/sistemas"><span class="flex items-center gap-2 min-w-0"><i class="fa-solid fa-sitemap shrink-0"></i><span class="truncate" data-en="Systems (${SYSTEM_DEFINITIONS.length})">Sistemas (${SYSTEM_DEFINITIONS.length})</span></span></button>
             <button type="button" class="tab-btn" data-tab="incidents" data-path="/visoes/hermes-alerts"><span class="flex items-center gap-2 min-w-0"><i class="fa-solid fa-triangle-exclamation shrink-0 text-status-warning"></i><span class="truncate" data-en="Incidents & Fixes">Incidentes &amp; Correções</span></span><span id="nav-alert-badge" class="hidden px-1.5 py-0.5 rounded-full text-[10px] bg-status-danger/15 text-status-danger font-mono font-bold shrink-0">0</span></button>
             <button type="button" class="tab-btn" data-tab="security" data-path="/visoes/soc-seguranca"><span class="flex items-center gap-2 min-w-0"><i class="fa-solid fa-shield-halved shrink-0 text-status-danger"></i><span class="truncate" data-en="SOC & Security">SOC &amp; Segurança</span></span></button>
@@ -186,6 +187,86 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
 
       <!-- Main Content -->
       <main id="main-content" class="flex-1 space-y-5">
+
+    <!-- ================= TAB: GOVERNANÇA SISTÊMICA 360° ================= -->
+    <section id="tab-governance-360" class="tab-panel hidden space-y-5">
+      <div class="flex flex-wrap justify-between items-center gap-2">
+        <div>
+          <h2 class="text-base font-bold text-foreground flex items-center gap-2"><i class="fa-solid fa-sliders text-clinical-500"></i> <span data-en="Systemic Governance 360° (CPU + Memory + Network QoS)">Governança Sistêmica 360° (CPU + Memória + Rede em Tempo Real)</span></h2>
+          <p class="text-[11px] text-muted-foreground mt-0.5" data-en="Unified real-time consumption and live cgroup v2 + tc QoS controls across all ecosystems, services, and containers.">Consumo em tempo real e ajustes ao vivo de vCPU/Shares, RAM/Swap e QoS de Rede por ecossistema, serviço e container.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <div id="gov-status-badges" class="flex flex-wrap items-center gap-1.5 text-xs"></div>
+          <button id="btn-gov-reload" type="button" data-en="Refresh Live" class="px-3 py-1.5 rounded-lg bg-clinical-btn hover:bg-clinical-btn-hover text-white text-xs font-semibold cursor-pointer"><i class="fa-solid fa-rotate mr-1"></i> Atualizar Tempo Real</button>
+        </div>
+      </div>
+
+      <div id="gov-kpis" class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3.5"></div>
+
+      <div class="glass-card rounded-2xl p-4 space-y-3 border border-clinical-500/35">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 class="text-sm font-bold text-foreground flex items-center gap-2"><i class="fa-solid fa-sitemap text-clinical-500"></i> <span data-en="Real-Time Footprint by Ecosystem (CPU · RAM · Swap · Network)">Consumo Consolidado por Ecossistema (CPU · RAM · Swap · Rede)</span></h3>
+          <span class="text-[11px] font-mono text-muted-foreground" id="gov-updated-at">—</span>
+        </div>
+        <div id="gov-systems-table" class="overflow-x-auto max-h-80 overflow-y-auto scroll-slim"></div>
+      </div>
+
+      <div class="glass-card rounded-2xl p-4 space-y-4 border border-clinical-500/35">
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div class="flex flex-wrap items-center gap-2">
+            <input id="gov-filter" type="text" placeholder="Filtrar container, sistema, rede ou rota…" data-en-placeholder="Filter container, system, network or route…" class="px-3 py-1.5 rounded-lg bg-background border border-border text-foreground w-64">
+            <select id="gov-sys-filter" class="px-2.5 py-1.5 rounded-lg bg-background border border-border text-foreground">
+              <option value="all" data-en="All Ecosystems">Todos os Ecossistemas</option>
+              ${systemOptionsHtml}
+            </select>
+            <select id="gov-mode-filter" class="px-2.5 py-1.5 rounded-lg bg-background border border-border text-foreground">
+              <option value="all" data-en="All Containers">Todos os Containers</option>
+              <option value="cpu-high" data-en="CPU > 50%">CPU &gt; 50%</option>
+              <option value="cpu-unlim" data-en="CPU Unlimited">CPU Sem Teto</option>
+              <option value="mem-high" data-en="RAM > 70% of Limit">RAM &gt; 70% do Teto</option>
+              <option value="mem-unlim" data-en="RAM Unlimited">RAM Sem Teto</option>
+              <option value="throttled" data-en="Throttled / OOM">Com Throttle / OOM</option>
+              <option value="net-active" data-en="Active Network (>10 KB/s)">Rede Ativa (&gt;10 KB/s)</option>
+              <option value="net-capped" data-en="Network QoS Capped">Com Limite de Rede</option>
+            </select>
+          </div>
+          <span id="gov-count-label" class="font-mono text-muted-foreground">0 containers</span>
+        </div>
+
+        <div id="gov-editor-slot"></div>
+        <div id="gov-containers-table" class="overflow-x-auto max-h-[540px] overflow-y-auto scroll-slim" data-en="Loading unified CPU, RAM and Network telemetry…">Carregando telemetria unificada de CPU, RAM e Rede…</div>
+        <pre id="gov-action-output" class="hidden ops-output p-3 rounded-lg bg-muted/40 border border-border text-[11px] text-foreground max-h-60 overflow-y-auto"></pre>
+      </div>
+
+      <!-- Shared Inline Network QoS Editor Card -->
+      <div id="gov-net-editor-warehouse" class="hidden">
+        <div id="gov-net-editor-card" class="rounded-xl bg-muted/45 border border-clinical-500/45 p-3.5 space-y-3 text-xs">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h4 id="gov-net-title" class="text-sm font-bold text-foreground font-mono">—</h4>
+              <p id="gov-net-meta" class="text-[11px] text-muted-foreground">—</p>
+            </div>
+            <div class="flex flex-wrap gap-1.5">
+              <button id="btn-net-preset-unlim" type="button" class="px-2 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold cursor-pointer">Ilimitado (0)</button>
+              <button id="btn-net-preset-50" type="button" class="px-2 py-1 rounded bg-clinical-btn hover:bg-clinical-btn-hover text-white text-[11px] font-semibold cursor-pointer">50 Mbps</button>
+              <button id="btn-net-preset-200" type="button" class="px-2 py-1 rounded bg-clinical-btn hover:bg-clinical-btn-hover text-white text-[11px] font-semibold cursor-pointer">200 Mbps</button>
+              <button id="btn-net-preset-1000" type="button" class="px-2 py-1 rounded bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-semibold cursor-pointer">1000 Mbps</button>
+            </div>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
+            <label class="space-y-1">
+              <span class="block text-muted-foreground" data-en="Egress QoS Cap (Mbps, 0 = unlimited)">Teto Egress QoS (Mbps, 0 = ilimitado)</span>
+              <input id="gov-net-tx-mbps" type="number" min="0" max="10000" step="10" value="0" class="w-full px-2.5 py-1.5 rounded bg-background border border-border text-foreground font-mono">
+            </label>
+            <div class="text-[11px] text-muted-foreground md:col-span-2" data-en="Applies Linux tc TBF rate shaping inside the container network namespace without restarting it.">Aplica Traffic Control (Linux tc TBF) ao vivo no namespace de rede do container, sem reiniciar o serviço.</div>
+          </div>
+          <div class="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-border/80">
+            <button id="btn-net-cancel" type="button" data-en="Close" class="px-3 py-1.5 rounded-lg bg-muted hover:bg-muted/80 text-foreground font-semibold cursor-pointer">Fechar</button>
+            <button id="btn-net-apply" type="button" data-en="Apply Network QoS" class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold cursor-pointer">Aplicar QoS Ao Vivo</button>
+          </div>
+        </div>
+      </div>
+    </section>
 
     <!-- ================= TAB: OVERVIEW 360 ================= -->
     <section id="tab-overview" class="tab-panel space-y-5">
@@ -1326,6 +1407,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
     const PALETTES = ${palettesJson};
     const TAB_META = {
       overview: ['Visão 360°', 'Resumo executivo em tempo real da nuvem EVEO, containers, backups R2 e defesa SOC', '360° Overview', 'Real-time executive summary of EVEO Cloud, containers, R2 backups, and SOC defense'],
+      'governance-360': ['Governança Sistêmica 360°', 'Controle unificado em tempo real de CPU, Memória/Swap e Rede QoS por sistema, serviço e container', 'Systemic Governance 360°', 'Unified real-time control plane for CPU, Memory/Swap, and Network QoS across all systems and containers'],
       systems: ['Sistemas em Produção', 'Inventário unificado dos 12 projetos e stacks em operação na EVEO', 'Production Systems', 'Unified inventory of all 12 projects and active stacks running on EVEO'],
       system: ['Detalhe do Sistema', 'Containers, logs recentes, saúde HTTP e backups dedicados do sistema', 'System Detail', 'Containers, recent logs, HTTP health, and system-dedicated backups'],
       incidents: ['Incidentes & Correções', 'Guardião Hermes, containers anômalos, reinício seguro de serviços systemd e trilha de auditoria', 'Incidents & Remediation', 'Hermes Guardian, anomalous containers, safe systemd service restart, and audit trail'],
@@ -3308,6 +3390,8 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       if (out) out.textContent = formatActionResult(label, res);
       if (currentTab === 'incidents') await loadMemoryGuard(null);
       if (currentTab === 'system' && currentSystemSlug) await loadMemoryGuard(currentSystemSlug);
+      if (currentTab === 'memory-server') await loadMemoryGuard(null);
+      if (currentTab === 'governance-360') await loadSystemicGovernance();
       if (currentTab === 'incidents') await loadOpsLive();
       await loadOverview();
       return res;
@@ -3594,6 +3678,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       if (out) out.textContent = formatActionResult(label, res);
       if (currentTab === 'system' && currentSystemSlug) await loadCpuGuard(currentSystemSlug);
       else if (currentTab === 'cpu-server') await loadCpuGuard(null);
+      else if (currentTab === 'governance-360') await loadSystemicGovernance();
       return res;
     }
 
@@ -3779,6 +3864,199 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       ));
 
       renderCpuContainersTable('cg-containers-table', filteredGlobalCpuContainers(d.containers), 'cg-editor-slot', 'cg-action-output', true);
+    }
+
+    const govState = { data: null, editingNet: null };
+
+    function fmtRate(bps) {
+      const n = Number(bps || 0);
+      if (n < 1024) return n + ' B/s';
+      if (n < 1048576) return (n / 1024).toFixed(1) + ' KB/s';
+      return (n / 1048576).toFixed(2) + ' MB/s';
+    }
+
+    function closeNetEditor() {
+      const card = byId('gov-net-editor-card');
+      const wh = byId('gov-net-editor-warehouse');
+      if (card && wh) wh.appendChild(card);
+      govState.editingNet = null;
+    }
+
+    function openNetEditor(c) {
+      if (!hasDomLists || !c) return;
+      const card = byId('gov-net-editor-card');
+      const slot = byId('gov-editor-slot');
+      if (!card || !slot) return;
+      govState.editingNet = c;
+      slot.replaceChildren(card);
+      byId('gov-net-title').textContent = c.name + ' (' + c.systemSlug + ')';
+      byId('gov-net-meta').textContent =
+        'RX: ' + fmtRate(c.rxBytesPerSec) + ' · TX: ' + fmtRate(c.txBytesPerSec) +
+        ' · Redes: ' + ((c.networks && c.networks.length) ? c.networks.join(', ') : '—') +
+        ((c.traefikHosts && c.traefikHosts.length) ? (' · Rotas: ' + c.traefikHosts.join(', ')) : '');
+      byId('gov-net-tx-mbps').value = Number(c.txMbps || 0);
+    }
+
+    async function runNetAction(payload, label) {
+      const out = byId('gov-action-output');
+      if (out) {
+        out.classList.remove('hidden');
+        out.textContent = t('Executando ', 'Executing ') + label + '…';
+        try { out.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch {}
+      }
+      const res = await postJson('/api/v1/ops/network-guard/update', payload);
+      if (out) out.textContent = formatActionResult(label, res);
+      await loadSystemicGovernance();
+      return res;
+    }
+
+    function filteredGovernanceContainers(list) {
+      const q = (byId('gov-filter')?.value || '').trim().toLowerCase();
+      const sys = byId('gov-sys-filter')?.value || 'all';
+      const mode = byId('gov-mode-filter')?.value || 'all';
+      return (list || []).filter((c) => {
+        if (sys !== 'all' && c.systemSlug !== sys) return false;
+        if (mode === 'cpu-high' && (c.currentCpuPercent || 0) < 50) return false;
+        if (mode === 'cpu-unlim' && (c.cpuLimitCpus > 0 || c.transient)) return false;
+        if (mode === 'mem-high' && (c.usagePercentOfLimit || 0) < 70) return false;
+        if (mode === 'mem-unlim' && (c.memoryLimitBytes > 0 || c.transient)) return false;
+        if (mode === 'throttled' && !((c.throttledPercent || 0) >= 5 || c.oomEvents > 0 || c.oomKilled || (c.maxThrottles || 0) > 0)) return false;
+        if (mode === 'net-active' && ((c.rxBytesPerSec || 0) + (c.txBytesPerSec || 0)) < 10240) return false;
+        if (mode === 'net-capped' && !(c.txMbps > 0)) return false;
+        if (q) {
+          const hay = [c.name, c.systemSlug, c.role, c.environment, (c.networks || []).join(' '), (c.traefikHosts || []).join(' ')].join(' ').toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+    }
+
+    function renderGovernanceContainers(containers) {
+      const host = byId('gov-containers-table');
+      if (!host) return;
+      const filtered = filteredGovernanceContainers(containers);
+      if (byId('gov-count-label')) byId('gov-count-label').textContent = filtered.length + ' / ' + (containers || []).length + ' containers';
+
+      const rows = filtered.map((c) => {
+        const nameCol = el('div', 'space-y-0.5');
+        nameCol.append(el('div', 'font-mono text-foreground font-semibold text-[11px] break-all', c.name));
+        nameCol.append(el('div', 'text-[10px] text-muted-foreground', c.systemSlug + ' · ' + c.role + ' · ' + c.environment));
+
+        const cpuUnlim = !c.cpuLimitCpus || c.cpuLimitCpus === 0;
+        const cpuCell = el('div', 'space-y-0.5 font-mono text-[11px]');
+        cpuCell.append(el('div', (c.currentCpuPercent || 0) >= 100 ? 'text-status-warning font-bold' : 'text-foreground', (c.currentCpuPercent ?? 0) + '% · ' + (cpuUnlim ? 'Sem teto' : (c.cpuLimitCpus + ' vCPU'))));
+        cpuCell.append(el('div', 'text-[10px] ' + ((c.throttledPercent || 0) >= 5 ? 'text-status-warning' : 'text-muted-foreground'), 'S:' + (c.cpuShares || 1024) + ' · Thr:' + (c.throttledPercent ?? 0) + '%'));
+
+        const memUnlim = !c.memoryLimitBytes || c.memoryLimitBytes === 0;
+        const memCell = el('div', 'space-y-0.5 font-mono text-[11px]');
+        memCell.append(el('div', 'text-foreground', fmtBytes(c.currentBytes) + ' / ' + (memUnlim ? 'Sem teto' : fmtBytes(c.memoryLimitBytes))));
+        memCell.append(el('div', 'text-[10px] ' + ((c.swapUsedBytes || 0) > 1048576 ? 'text-status-warning' : 'text-muted-foreground'), 'Pico:' + fmtBytes(c.peakBytes) + ' · Sw:' + fmtBytes(c.swapUsedBytes)));
+
+        const netCell = el('div', 'space-y-0.5 font-mono text-[11px]');
+        netCell.append(el('div', 'text-foreground', '↓ ' + fmtRate(c.rxBytesPerSec) + ' · ↑ ' + fmtRate(c.txBytesPerSec)));
+        const qosTxt = c.txMbps > 0 ? ('QoS: ' + c.txMbps + ' Mbps') : 'QoS: Ilimitado';
+        netCell.append(el('div', 'text-[10px] ' + (c.txMbps > 0 ? 'text-clinical-600 dark:text-clinical-500 font-semibold' : 'text-muted-foreground'), qosTxt + ((c.dropPerSec || 0) > 0 ? (' · drops:' + c.dropPerSec + '/s') : '')));
+
+        const topoCell = el('div', 'space-y-0.5 text-[10px] max-w-[200px]');
+        topoCell.append(el('div', 'font-mono text-foreground truncate', (c.networks && c.networks.length) ? c.networks.join(', ') : '—'));
+        if (c.traefikHosts && c.traefikHosts.length) {
+          topoCell.append(el('div', 'font-mono text-clinical-600 dark:text-clinical-500 truncate', c.traefikHosts.join(', ')));
+        } else if (c.publishedPorts && c.publishedPorts.length) {
+          topoCell.append(el('div', 'font-mono text-status-warning truncate', c.publishedPorts.join(', ')));
+        }
+
+        const acts = el('div', 'flex flex-wrap gap-1');
+        if (!c.transient) {
+          acts.append(
+            actionButton('CPU', 'px-2 py-0.5 rounded bg-clinical-btn hover:bg-clinical-btn-hover text-white text-[10px] font-semibold cursor-pointer', () => {
+              openCpuEditor(c, 'gov-editor-slot', 'gov-action-output');
+            }),
+            actionButton('RAM', 'px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-semibold cursor-pointer', () => {
+              openMemoryEditor(c, 'gov-editor-slot', 'gov-action-output');
+            }),
+            actionButton('Rede', 'px-2 py-0.5 rounded bg-amber-600 hover:bg-amber-700 text-white text-[10px] font-semibold cursor-pointer', () => {
+              openNetEditor(c);
+            })
+          );
+        }
+        return [nameCol, cpuCell, memCell, netCell, topoCell, acts];
+      });
+
+      host.replaceChildren(simpleTable(
+        ['Container / Sistema', 'CPU / Shares / Throttle', 'RAM / Teto / Swap', 'Rede RX · TX / QoS', 'Redes & Rotas', t('Ajustar', 'Tune')],
+        rows
+      ));
+    }
+
+    function renderGovernancePanel(d) {
+      if (!hasDomLists || !d) return;
+      const mh = d.memHost || {};
+      const mb = d.memBudget || {};
+      const ch = d.cpuHost || {};
+      const containers = d.containers || [];
+      const hostVcpus = ch.logicalVcpus || 80;
+      const totalCpuPct = containers.reduce((a, b) => a + (b.currentCpuPercent || 0), 0);
+      const totalRx = containers.reduce((a, b) => a + (b.rxBytesPerSec || 0), 0);
+      const totalTx = containers.reduce((a, b) => a + (b.txBytesPerSec || 0), 0);
+      const netCapped = containers.filter((c) => (c.txMbps || 0) > 0).length;
+      const cpuCapped = containers.filter((c) => (c.cpuLimitCpus || 0) > 0).length;
+      const throttledCnt = containers.filter((c) => (c.throttledPercent || 0) >= 5).length;
+
+      if (byId('gov-updated-at') && d.generatedAt) {
+        byId('gov-updated-at').textContent = t('Atualizado: ', 'Updated: ') + new Date(d.generatedAt).toLocaleTimeString(localeCode());
+      }
+
+      byId('gov-status-badges')?.replaceChildren(
+        badge(true, containers.length + ' containers', ''),
+        badge(mb.unlimitedContainers === 0, 'RAM: 100% capped', 'RAM s/ teto: ' + (mb.unlimitedContainers ?? 0)),
+        el('span', 'px-2 py-0.5 rounded-full text-[10px] font-mono bg-muted border border-border text-foreground', 'CPU capped: ' + cpuCapped + ' · Net QoS: ' + netCapped)
+      );
+
+      byId('gov-kpis')?.replaceChildren(
+        kpiCard(t('CPU Total Containers', 'Total Container CPU'), totalCpuPct.toFixed(1) + '%', (totalCpuPct / 100).toFixed(2) + ' / ' + hostVcpus + ' vCPU', totalCpuPct > hostVcpus * 70 ? 'text-status-warning' : 'text-clinical-600 dark:text-clinical-500'),
+        kpiCard(t('RAM Host Disponível', 'Available Host RAM'), fmtBytes(mh.availableBytes), fmtBytes(mh.usedBytes) + ' / ' + fmtBytes(mh.totalBytes) + ' (' + (mh.usedPercent ?? 0) + '%)', 'text-clinical-600 dark:text-clinical-500'),
+        kpiCard(t('Swap Host', 'Host Swap'), fmtBytes(mh.swapUsedBytes), t('Total: ', 'Total: ') + fmtBytes(mh.swapTotalBytes) + ' (' + (mh.swapPercent ?? 0) + '%)', (mh.swapUsedBytes || 0) > 4294967296 ? 'text-status-warning' : 'text-status-success'),
+        kpiCard(t('Tráfego Rede Live', 'Live Network I/O'), '↓' + fmtRate(totalRx), '↑ ' + fmtRate(totalTx) + ' · QoS: ' + netCapped, 'text-clinical-600 dark:text-clinical-500'),
+        kpiCard(t('Governança Tetos', 'Capped Resources'), 'RAM ' + (mb.limitedContainers ?? 0) + '/' + (mb.totalContainers ?? 0), 'CPU ' + cpuCapped + ' · Net QoS ' + netCapped, 'text-status-success'),
+        kpiCard(t('OOM & CPU Throttle', 'OOM & CPU Throttle'), 'OOM:' + (mb.oomEventsTotal ?? 0) + ' · Thr:' + throttledCnt, t('Containers sob pressão', 'Containers under pressure'), ((mb.oomEventsTotal ?? 0) > 0 || throttledCnt > 0) ? 'text-status-warning' : 'text-status-success')
+      );
+
+      byId('gov-systems-table')?.replaceChildren(simpleTable(
+        [t('Ecossistema', 'Ecosystem'), 'CPU % / Teto', 'RAM Atual / Teto', 'Swap', 'Rede RX / TX', t('Ação', 'Action')],
+        (d.bySystem || []).map((s) => {
+          const btn = actionButton(t('Filtrar', 'Filter'), 'whitespace-nowrap px-2 py-0.5 rounded bg-clinical-btn hover:bg-clinical-btn-hover text-white text-[10px] cursor-pointer', () => {
+            if (byId('gov-sys-filter')) byId('gov-sys-filter').value = s.systemSlug;
+            renderGovernanceContainers(containers);
+          });
+          const openBtn = actionButton(t('Página →', 'Page →'), 'whitespace-nowrap px-2 py-0.5 rounded bg-muted hover:bg-muted/80 border border-border text-foreground text-[10px] cursor-pointer', () => {
+            openSystem(s.systemSlug, true);
+          });
+          const wrap = el('div', 'flex items-center gap-1 whitespace-nowrap');
+          wrap.append(btn, openBtn);
+          return [
+            s.systemSlug,
+            Number(s.currentCpuPercent || 0).toFixed(1) + '% / ' + Number(s.sumLimitCpus || 0).toFixed(1) + ' vCPU',
+            fmtBytes(s.currentBytes) + ' / ' + fmtBytes(s.limitBytes),
+            fmtBytes(s.swapUsedBytes),
+            '↓' + fmtRate(s.rxBytesPerSec) + ' · ↑' + fmtRate(s.txBytesPerSec),
+            wrap
+          ];
+        })
+      ));
+
+      renderGovernanceContainers(containers);
+    }
+
+    async function loadSystemicGovernance() {
+      if (!hasDomLists) return;
+      try {
+        const res = await getJson('/api/v1/ops/systemic-governance');
+        if (!res || !res.available) return;
+        govState.data = res;
+        renderGovernancePanel(res);
+      } catch {
+        // ignore
+      }
     }
 
     async function loadCpuGuard(systemSlug) {
@@ -4030,6 +4308,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       else if (tab === 'ssd-server') loadDiskGuard(false);
       else if (tab === 'memory-server') loadMemoryGuard(null);
       else if (tab === 'cpu-server') loadCpuGuard(null);
+      else if (tab === 'governance-360') loadSystemicGovernance();
       else if (tab === 'overview') {
         const tasks = [];
         if (!lastMetrics || Date.now() - lastJobsFetchedAt > 30000) {
@@ -4202,6 +4481,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
         else if (currentTab === 'ssd-server') tasks.push(loadDiskGuard(true));
         else if (currentTab === 'memory-server') tasks.push(loadMemoryGuard(null));
         else if (currentTab === 'cpu-server') tasks.push(loadCpuGuard(null));
+        else if (currentTab === 'governance-360') tasks.push(loadSystemicGovernance());
         else if (currentTab === 'system' && currentSystemSlug) tasks.push(loadSystemDetail(currentSystemSlug));
       }
       await Promise.all(tasks);
@@ -4675,6 +4955,24 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       bindCpuBatch('btn-cg-batch-cap', 'cap_unlimited', () => byId('cg-batch-sys')?.value || 'all', () => byId('cg-batch-dryrun')?.checked, () => byId('cg-batch-persist')?.checked, 'cg-action-output');
       bindCpuBatch('btn-cg-batch-rec', 'recommended', () => byId('cg-batch-sys')?.value || 'all', () => byId('cg-batch-dryrun')?.checked, () => byId('cg-batch-persist')?.checked, 'cg-action-output');
       bindCpuBatch('btn-cg-batch-rebalance', 'rebalance_staging', () => byId('cg-batch-sys')?.value || 'all', () => byId('cg-batch-dryrun')?.checked, () => byId('cg-batch-persist')?.checked, 'cg-action-output');
+
+      // Unified Systemic Governance 360 controls
+      byId('btn-gov-reload')?.addEventListener('click', loadSystemicGovernance);
+      byId('gov-filter')?.addEventListener('input', () => { if (govState.data) renderGovernanceContainers(govState.data.containers); });
+      byId('gov-sys-filter')?.addEventListener('change', () => { if (govState.data) renderGovernanceContainers(govState.data.containers); });
+      byId('gov-mode-filter')?.addEventListener('change', () => { if (govState.data) renderGovernanceContainers(govState.data.containers); });
+      byId('btn-net-preset-unlim')?.addEventListener('click', () => { if (byId('gov-net-tx-mbps')) byId('gov-net-tx-mbps').value = 0; });
+      byId('btn-net-preset-50')?.addEventListener('click', () => { if (byId('gov-net-tx-mbps')) byId('gov-net-tx-mbps').value = 50; });
+      byId('btn-net-preset-200')?.addEventListener('click', () => { if (byId('gov-net-tx-mbps')) byId('gov-net-tx-mbps').value = 200; });
+      byId('btn-net-preset-1000')?.addEventListener('click', () => { if (byId('gov-net-tx-mbps')) byId('gov-net-tx-mbps').value = 1000; });
+      byId('btn-net-cancel')?.addEventListener('click', closeNetEditor);
+      byId('btn-net-apply')?.addEventListener('click', () => {
+        const c = govState.editingNet;
+        if (!c) return;
+        const txMbps = Number(byId('gov-net-tx-mbps')?.value || 0);
+        if (!confirmDangerous(t('Aplicar QoS de rede em "', 'Apply network QoS on "') + c.name + '": ' + (txMbps === 0 ? 'Ilimitado' : (txMbps + ' Mbps')) + '?')) return;
+        runNetAction({ container: c.name, txMbps, confirm: 'CONFIRMAR' }, 'QoS Rede ' + c.name);
+      });
     }
 
     byId('new-task')?.addEventListener('click', () => submitDemo('tasks', t('Nome da tarefa de demonstração', 'Demo task name')));

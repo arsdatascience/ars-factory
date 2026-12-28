@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { clientIpFromHeaders } from "../auth.js";
 import { listOpsAudit, recordOpsAudit } from "../services/audit.js";
-import { getSecurityLogs, getSystemDefinition, getTempoTraces } from "../services/observability.js";
+import { getContainerNetworkRates, getSecurityLogs, getSystemDefinition, getTempoTraces } from "../services/observability.js";
 import { callOpsAgent } from "../services/ops.js";
 import {
   getPersistenceSummary,
@@ -19,7 +19,8 @@ import {
   syncBlacklistUnban,
   upsertCpuPolicy,
   upsertGuardPolicy,
-  upsertMemoryPolicy
+  upsertMemoryPolicy,
+  upsertNetworkPolicy
 } from "../services/persistence.js";
 
 export const opsRoutes = new Hono();
@@ -779,4 +780,170 @@ opsRoutes.post("/api/v1/ops/cpu-guard/system-profile", async (c) => {
 
   if (!agentRes.available) return c.json({ error: agentRes.error || "Ops agent unavailable", ok: false }, 503);
   return c.json(agentRes.data ?? { ok }, agentRes.status as 200 | 207 | 400 | 409 | 500);
+});
+
+const networkUpdateSchema = z.object({
+  container: z.string().regex(CONTAINER_RE),
+  txMbps: z.number().int().min(0).max(10000),
+  confirm: z.literal("CONFIRMAR")
+});
+
+opsRoutes.get("/api/v1/ops/systemic-governance", async (c) => {
+  const [memRes, cpuRes, netRes, rates] = await Promise.all([
+    callOpsAgent<{
+      host?: Record<string, unknown>;
+      budget?: Record<string, unknown>;
+      bySystem?: Array<Record<string, unknown>>;
+      containers?: Array<Record<string, unknown>>;
+    }>("/v1/ops/memory-guard", { timeoutMs: 25000 }),
+    callOpsAgent<{
+      host?: Record<string, unknown>;
+      bySystem?: Array<Record<string, unknown>>;
+      containers?: Array<Record<string, unknown>>;
+    }>("/v1/ops/cpu-guard", { timeoutMs: 25000 }),
+    callOpsAgent<{
+      containers?: Array<{
+        name: string;
+        networks?: string[];
+        publishedPorts?: string[];
+        traefikHosts?: string[];
+        txMbps?: number;
+        policyTxMbps?: number;
+      }>;
+    }>("/v1/ops/network-guard", { timeoutMs: 20000 }),
+    getContainerNetworkRates()
+  ]);
+
+  if (!memRes.available && !cpuRes.available) {
+    return c.json({ available: false, error: memRes.error || cpuRes.error || "Ops agent unavailable" }, 503);
+  }
+
+  const cpuByName = new Map<string, Record<string, unknown>>();
+  for (const item of cpuRes.data?.containers || []) {
+    if (typeof item.name === "string") cpuByName.set(item.name, item);
+  }
+  const netByName = new Map<string, {
+    networks?: string[];
+    publishedPorts?: string[];
+    traefikHosts?: string[];
+    txMbps?: number;
+    policyTxMbps?: number;
+  }>();
+  for (const item of netRes.data?.containers || []) {
+    if (item.name) netByName.set(item.name, item);
+  }
+
+  const memContainers = memRes.data?.containers || [];
+  const merged = memContainers.map((m) => {
+    const name = String(m.name || "");
+    const cpu = cpuByName.get(name) || {};
+    const net = netByName.get(name) || {};
+    const rxBps = rates.rxByName[name] ?? 0;
+    const txBps = rates.txByName[name] ?? 0;
+    const dropPerSec = rates.dropByName[name] ?? 0;
+    return {
+      ...m,
+      currentCpuPercent: cpu.currentCpuPercent ?? 0,
+      cpuLimitCpus: cpu.cpuLimitCpus ?? 0,
+      usagePercentOfLimit: cpu.usagePercentOfLimit ?? m.usagePercentOfLimit ?? 0,
+      cpuUsagePercentOfLimit: cpu.usagePercentOfLimit ?? 0,
+      cpuShares: cpu.cpuShares ?? 1024,
+      throttledPercent: cpu.throttledPercent ?? 0,
+      psiSomeAvg10: cpu.psiSomeAvg10 ?? 0,
+      cpusetCpus: cpu.cpusetCpus ?? "",
+      cpusetEffective: cpu.cpusetEffective ?? "all",
+      cpuRecommended: cpu.recommended ?? null,
+      minSafeCpus: cpu.minSafeCpus ?? 0.25,
+      rxBytesPerSec: rxBps,
+      txBytesPerSec: txBps,
+      dropPerSec,
+      networks: net.networks || [],
+      publishedPorts: net.publishedPorts || [],
+      traefikHosts: net.traefikHosts || [],
+      txMbps: net.txMbps ?? 0,
+      policyTxMbps: net.policyTxMbps ?? 0
+    };
+  });
+
+  const cpuSysMap = new Map<string, Record<string, unknown>>();
+  for (const s of cpuRes.data?.bySystem || []) {
+    if (typeof s.systemSlug === "string") cpuSysMap.set(s.systemSlug, s);
+  }
+  const netSysTotals = new Map<string, { rxBps: number; txBps: number; netCapped: number }>();
+  for (const row of merged) {
+    const slug = String((row as Record<string, unknown>).systemSlug || "coolify-core");
+    const cur = netSysTotals.get(slug) || { rxBps: 0, txBps: 0, netCapped: 0 };
+    cur.rxBps += row.rxBytesPerSec || 0;
+    cur.txBps += row.txBytesPerSec || 0;
+    if ((row.txMbps || 0) > 0) cur.netCapped += 1;
+    netSysTotals.set(slug, cur);
+  }
+
+  const bySystem = (memRes.data?.bySystem || []).map((ms) => {
+    const slug = String(ms.systemSlug || "");
+    const cs = cpuSysMap.get(slug) || {};
+    const ns = netSysTotals.get(slug) || { rxBps: 0, txBps: 0, netCapped: 0 };
+    return {
+      ...ms,
+      currentCpuPercent: cs.currentCpuPercent ?? 0,
+      sumLimitCpus: cs.sumLimitCpus ?? 0,
+      cpuUnlimitedCount: cs.unlimitedCount ?? 0,
+      throttledCount: cs.throttledCount ?? 0,
+      rxBytesPerSec: ns.rxBps,
+      txBytesPerSec: ns.txBps,
+      netCappedCount: ns.netCapped
+    };
+  });
+
+  return c.json({
+    available: true,
+    generatedAt: new Date().toISOString(),
+    memHost: memRes.data?.host || {},
+    memBudget: memRes.data?.budget || {},
+    cpuHost: cpuRes.data?.host || {},
+    bySystem,
+    containers: merged
+  });
+});
+
+opsRoutes.post("/api/v1/ops/network-guard/update", async (c) => {
+  const raw = await c.req.json();
+  const parsed = networkUpdateSchema.safeParse(raw);
+  if (!parsed.success) return c.json({ error: "Invalid network QoS payload" }, 400);
+
+  const body = parsed.data;
+  const actorIp = clientIpFromHeaders((name) => c.req.header(name));
+  const agentRes = await callOpsAgent<{ ok?: boolean; stdout?: string; error?: string }>(
+    "/v1/ops/network-guard/update",
+    { method: "POST", body, timeoutMs: 20000 }
+  );
+
+  const ok = agentRes.available && agentRes.status === 200 && agentRes.data?.ok !== false;
+  await recordOpsAudit({
+    category: "ops",
+    action: "network_qos_update",
+    target: `${body.container} (txMbps=${body.txMbps})`,
+    actorIp,
+    confirmProvided: true,
+    ok,
+    statusCode: agentRes.status,
+    durationMs: 0,
+    params: { container: body.container, txMbps: body.txMbps },
+    outputExcerpt: [agentRes.data?.stdout, agentRes.data?.error, agentRes.error].filter(Boolean).join("\n").slice(0, 4000)
+  });
+
+  if (ok) {
+    await Promise.all([
+      upsertNetworkPolicy({ containerName: body.container, txMbps: body.txMbps, source: "manual" }),
+      recordMonitoringLog({
+        level: "INFO",
+        source: "ars-network-guard",
+        message: agentRes.data?.stdout || `Updated ${body.container} txMbps=${body.txMbps}`,
+        metadata: { container: body.container, txMbps: body.txMbps }
+      })
+    ]);
+  }
+
+  if (!agentRes.available) return c.json({ error: agentRes.error || "Ops agent unavailable", ok: false }, 503);
+  return c.json(agentRes.data ?? { ok }, agentRes.status as 200 | 400 | 404 | 409 | 500);
 });

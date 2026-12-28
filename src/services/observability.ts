@@ -92,6 +92,27 @@ async function promScalar(expr: string): Promise<number | null> {
   return res.length > 0 ? num(res[0].value[1]) : null;
 }
 
+export async function getContainerNetworkRates(): Promise<{
+  rxByName: Record<string, number>;
+  txByName: Record<string, number>;
+  dropByName: Record<string, number>;
+}> {
+  const [rxVec, txVec, dropVec] = await Promise.all([
+    promQuerySafe('sum by (name) (rate(container_network_receive_bytes_total{name!="",name!="POD"}[2m]))'),
+    promQuerySafe('sum by (name) (rate(container_network_transmit_bytes_total{name!="",name!="POD"}[2m]))'),
+    promQuerySafe('sum by (name) (rate(container_network_receive_dropped_total{name!="",name!="POD"}[5m]) + rate(container_network_transmit_dropped_total{name!="",name!="POD"}[5m]))')
+  ]);
+  const toRecord = (vec: PromVectorItem[]): Record<string, number> => {
+    const out: Record<string, number> = {};
+    for (const item of vec) {
+      const name = item.metric?.name;
+      if (name) out[name] = Math.round(num(item.value[1]) || 0);
+    }
+    return out;
+  };
+  return { rxByName: toRecord(rxVec), txByName: toRecord(txVec), dropByName: toRecord(dropVec) };
+}
+
 const SERIES_EXPRESSIONS = {
   cpu: {
     label: "CPU Host (%)",
@@ -213,6 +234,7 @@ export interface ViewDefinition {
 
 export const VIEW_DEFINITIONS: ViewDefinition[] = [
   { slug: "visao-360", tab: "overview", title: "Visão 360° Executiva", titleEn: "Executive 360° Overview", description: "Consolidado em tempo real de host, containers, backups, segurança, edge e incidentes.", descriptionEn: "Real-time summary of host, containers, backups, security, edge, and incidents." },
+  { slug: "governanca-sistemica", tab: "governance-360", title: "Governança Sistêmica 360°", titleEn: "Systemic Governance 360°", description: "Painel unificado em tempo real de CPU, Memória/Swap e Rede QoS por sistema, serviço e container.", descriptionEn: "Unified real-time control plane for CPU, Memory/Swap, and Network QoS across all systems and containers." },
   { slug: "host-nvme", tab: "host", title: "Host & NVMe (Node Exporter)", titleEn: "Host & NVMe (Node Exporter)", description: "80 vCPUs, memória RAM, swap, disco raiz, rede e saúde SMART NVMe.", descriptionEn: "80 vCPUs, RAM, swap, root disk, network, and NVMe SMART health." },
   { slug: "containers", tab: "containers", title: "Containers Docker (cAdvisor)", titleEn: "Docker Containers (cAdvisor)", description: "Consumo por projeto e top containers por CPU e memória.", descriptionEn: "Resource usage by project and top containers by CPU and memory." },
   { slug: "backups-r2", tab: "backups", title: "Backups Restic (R2) & Coolify S3", titleEn: "Restic (R2) & Coolify S3 Backups", description: "Todos os 29 bancos Restic no Cloudflare R2, deduplicação e rotinas S3.", descriptionEn: "All 29 Restic databases on Cloudflare R2, deduplication, and S3 routines." },
