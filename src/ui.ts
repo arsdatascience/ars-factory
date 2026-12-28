@@ -1422,7 +1422,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
     }
 
     function badge(ok, okText, failText) {
-      const span = el('span', 'px-2 py-0.5 rounded-full text-[10px] font-semibold border ');
+      const span = el('span', 'inline-block whitespace-nowrap px-2 py-0.5 rounded-full text-[10px] font-semibold border ');
       span.className += ok
         ? 'bg-status-success/15 text-status-success border-status-success/30'
         : 'bg-status-danger/15 text-status-danger border-status-danger/35';
