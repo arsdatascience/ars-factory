@@ -95,6 +95,9 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
             <button type="button" class="tab-btn" data-tab="network" data-path="/visoes/network-pqc"><span class="flex items-center gap-2 min-w-0"><i class="fa-solid fa-network-wired shrink-0 text-clinical-500"></i><span class="truncate" data-en="Network & PQC">Rede &amp; PQC</span></span></button>
             <button type="button" class="tab-btn" data-tab="storage" data-path="/visoes/databases-storage"><span class="flex items-center gap-2 min-w-0"><i class="fa-solid fa-server shrink-0"></i><span class="truncate" data-en="Databases & NVMe">Bancos &amp; NVMe</span></span></button>
             <button type="button" class="tab-btn" data-tab="host" data-path="/visoes/host-nvme"><span class="flex items-center gap-2 min-w-0"><i class="fa-solid fa-microchip shrink-0"></i><span class="truncate" data-en="Host & NVMe">Host &amp; NVMe</span></span></button>
+            <button type="button" class="tab-btn" data-tab="ssd-server" data-path="/visoes/ssd-server-1"><span class="flex items-center gap-2 min-w-0"><i class="fa-solid fa-hard-drive shrink-0 text-clinical-500"></i><span class="truncate">SSD Server 1</span></span></button>
+            <button type="button" class="tab-btn" data-tab="memory-server" data-path="/visoes/memoria-server-1"><span class="flex items-center gap-2 min-w-0"><i class="fa-solid fa-memory shrink-0 text-clinical-500"></i><span class="truncate">Memoria Server 1</span></span></button>
+            <button type="button" class="tab-btn" data-tab="cpu-server" data-path="/visoes/cpu-server-1"><span class="flex items-center gap-2 min-w-0"><i class="fa-solid fa-gauge-high shrink-0 text-clinical-500"></i><span class="truncate">CPU Server 1</span></span></button>
             <button type="button" class="tab-btn" data-tab="containers" data-path="/visoes/containers"><span class="flex items-center gap-2 min-w-0"><i class="fa-solid fa-cubes shrink-0"></i><span class="truncate" data-en="Containers">Containers</span></span></button>
             <button type="button" class="tab-btn" data-tab="backups" data-path="/visoes/backups-r2"><span class="flex items-center gap-2 min-w-0"><i class="fa-solid fa-database shrink-0"></i><span class="truncate" data-en="R2 Backups">Backups R2</span></span></button>
             <button type="button" class="tab-btn" data-tab="logs" data-path="/visoes/logs-loki"><span class="flex items-center gap-2 min-w-0"><i class="fa-solid fa-terminal shrink-0"></i><span class="truncate" data-en="Logs (Loki)">Logs (Loki)</span></span></button>
@@ -488,158 +491,6 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
         </div>
       </div>
 
-      <!-- Armable Storage Guard & Selective Docker/File Prune -->
-      <div class="glass-card rounded-2xl p-4 space-y-4 border border-clinical-500/35">
-        <div class="flex flex-wrap justify-between items-center gap-2">
-          <div>
-            <h3 class="text-sm font-bold text-foreground flex items-center gap-2"><i class="fa-solid fa-broom text-clinical-500"></i> <span data-en="Armable Storage Guard & Selective Docker Prune">Guardião de Armazenamento &amp; Docker Prune Seletivo (Armável)</span></h3>
-            <p class="text-[11px] text-muted-foreground mt-0.5" data-en="Arm automatic cleanup when root disk reaches unsafe thresholds (respecting active deployments) or selectively check exact images, caches, containers, or files below.">Arme para limpeza automática quando o disco atingir nível inseguro (respeitando deploys ativos) ou selecione manualmente abaixo exatamente quais imagens, caches, containers ou arquivos remover.</p>
-          </div>
-          <div id="dg-status-badges" class="flex flex-wrap items-center gap-2 text-xs"></div>
-        </div>
-
-        <!-- Policy / Arming Bar -->
-        <div class="rounded-lg bg-muted/35 border border-border p-3 space-y-3 text-xs">
-          <div class="flex flex-wrap items-center gap-4">
-            <label class="inline-flex items-center gap-2 text-foreground font-semibold cursor-pointer">
-              <input id="dg-armed" type="checkbox" class="rounded bg-background border-border text-clinical-600">
-              <span data-en="Arm Auto Guardian">Armar Guardião Automático</span>
-            </label>
-            <label class="inline-flex items-center gap-1.5 text-foreground/90"><span data-en="Warn (%)">Aviso (%)</span>
-              <input id="dg-warn-pct" type="number" min="60" max="95" value="82" class="w-16 px-2 py-1 rounded bg-background border border-border text-foreground font-mono">
-            </label>
-            <label class="inline-flex items-center gap-1.5 text-foreground/90"><span data-en="Critical (%)">Crítico (%)</span>
-              <input id="dg-crit-pct" type="number" min="65" max="98" value="88" class="w-16 px-2 py-1 rounded bg-background border border-border text-foreground font-mono">
-            </label>
-            <label class="inline-flex items-center gap-1.5 text-foreground/90"><span data-en="Min Free (GB)">Mín. Livre (GB)</span>
-              <input id="dg-min-free-gb" type="number" min="20" max="1000" value="250" class="w-20 px-2 py-1 rounded bg-background border border-border text-foreground font-mono">
-            </label>
-            <label class="inline-flex items-center gap-1.5 text-foreground/90 cursor-pointer">
-              <input id="dg-respect-deploys" type="checkbox" checked class="rounded bg-background border border-border">
-              <span data-en="Pause during active deploys">Pausar se houver deploy ativo</span>
-            </label>
-          </div>
-          <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border/80">
-            <div class="flex flex-wrap items-center gap-3 text-[11px] text-foreground/90">
-              <span class="text-muted-foreground" data-en="Auto scope:">Escopo automático:</span>
-              <label class="inline-flex items-center gap-1 cursor-pointer"><input id="dg-auto-dangling" type="checkbox" checked> Dangling</label>
-              <label class="inline-flex items-center gap-1 cursor-pointer"><input id="dg-auto-cache24h" type="checkbox" checked> Build Cache &gt;24h</label>
-              <label class="inline-flex items-center gap-1 cursor-pointer"><input id="dg-auto-journal" type="checkbox" checked> Journald 500M</label>
-              <label class="inline-flex items-center gap-1 cursor-pointer"><input id="dg-auto-gz" type="checkbox"> <span data-en="Old .gz logs">Logs .gz antigos</span></label>
-            </div>
-            <button id="btn-dg-save" type="button" data-en="Save / Apply Policy" class="px-3 py-1.5 rounded-lg bg-clinical-btn hover:bg-clinical-btn-hover text-white font-semibold">Salvar / Aplicar Estado</button>
-          </div>
-          <p id="dg-policy-msg" class="text-[11px] font-mono text-muted-foreground" data-en="Last status: loading…">Último status: carregando…</p>
-        </div>
-
-        <!-- Candidate Selector Toolbar -->
-        <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div class="flex flex-wrap items-center gap-2">
-            <input id="dg-filter" type="search" placeholder="Filtrar arquivo, imagem ou ID…" data-en-placeholder="Filter file, image, or ID…" class="px-2.5 py-1.5 rounded-lg bg-background border border-border text-foreground placeholder-muted-foreground">
-            <select id="dg-cat-filter" class="px-2.5 py-1.5 rounded-lg bg-background border border-border text-foreground">
-              <option value="all" data-en="All categories">Todas as categorias</option>
-              <option value="dangling_image" data-en="Dangling Images (<none>)">Imagens Dangling (&lt;none&gt;)</option>
-              <option value="build_cache" data-en="Docker Build Cache">Build Cache Docker</option>
-              <option value="old_file" data-en="Old Files & Logs">Arquivos &amp; Logs antigos</option>
-              <option value="unused_image" data-en="Unused Images">Imagens Sem Container</option>
-              <option value="exited_container" data-en="Stopped Containers">Containers Parados</option>
-            </select>
-            <button id="btn-dg-sel-safe" type="button" data-en="Select Safe" class="px-2.5 py-1.5 rounded-lg glass-card hover:bg-muted text-foreground">Marcar Seguros</button>
-            <button id="btn-dg-sel-all" type="button" data-en="Select Visible" class="px-2.5 py-1.5 rounded-lg glass-card hover:bg-muted text-foreground">Marcar Visíveis</button>
-            <button id="btn-dg-sel-none" type="button" data-en="Deselect All" class="px-2.5 py-1.5 rounded-lg glass-card hover:bg-muted text-foreground">Desmarcar Todos</button>
-            <button id="btn-dg-reload" type="button" class="px-2.5 py-1.5 rounded-lg glass-card hover:bg-muted text-clinical-600 dark:text-clinical-500"><i class="fa-solid fa-rotate mr-1"></i> <span data-en="Scan">Escanear</span></button>
-          </div>
-          <div class="flex flex-wrap items-center gap-3">
-            <label class="inline-flex items-center gap-1.5 text-[11px] text-status-warning cursor-pointer">
-              <input id="dg-allow-deploy" type="checkbox">
-              <span data-en="Allow during active deploy">Permitir com deploy ativo</span>
-            </label>
-            <span id="dg-selected-summary" class="font-mono text-clinical-600 dark:text-clinical-500" data-en="0 selected · 0 B">0 selecionados · 0 B</span>
-            <button id="btn-dg-execute" type="button" class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"><i class="fa-solid fa-play mr-1"></i> <span data-en="Run Selected Cleanup">Executar Limpeza Selecionada</span></button>
-          </div>
-        </div>
-
-        <div id="dg-candidates-table" class="overflow-x-auto max-h-96 overflow-y-auto scroll-slim" data-en="Click Scan or wait for candidate list…">Clique em Escanear ou aguarde o carregamento da lista…</div>
-      </div>
-
-      <!-- Global RAM, Swap & Kernel PSI Governance (All Systems) -->
-      <div id="mg-global-panel" class="glass-card rounded-2xl p-4 space-y-4 border border-clinical-500/35">
-        <div class="flex flex-wrap justify-between items-center gap-2">
-          <div>
-            <h3 class="text-sm font-bold text-foreground flex items-center gap-2"><i class="fa-solid fa-memory text-clinical-500"></i> <span data-en="Global RAM, Swap & Kernel PSI Governance (All Ecosystems)">Governança Global de RAM, Swap &amp; Pressão Kernel PSI (Todos os Sistemas)</span></h3>
-            <p class="text-[11px] text-muted-foreground mt-0.5" data-en="Analytical memory headroom, overcommit budget, Top VmSwap processes, guarded swap drain, and live container tuning across all 12 systems.">Margem analítica de RAM, orçamento de overcommit, Top VmSwap, esvaziamento seguro de swap e ajuste ao vivo nos 12 ecossistemas.</p>
-          </div>
-          <div class="flex flex-wrap items-center gap-2">
-            <div id="mg-status-badges" class="flex flex-wrap items-center gap-1.5 text-xs"></div>
-            <button id="btn-mg-reload" type="button" data-en="Refresh RAM & Swap" class="px-3 py-1.5 rounded-lg bg-clinical-btn hover:bg-clinical-btn-hover text-white text-xs font-semibold">Atualizar RAM &amp; Swap</button>
-          </div>
-        </div>
-
-        <div id="mg-kpis" class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3.5"></div>
-
-        <!-- Guarded Swap Flush Bar -->
-        <div id="mg-swap-bar" class="rounded-lg bg-muted/35 border border-border p-3 flex flex-wrap items-center justify-between gap-3 text-xs">
-          <div class="space-y-1">
-            <div id="mg-swap-checks" class="flex flex-wrap items-center gap-1.5"></div>
-            <p id="mg-swap-gate-msg" class="font-mono text-[11px] text-muted-foreground" data-en="Checking analytical RAM headroom for swap drain…">Verificando folga analítica de RAM para drenagem do swap…</p>
-          </div>
-          <div class="flex flex-wrap items-center gap-3">
-            <label class="inline-flex items-center gap-1.5 text-foreground/90"><span data-en="Min Free Reserve (GB)">Reserva Mín. RAM (GB)</span>
-              <input id="mg-swap-min-res" type="number" min="24" max="160" value="48" class="w-16 px-2 py-1 rounded bg-background border border-border text-foreground font-mono">
-            </label>
-            <label class="inline-flex items-center gap-1.5 text-[11px] text-status-warning cursor-pointer">
-              <input id="mg-swap-allow-deploy" type="checkbox">
-              <span data-en="Allow during deploy">Permitir com deploy ativo</span>
-            </label>
-            <button id="btn-mg-swap-flush" type="button" class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold disabled:opacity-50"><i class="fa-solid fa-broom mr-1"></i> <span data-en="Drain Swap (Analytical Gate)">Esvaziar Swap (Trava Analítica)</span></button>
-          </div>
-        </div>
-
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <div class="space-y-2">
-            <h4 class="text-xs font-bold uppercase tracking-wider text-muted-foreground" data-en="Ecosystem RAM & Swap Budget">Orçamento de RAM &amp; Swap por Ecossistema</h4>
-            <div id="mg-systems-table" class="overflow-x-auto max-h-72 overflow-y-auto scroll-slim"></div>
-          </div>
-          <div class="space-y-2">
-            <h4 class="text-xs font-bold uppercase tracking-wider text-muted-foreground" data-en="Top Processes in Swap (VmSwap)">Top Processos no Swap (VmSwap)</h4>
-            <div id="mg-top-swap" class="overflow-x-auto max-h-72 overflow-y-auto scroll-slim"></div>
-          </div>
-        </div>
-
-        <!-- Global Batch Profile + Container Tuner -->
-        <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border text-xs">
-          <div class="flex flex-wrap items-center gap-2">
-            <input id="mg-filter" type="text" placeholder="Filtrar container, papel ou imagem…" data-en-placeholder="Filter container, role or image…" class="px-3 py-1.5 rounded-lg bg-background border border-border text-foreground w-56">
-            <select id="mg-sys-filter" class="px-2.5 py-1.5 rounded-lg bg-background border border-border text-foreground">
-              <option value="all" data-en="All Ecosystems">Todos os Ecossistemas</option>
-              ${systemOptionsHtml}
-            </select>
-            <select id="mg-mode-filter" class="px-2.5 py-1.5 rounded-lg bg-background border border-border text-foreground">
-              <option value="all" data-en="All Containers">Todos os Containers</option>
-              <option value="unlimited" data-en="Unlimited Only">Somente Sem Limite</option>
-              <option value="high" data-en="Usage > 70% of Limit">Uso &gt; 70% do Teto</option>
-              <option value="swapping" data-en="Using Swap">Com Swap Ativo</option>
-              <option value="oom" data-en="OOM / Throttles">Com OOM / Throttle</option>
-            </select>
-          </div>
-          <div class="flex flex-wrap items-center gap-2">
-            <select id="mg-batch-sys" class="px-2.5 py-1.5 rounded-lg bg-background border border-border text-foreground">
-              <option value="all" data-en="Scope: Entire Server">Escopo: Todo o Servidor</option>
-              ${systemOptionsHtml}
-            </select>
-            <label class="inline-flex items-center gap-1 cursor-pointer text-[11px]"><input id="mg-batch-dryrun" type="checkbox" checked> Dry-Run</label>
-            <label class="inline-flex items-center gap-1 cursor-pointer text-[11px]"><input id="mg-batch-persist" type="checkbox" checked> Coolify</label>
-            <button id="btn-mg-batch-cap" type="button" data-en="Cap Unlimited" class="px-2.5 py-1 rounded bg-clinical-btn hover:bg-clinical-btn-hover text-white font-semibold">Limitar Sem Teto</button>
-            <button id="btn-mg-batch-rec" type="button" data-en="Apply Ideal" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-semibold">Perfil Ideal</button>
-            <button id="btn-mg-batch-tighten" type="button" data-en="Tighten Swap" class="px-2.5 py-1 rounded bg-amber-600 hover:bg-amber-700 text-white font-semibold">Enxugar Swap</button>
-          </div>
-        </div>
-
-        <div id="mg-editor-slot"></div>
-        <div id="mg-containers-table" class="overflow-x-auto max-h-[420px] overflow-y-auto scroll-slim" data-en="Loading container memory inventory…">Carregando inventário de memória…</div>
-        <pre id="mg-action-output" class="hidden ops-output p-3 rounded-lg bg-muted/40 border border-border text-[11px] text-foreground max-h-60 overflow-y-auto"></pre>
-      </div>
-
       <!-- Shared Inline Memory Limit Editor Card (relocated dynamically to active tab slot) -->
       <div id="mg-editor-warehouse" class="hidden">
         <div id="mg-editor-card" class="rounded-xl bg-muted/45 border border-clinical-500/45 p-3.5 space-y-3 text-xs">
@@ -750,6 +601,234 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       <div class="glass-card rounded-2xl p-4 space-y-3">
         <h3 class="text-sm font-bold text-foreground" data-en="Immutable Audit Trail (PostgreSQL · ops_audit_log)">Trilha Imutável de Auditoria (PostgreSQL · ops_audit_log)</h3>
         <div id="ops-audit-table" class="overflow-x-auto"></div>
+      </div>
+    </section>
+
+    <!-- ================= TAB: SSD SERVER 1 ================= -->
+    <section id="tab-ssd-server" class="tab-panel hidden space-y-5">
+      <div class="flex flex-wrap justify-between items-center gap-2">
+        <h2 class="text-base font-bold text-foreground flex items-center gap-2"><i class="fa-solid fa-hard-drive text-clinical-500"></i> <span>SSD Server 1 · Guardião de Armazenamento &amp; Docker Prune Seletivo</span></h2>
+        <a href="/visoes/databases-storage" data-nav-tab="storage" class="px-3 py-1.5 rounded-lg glass-card hover:bg-muted text-xs text-foreground"><i class="fa-solid fa-server mr-1"></i> <span data-en="Databases & NVMe →">Bancos &amp; NVMe →</span></a>
+      </div>
+
+      <!-- Armable Storage Guard & Selective Docker/File Prune -->
+      <div class="glass-card rounded-2xl p-4 space-y-4 border border-clinical-500/35">
+        <div class="flex flex-wrap justify-between items-center gap-2">
+          <div>
+            <h3 class="text-sm font-bold text-foreground flex items-center gap-2"><i class="fa-solid fa-broom text-clinical-500"></i> <span data-en="Armable Storage Guard & Selective Docker Prune">Guardião de Armazenamento &amp; Docker Prune Seletivo (Armável)</span></h3>
+            <p class="text-[11px] text-muted-foreground mt-0.5" data-en="Arm automatic cleanup when root disk reaches unsafe thresholds (respecting active deployments) or selectively check exact images, caches, containers, or files below.">Arme para limpeza automática quando o disco atingir nível inseguro (respeitando deploys ativos) ou selecione manualmente abaixo exatamente quais imagens, caches, containers ou arquivos remover.</p>
+          </div>
+          <div id="dg-status-badges" class="flex flex-wrap items-center gap-2 text-xs"></div>
+        </div>
+
+        <!-- Policy / Arming Bar -->
+        <div class="rounded-lg bg-muted/35 border border-border p-3 space-y-3 text-xs">
+          <div class="flex flex-wrap items-center gap-4">
+            <label class="inline-flex items-center gap-2 text-foreground font-semibold cursor-pointer">
+              <input id="dg-armed" type="checkbox" class="rounded bg-background border-border text-clinical-600">
+              <span data-en="Arm Auto Guardian">Armar Guardião Automático</span>
+            </label>
+            <label class="inline-flex items-center gap-1.5 text-foreground/90"><span data-en="Warn (%)">Aviso (%)</span>
+              <input id="dg-warn-pct" type="number" min="60" max="95" value="82" class="w-16 px-2 py-1 rounded bg-background border border-border text-foreground font-mono">
+            </label>
+            <label class="inline-flex items-center gap-1.5 text-foreground/90"><span data-en="Critical (%)">Crítico (%)</span>
+              <input id="dg-crit-pct" type="number" min="65" max="98" value="88" class="w-16 px-2 py-1 rounded bg-background border border-border text-foreground font-mono">
+            </label>
+            <label class="inline-flex items-center gap-1.5 text-foreground/90"><span data-en="Min Free (GB)">Mín. Livre (GB)</span>
+              <input id="dg-min-free-gb" type="number" min="20" max="1000" value="250" class="w-20 px-2 py-1 rounded bg-background border border-border text-foreground font-mono">
+            </label>
+            <label class="inline-flex items-center gap-1.5 text-foreground/90 cursor-pointer">
+              <input id="dg-respect-deploys" type="checkbox" checked class="rounded bg-background border-border">
+              <span data-en="Pause during active deploys">Pausar se houver deploy ativo</span>
+            </label>
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border/80">
+            <div class="flex flex-wrap items-center gap-3 text-[11px] text-foreground/90">
+              <span class="text-muted-foreground" data-en="Auto scope:">Escopo automático:</span>
+              <label class="inline-flex items-center gap-1 cursor-pointer"><input id="dg-auto-dangling" type="checkbox" checked> Dangling</label>
+              <label class="inline-flex items-center gap-1 cursor-pointer"><input id="dg-auto-cache24h" type="checkbox" checked> Build Cache &gt;24h</label>
+              <label class="inline-flex items-center gap-1 cursor-pointer"><input id="dg-auto-journal" type="checkbox" checked> Journald 500M</label>
+              <label class="inline-flex items-center gap-1 cursor-pointer"><input id="dg-auto-gz" type="checkbox"> <span data-en="Old .gz logs">Logs .gz antigos</span></label>
+            </div>
+            <button id="btn-dg-save" type="button" data-en="Save / Apply Policy" class="px-3 py-1.5 rounded-lg bg-clinical-btn hover:bg-clinical-btn-hover text-white font-semibold">Salvar / Aplicar Estado</button>
+          </div>
+          <p id="dg-policy-msg" class="text-[11px] font-mono text-muted-foreground" data-en="Last status: loading…">Último status: carregando…</p>
+        </div>
+
+        <!-- Candidate Selector Toolbar -->
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div class="flex flex-wrap items-center gap-2">
+            <input id="dg-filter" type="search" placeholder="Filtrar arquivo, imagem ou ID…" data-en-placeholder="Filter file, image, or ID…" class="px-2.5 py-1.5 rounded-lg bg-background border border-border text-foreground placeholder-muted-foreground">
+            <select id="dg-cat-filter" class="px-2.5 py-1.5 rounded-lg bg-background border border-border text-foreground">
+              <option value="all" data-en="All categories">Todas as categorias</option>
+              <option value="dangling_image" data-en="Dangling Images (<none>)">Imagens Dangling (&lt;none&gt;)</option>
+              <option value="build_cache" data-en="Docker Build Cache">Build Cache Docker</option>
+              <option value="old_file" data-en="Old Files & Logs">Arquivos &amp; Logs antigos</option>
+              <option value="unused_image" data-en="Unused Images">Imagens Sem Container</option>
+              <option value="exited_container" data-en="Stopped Containers">Containers Parados</option>
+            </select>
+            <button id="btn-dg-sel-safe" type="button" data-en="Select Safe" class="px-2.5 py-1.5 rounded-lg glass-card hover:bg-muted text-foreground">Marcar Seguros</button>
+            <button id="btn-dg-sel-all" type="button" data-en="Select Visible" class="px-2.5 py-1.5 rounded-lg glass-card hover:bg-muted text-foreground">Marcar Visíveis</button>
+            <button id="btn-dg-sel-none" type="button" data-en="Deselect All" class="px-2.5 py-1.5 rounded-lg glass-card hover:bg-muted text-foreground">Desmarcar Todos</button>
+            <button id="btn-dg-reload" type="button" class="px-2.5 py-1.5 rounded-lg glass-card hover:bg-muted text-clinical-600 dark:text-clinical-500"><i class="fa-solid fa-rotate mr-1"></i> <span data-en="Scan">Escanear</span></button>
+          </div>
+          <div class="flex flex-wrap items-center gap-3">
+            <label class="inline-flex items-center gap-1.5 text-[11px] text-status-warning cursor-pointer">
+              <input id="dg-allow-deploy" type="checkbox">
+              <span data-en="Allow during active deploy">Permitir com deploy ativo</span>
+            </label>
+            <span id="dg-selected-summary" class="font-mono text-clinical-600 dark:text-clinical-500" data-en="0 selected · 0 B">0 selecionados · 0 B</span>
+            <button id="btn-dg-execute" type="button" class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"><i class="fa-solid fa-play mr-1"></i> <span data-en="Run Selected Cleanup">Executar Limpeza Selecionada</span></button>
+          </div>
+        </div>
+
+        <div id="dg-candidates-table" class="overflow-x-auto max-h-96 overflow-y-auto scroll-slim" data-en="Click Scan or wait for candidate list…">Clique em Escanear ou aguarde o carregamento da lista…</div>
+      </div>
+    </section>
+
+    <!-- ================= TAB: MEMORIA SERVER 1 ================= -->
+    <section id="tab-memory-server" class="tab-panel hidden space-y-5">
+      <div class="flex flex-wrap justify-between items-center gap-2">
+        <h2 class="text-base font-bold text-foreground flex items-center gap-2"><i class="fa-solid fa-memory text-clinical-500"></i> <span>Memoria Server 1 · Governança Global de RAM, Swap &amp; PSI</span></h2>
+        <a href="/visoes/cpu-server-1" data-nav-tab="cpu-server" class="px-3 py-1.5 rounded-lg glass-card hover:bg-muted text-xs text-foreground"><i class="fa-solid fa-gauge-high mr-1"></i> <span>CPU Server 1 →</span></a>
+      </div>
+
+      <!-- Global RAM, Swap & Kernel PSI Governance (All Systems) -->
+      <div id="mg-global-panel" class="glass-card rounded-2xl p-4 space-y-4 border border-clinical-500/35">
+        <div class="flex flex-wrap justify-between items-center gap-2">
+          <div>
+            <h3 class="text-sm font-bold text-foreground flex items-center gap-2"><i class="fa-solid fa-memory text-clinical-500"></i> <span data-en="Global RAM, Swap & Kernel PSI Governance (All Ecosystems)">Governança Global de RAM, Swap &amp; Pressão Kernel PSI (Todos os Sistemas)</span></h3>
+            <p class="text-[11px] text-muted-foreground mt-0.5" data-en="Analytical memory headroom, overcommit budget, Top VmSwap processes, guarded swap drain, and live container tuning across all 12 systems.">Margem analítica de RAM, orçamento de overcommit, Top VmSwap, esvaziamento seguro de swap e ajuste ao vivo nos 12 ecossistemas.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <div id="mg-status-badges" class="flex flex-wrap items-center gap-1.5 text-xs"></div>
+            <button id="btn-mg-reload" type="button" data-en="Refresh RAM & Swap" class="px-3 py-1.5 rounded-lg bg-clinical-btn hover:bg-clinical-btn-hover text-white text-xs font-semibold">Atualizar RAM &amp; Swap</button>
+          </div>
+        </div>
+
+        <div id="mg-kpis" class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3.5"></div>
+
+        <!-- Guarded Swap Flush Bar -->
+        <div id="mg-swap-bar" class="rounded-lg bg-muted/35 border border-border p-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div class="space-y-1">
+            <div id="mg-swap-checks" class="flex flex-wrap items-center gap-1.5"></div>
+            <p id="mg-swap-gate-msg" class="font-mono text-[11px] text-muted-foreground" data-en="Checking analytical RAM headroom for swap drain…">Verificando folga analítica de RAM para drenagem do swap…</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-3">
+            <label class="inline-flex items-center gap-1.5 text-foreground/90"><span data-en="Min Free Reserve (GB)">Reserva Mín. RAM (GB)</span>
+              <input id="mg-swap-min-res" type="number" min="24" max="160" value="48" class="w-16 px-2 py-1 rounded bg-background border border-border text-foreground font-mono">
+            </label>
+            <label class="inline-flex items-center gap-1.5 text-[11px] text-status-warning cursor-pointer">
+              <input id="mg-swap-allow-deploy" type="checkbox">
+              <span data-en="Allow during deploy">Permitir com deploy ativo</span>
+            </label>
+            <button id="btn-mg-swap-flush" type="button" class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold disabled:opacity-50"><i class="fa-solid fa-broom mr-1"></i> <span data-en="Drain Swap (Analytical Gate)">Esvaziar Swap (Trava Analítica)</span></button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div class="space-y-2">
+            <h4 class="text-xs font-bold uppercase tracking-wider text-muted-foreground" data-en="Ecosystem RAM & Swap Budget">Orçamento de RAM &amp; Swap por Ecossistema</h4>
+            <div id="mg-systems-table" class="overflow-x-auto max-h-72 overflow-y-auto scroll-slim"></div>
+          </div>
+          <div class="space-y-2">
+            <h4 class="text-xs font-bold uppercase tracking-wider text-muted-foreground" data-en="Top Processes in Swap (VmSwap)">Top Processos no Swap (VmSwap)</h4>
+            <div id="mg-top-swap" class="overflow-x-auto max-h-72 overflow-y-auto scroll-slim"></div>
+          </div>
+        </div>
+
+        <!-- Global Batch Profile + Container Tuner -->
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border text-xs">
+          <div class="flex flex-wrap items-center gap-2">
+            <input id="mg-filter" type="text" placeholder="Filtrar container, papel ou imagem…" data-en-placeholder="Filter container, role or image…" class="px-3 py-1.5 rounded-lg bg-background border border-border text-foreground w-56">
+            <select id="mg-sys-filter" class="px-2.5 py-1.5 rounded-lg bg-background border border-border text-foreground">
+              <option value="all" data-en="All Ecosystems">Todos os Ecossistemas</option>
+              ${systemOptionsHtml}
+            </select>
+            <select id="mg-mode-filter" class="px-2.5 py-1.5 rounded-lg bg-background border border-border text-foreground">
+              <option value="all" data-en="All Containers">Todos os Containers</option>
+              <option value="unlimited" data-en="Unlimited Only">Somente Sem Limite</option>
+              <option value="high" data-en="Usage > 70% of Limit">Uso &gt; 70% do Teto</option>
+              <option value="swapping" data-en="Using Swap">Com Swap Ativo</option>
+              <option value="oom" data-en="OOM / Throttles">Com OOM / Throttle</option>
+            </select>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <select id="mg-batch-sys" class="px-2.5 py-1.5 rounded-lg bg-background border border-border text-foreground">
+              <option value="all" data-en="Scope: Entire Server">Escopo: Todo o Servidor</option>
+              ${systemOptionsHtml}
+            </select>
+            <label class="inline-flex items-center gap-1 cursor-pointer text-[11px]"><input id="mg-batch-dryrun" type="checkbox" checked> Dry-Run</label>
+            <label class="inline-flex items-center gap-1 cursor-pointer text-[11px]"><input id="mg-batch-persist" type="checkbox" checked> Coolify</label>
+            <button id="btn-mg-batch-cap" type="button" data-en="Cap Unlimited" class="px-2.5 py-1 rounded bg-clinical-btn hover:bg-clinical-btn-hover text-white font-semibold">Limitar Sem Teto</button>
+            <button id="btn-mg-batch-rec" type="button" data-en="Apply Ideal" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-semibold">Perfil Ideal</button>
+            <button id="btn-mg-batch-tighten" type="button" data-en="Tighten Swap" class="px-2.5 py-1 rounded bg-amber-600 hover:bg-amber-700 text-white font-semibold">Enxugar Swap</button>
+          </div>
+        </div>
+
+        <div id="mg-editor-slot"></div>
+        <div id="mg-containers-table" class="overflow-x-auto max-h-[420px] overflow-y-auto scroll-slim" data-en="Loading container memory inventory…">Carregando inventário de memória…</div>
+        <pre id="mg-action-output" class="hidden ops-output p-3 rounded-lg bg-muted/40 border border-border text-[11px] text-foreground max-h-60 overflow-y-auto"></pre>
+      </div>
+    </section>
+
+    <!-- ================= TAB: CPU SERVER 1 ================= -->
+    <section id="tab-cpu-server" class="tab-panel hidden space-y-5">
+      <div class="flex flex-wrap justify-between items-center gap-2">
+        <h2 class="text-base font-bold text-foreground flex items-center gap-2"><i class="fa-solid fa-gauge-high text-clinical-500"></i> <span>CPU Server 1 · Governança Global de vCPU, Shares &amp; cgroup v2</span></h2>
+        <a href="/visoes/memoria-server-1" data-nav-tab="memory-server" class="px-3 py-1.5 rounded-lg glass-card hover:bg-muted text-xs text-foreground"><i class="fa-solid fa-memory mr-1"></i> <span>Memoria Server 1 →</span></a>
+      </div>
+
+      <div id="cg-global-panel" class="glass-card rounded-2xl p-4 space-y-4 border border-clinical-500/35">
+        <div class="flex flex-wrap justify-between items-center gap-2">
+          <div>
+            <h3 class="text-sm font-bold text-foreground flex items-center gap-2"><i class="fa-solid fa-microchip text-clinical-500"></i> <span data-en="Global vCPU, Shares & cgroup v2 Governance (40 Cores / 80 Threads)">Governança Global de vCPU, Shares &amp; cgroup v2 (40 Cores / 80 Threads)</span></h3>
+            <p class="text-[11px] text-muted-foreground mt-0.5" data-en="Intelligent CPU quota capping, CFS/cgroup v2 shares prioritization, throttle & PSI monitoring across all 12 ecosystems.">Limitação inteligente de vCPU, priorização de shares cgroup v2, monitoramento de throttle &amp; PSI nos 12 ecossistemas.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <div id="cg-status-badges" class="flex flex-wrap items-center gap-1.5 text-xs"></div>
+            <button id="btn-cg-reload" type="button" data-en="Refresh vCPU" class="px-3 py-1.5 rounded-lg bg-clinical-btn hover:bg-clinical-btn-hover text-white text-xs font-semibold cursor-pointer">Atualizar vCPU</button>
+          </div>
+        </div>
+
+        <div id="cg-kpis" class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3.5"></div>
+
+        <div class="space-y-2">
+          <h4 class="text-xs font-bold uppercase tracking-wider text-muted-foreground" data-en="Ecosystem vCPU & Throttle Budget">Orçamento de vCPU &amp; Throttle por Ecossistema</h4>
+          <div id="cg-systems-table" class="overflow-x-auto max-h-72 overflow-y-auto scroll-slim"></div>
+        </div>
+
+        <!-- Global Batch Profile + Container Tuner -->
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border text-xs">
+          <div class="flex flex-wrap items-center gap-2">
+            <input id="cg-filter" type="text" placeholder="Filtrar container, papel ou ambiente…" data-en-placeholder="Filter container, role or environment…" class="px-3 py-1.5 rounded-lg bg-background border border-border text-foreground w-56">
+            <select id="cg-sys-filter" class="px-2.5 py-1.5 rounded-lg bg-background border border-border text-foreground">
+              <option value="all" data-en="All Ecosystems">Todos os Ecossistemas</option>
+              ${systemOptionsHtml}
+            </select>
+            <select id="cg-mode-filter" class="px-2.5 py-1.5 rounded-lg bg-background border border-border text-foreground">
+              <option value="all" data-en="All Containers">Todos os Containers</option>
+              <option value="unlimited" data-en="Unlimited Only">Somente Sem Teto</option>
+              <option value="throttled" data-en="Throttled (>= 5%)">Com Throttle (&gt;= 5%)</option>
+              <option value="high" data-en="CPU > 100%">Uso CPU &gt; 100%</option>
+            </select>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <select id="cg-batch-sys" class="px-2.5 py-1.5 rounded-lg bg-background border border-border text-foreground">
+              <option value="all" data-en="Scope: Entire Server">Escopo: Todo o Servidor</option>
+              ${systemOptionsHtml}
+            </select>
+            <label class="inline-flex items-center gap-1 cursor-pointer text-[11px]"><input id="cg-batch-dryrun" type="checkbox" checked> Dry-Run</label>
+            <label class="inline-flex items-center gap-1 cursor-pointer text-[11px]"><input id="cg-batch-persist" type="checkbox" checked> Coolify</label>
+            <button id="btn-cg-batch-cap" type="button" data-en="Cap Unlimited" class="px-2.5 py-1 rounded bg-clinical-btn hover:bg-clinical-btn-hover text-white font-semibold cursor-pointer">Limitar Sem Teto</button>
+            <button id="btn-cg-batch-rec" type="button" data-en="Apply Ideal" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-semibold cursor-pointer">Perfil Ideal</button>
+            <button id="btn-cg-batch-rebalance" type="button" data-en="Rebalance Staging" class="px-2.5 py-1 rounded bg-amber-600 hover:bg-amber-700 text-white font-semibold cursor-pointer">Rebalancear Staging</button>
+          </div>
+        </div>
+
+        <div id="cg-editor-slot"></div>
+        <div id="cg-containers-table" class="overflow-x-auto max-h-[420px] overflow-y-auto scroll-slim" data-en="Loading container vCPU inventory…">Carregando inventário de vCPU…</div>
+        <pre id="cg-action-output" class="hidden ops-output p-3 rounded-lg bg-muted/40 border border-border text-[11px] text-foreground max-h-60 overflow-y-auto"></pre>
       </div>
     </section>
 
@@ -953,7 +1032,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
     <section id="tab-storage" class="tab-panel hidden space-y-5">
       <div class="flex flex-wrap justify-between items-center gap-2">
         <h2 class="text-base font-bold text-foreground flex items-center gap-2"><i class="fa-solid fa-server text-clinical-500"></i> <span data-en="Databases, RAID/NVMe IOPS & Swap Pressure">Bancos de Dados, RAID/NVMe IOPS &amp; Pressão de Swap</span></h2>
-        <a href="/visoes/hermes-alerts" data-nav-tab="incidents" class="px-3 py-1.5 rounded-lg bg-clinical-500/12 hover:bg-clinical-500/20 text-clinical-600 dark:text-clinical-500 border border-clinical-500/35 text-xs font-semibold"><i class="fa-solid fa-broom mr-1"></i> <span data-en="Arm / Select Disk Cleanup →">Armar / Selecionar Limpeza de Disco →</span></a>
+        <a href="/visoes/ssd-server-1" data-nav-tab="ssd-server" class="px-3 py-1.5 rounded-lg bg-clinical-500/12 hover:bg-clinical-500/20 text-clinical-600 dark:text-clinical-500 border border-clinical-500/35 text-xs font-semibold"><i class="fa-solid fa-broom mr-1"></i> <span data-en="Arm / Select Disk Cleanup →">Armar / Selecionar Limpeza de Disco →</span></a>
       </div>
       <div id="storage-kpis" class="grid grid-cols-2 md:grid-cols-4 gap-4"></div>
       <div class="glass-card rounded-2xl p-4 space-y-3">
@@ -1249,7 +1328,10 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       overview: ['Visão 360°', 'Resumo executivo em tempo real da nuvem EVEO, containers, backups R2 e defesa SOC', '360° Overview', 'Real-time executive summary of EVEO Cloud, containers, R2 backups, and SOC defense'],
       systems: ['Sistemas em Produção', 'Inventário unificado dos 12 projetos e stacks em operação na EVEO', 'Production Systems', 'Unified inventory of all 12 projects and active stacks running on EVEO'],
       system: ['Detalhe do Sistema', 'Containers, logs recentes, saúde HTTP e backups dedicados do sistema', 'System Detail', 'Containers, recent logs, HTTP health, and system-dedicated backups'],
-      incidents: ['Incidentes & Correções', 'Guardião Hermes, reinício seguro de serviços systemd e Guarda de Armazenamento Seletiva', 'Incidents & Remediation', 'Hermes Guardian, safe systemd service restart, and Armable Selective Storage Guard'],
+      incidents: ['Incidentes & Correções', 'Guardião Hermes, containers anômalos, reinício seguro de serviços systemd e trilha de auditoria', 'Incidents & Remediation', 'Hermes Guardian, anomalous containers, safe systemd service restart, and audit trail'],
+      'ssd-server': ['SSD Server 1 · Armazenamento', 'Guardião de Armazenamento armável, Docker Prune seletivo e limpeza controlada de disco', 'SSD Server 1 · Storage', 'Armable Storage Guard, selective Docker Prune, and controlled disk cleanup'],
+      'memory-server': ['Memoria Server 1 · RAM & Swap', 'Governança global de RAM, Swap, Pressão Kernel PSI e tetos cgroup v2 nos 12 ecossistemas', 'Memory Server 1 · RAM & Swap', 'Global RAM, Swap, Kernel PSI pressure, and cgroup v2 limits across all 12 ecosystems'],
+      'cpu-server': ['CPU Server 1 · vCPU & Shares', 'Governança global de vCPU, shares cgroup v2, throttle e balanceamento entre ecossistemas', 'CPU Server 1 · vCPU & Shares', 'Global vCPU, cgroup v2 shares, throttling, and ecosystem balancing'],
       security: ['SOC & Cibersegurança', 'CrowdSec, Fail2ban SSH, auditoria PQC Enterprise, integridade e manutenção controlada', 'SOC & Cybersecurity', 'CrowdSec, Fail2ban SSH, Enterprise PQC audit, integrity FIM, and controlled maintenance'],
       uptime: ['Uptime & Rastreamento Tempo', 'Monitores Uptime Kuma e traces distribuídos OpenTelemetry / Grafana Tempo', 'Uptime & Tempo Tracing', 'Uptime Kuma monitors and OpenTelemetry / Grafana Tempo distributed traces'],
       network: ['Rede, Borda & PQC', 'Cloudflared, Traefik Edge, TLS pós-quântico e regras nftables/ipset', 'Network, Edge & PQC', 'Cloudflared, Traefik Edge, post-quantum TLS, and nftables/ipset rules'],
@@ -3511,6 +3593,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       const res = await postJson(endpoint, payload);
       if (out) out.textContent = formatActionResult(label, res);
       if (currentTab === 'system' && currentSystemSlug) await loadCpuGuard(currentSystemSlug);
+      else if (currentTab === 'cpu-server') await loadCpuGuard(null);
       return res;
     }
 
@@ -3581,13 +3664,136 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       ));
     }
 
+    function filteredGlobalCpuContainers(list) {
+      const q = (byId('cg-filter')?.value || '').trim().toLowerCase();
+      const sys = byId('cg-sys-filter')?.value || 'all';
+      const mode = byId('cg-mode-filter')?.value || 'all';
+      return (list || []).filter((c) => {
+        if (sys !== 'all' && c.systemSlug !== sys) return false;
+        if (mode === 'unlimited' && (c.cpuLimitCpus > 0 || c.transient)) return false;
+        if (mode === 'throttled' && (c.throttledPercent || 0) < 5) return false;
+        if (mode === 'high' && (c.currentCpuPercent || 0) < 100) return false;
+        if (q && !(c.name + ' ' + c.role + ' ' + c.systemSlug + ' ' + c.environment).toLowerCase().includes(q)) return false;
+        return true;
+      });
+    }
+
+    function renderCpuContainersTable(targetId, containers, slotId, outId, showSystem) {
+      const host = byId(targetId);
+      if (!host) return;
+      const rows = (containers || []).map((c) => {
+        const unlim = !c.cpuLimitCpus || c.cpuLimitCpus === 0;
+        const nameCol = el('div', 'space-y-0.5');
+        nameCol.append(el('div', 'font-mono text-foreground font-semibold text-[11px] break-all', c.name));
+        nameCol.append(el('div', 'text-[10px] text-muted-foreground', (showSystem ? (c.systemSlug + ' · ') : '') + c.role + ' · ' + c.environment + ' · ' + c.coolifyKind));
+        const limEl = unlim
+          ? badge(false, '', t('SEM LIMITE', 'UNLIMITED'))
+          : el('span', 'font-mono ' + ((c.usagePercentOfLimit || 0) >= 85 ? 'text-status-danger font-bold' : 'text-foreground'), c.cpuLimitCpus + ' vCPU (' + (c.usagePercentOfLimit ?? 0) + '%)');
+        const thCls = (c.throttledPercent || 0) >= 10 ? 'text-status-danger font-bold' : ((c.throttledPercent || 0) >= 3 ? 'text-status-warning' : 'text-muted-foreground');
+        const thEl = el('span', 'font-mono text-[11px] ' + thCls, (c.throttledPercent ?? 0) + '% · PSI:' + (c.psiSomeAvg10 ?? 0) + '%');
+        const rec = c.recommended || {};
+        const recTxt = c.transient ? t('Efêmero', 'Transient') : (rec.cpus + ' vCPU · S:' + rec.cpuShares);
+        const acts = el('div', 'flex gap-1.5');
+        if (!c.transient) {
+          acts.append(
+            actionButton(t('Ajustar', 'Tune'), 'px-2 py-0.5 rounded bg-clinical-btn hover:bg-clinical-btn-hover text-white text-[10px] font-semibold cursor-pointer', () => {
+              openCpuEditor(c, slotId, outId);
+            }),
+            actionButton('Ideal', 'px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-semibold cursor-pointer', () => {
+              if (!confirmDangerous(t('Aplicar perfil vCPU ideal em "', 'Apply ideal vCPU profile on "') + c.name + '": ' + rec.cpus + ' vCPU, shares=' + rec.cpuShares + '?')) return;
+              runCpuAction('/api/v1/ops/cpu-guard/update', {
+                container: c.name,
+                cpus: Math.max(rec.cpus, c.minSafeCpus || 0.25),
+                cpuShares: rec.cpuShares,
+                persistCoolify: true,
+                confirm: 'CONFIRMAR'
+              }, 'Ideal vCPU ' + c.name, outId);
+            })
+          );
+        }
+        return [
+          nameCol,
+          el('span', 'font-mono text-[11px] ' + ((c.currentCpuPercent || 0) >= 100 ? 'text-status-warning font-bold' : 'text-foreground'), (c.currentCpuPercent ?? 0) + '%'),
+          limEl,
+          el('span', 'font-mono text-muted-foreground', String(c.cpuShares || 1024)),
+          thEl,
+          el('span', 'font-mono text-[10px] text-muted-foreground', c.cpusetCpus || c.cpusetEffective || 'all'),
+          el('span', 'font-mono text-[10px] text-clinical-600 dark:text-clinical-500', recTxt),
+          acts
+        ];
+      });
+      host.replaceChildren(simpleTable(
+        ['Container', 'CPU %', t('Teto vCPU', 'vCPU Limit'), 'Shares', 'Throttle / PSI', 'CPUset', t('Perfil Ideal', 'Ideal Profile'), t('Ação', 'Action')],
+        rows
+      ));
+    }
+
+    function renderGlobalCpuPanel(d) {
+      if (!hasDomLists || !d || !d.containers) return;
+      const hostVcpus = d.host?.logicalVcpus || 80;
+      const containers = d.containers || [];
+      const limited = containers.filter((c) => c.cpuLimitCpus > 0).length;
+      const unlimited = containers.filter((c) => (!c.cpuLimitCpus || c.cpuLimitCpus === 0) && !c.transient).length;
+      const totalCpuPct = containers.reduce((a, b) => a + (b.currentCpuPercent || 0), 0);
+      const sumLimitCpus = containers.reduce((a, b) => a + (b.cpuLimitCpus || 0), 0);
+      const throttledCnt = containers.filter((c) => (c.throttledPercent || 0) >= 5).length;
+      const avgPsi = containers.length ? (containers.reduce((a, b) => a + (b.psiSomeAvg10 || 0), 0) / containers.length) : 0;
+
+      byId('cg-status-badges')?.replaceChildren(
+        badge(unlimited === 0, limited + ' / ' + containers.length + t(' com teto', ' capped'), unlimited + t(' sem teto', ' unlimited')),
+        el('span', 'px-2 py-0.5 rounded-full text-[10px] font-mono bg-muted border border-border text-foreground', hostVcpus + ' vCPUs (40c/80t)'),
+        el('span', 'px-2 py-0.5 rounded-full text-[10px] font-mono bg-muted border border-border ' + (throttledCnt > 0 ? 'text-status-warning' : 'text-status-success'), 'Throttled: ' + throttledCnt)
+      );
+
+      byId('cg-kpis')?.replaceChildren(
+        kpiCard(t('Capacidade Host', 'Host Capacity'), hostVcpus + ' vCPU', t('40 Cores / 80 Threads', '40 Cores / 80 Threads'), 'text-clinical-600 dark:text-clinical-500'),
+        kpiCard(t('Uso Total Containers', 'Total Container CPU'), totalCpuPct.toFixed(1) + '%', (totalCpuPct / 100).toFixed(2) + ' / ' + hostVcpus + ' vCPU', totalCpuPct > hostVcpus * 70 ? 'text-status-warning' : 'text-status-success'),
+        kpiCard(t('Soma Tetos vCPU', 'Sum vCPU Caps'), sumLimitCpus.toFixed(2) + ' vCPU', (sumLimitCpus / hostVcpus).toFixed(2) + '× ' + t('overcommit', 'overcommit'), (sumLimitCpus / hostVcpus) > 4 ? 'text-status-warning' : 'text-clinical-600 dark:text-clinical-500'),
+        kpiCard(t('Containers com Teto', 'Capped Containers'), limited + ' / ' + containers.length, unlimited === 0 ? t('0 sem teto', '0 unlimited') : (t('Sem teto: ', 'Unlimited: ') + unlimited), unlimited === 0 ? 'text-status-success' : 'text-status-danger'),
+        kpiCard(t('Throttle >= 5%', 'Throttled >= 5%'), String(throttledCnt), t('Containers limitados por CFS', 'CFS quota throttled'), throttledCnt > 0 ? 'text-status-warning' : 'text-status-success'),
+        kpiCard(t('PSI CPU Médio (10s)', 'Avg CPU PSI (10s)'), avgPsi.toFixed(2) + '%', t('Pressão de fila de CPU', 'CPU runqueue pressure'), avgPsi >= 5 ? 'text-status-danger' : 'text-status-success')
+      );
+
+      byId('cg-systems-table')?.replaceChildren(simpleTable(
+        [t('Ecossistema', 'Ecosystem'), t('Lim / Sem Teto', 'Cap / Unlim'), 'CPU %', t('Soma Tetos', 'Sum Caps'), 'Throttled', t('Ação', 'Action')],
+        (d.bySystem || []).map((s) => {
+          const btn = actionButton(t('Filtrar', 'Filter'), 'whitespace-nowrap px-2 py-0.5 rounded bg-clinical-btn hover:bg-clinical-btn-hover text-white text-[10px] cursor-pointer', () => {
+            if (byId('cg-sys-filter')) byId('cg-sys-filter').value = s.systemSlug;
+            if (byId('cg-batch-sys')) byId('cg-batch-sys').value = s.systemSlug;
+            renderCpuContainersTable('cg-containers-table', filteredGlobalCpuContainers(d.containers), 'cg-editor-slot', 'cg-action-output', true);
+          });
+          const openBtn = actionButton(t('Página →', 'Page →'), 'whitespace-nowrap px-2 py-0.5 rounded bg-muted hover:bg-muted/80 border border-border text-foreground text-[10px] cursor-pointer', () => {
+            openSystem(s.systemSlug, true);
+          });
+          const wrap = el('div', 'flex items-center gap-1 whitespace-nowrap');
+          wrap.append(btn, openBtn);
+          return [
+            s.systemSlug,
+            s.limitedCount + ' / ' + (s.unlimitedCount > 0 ? s.unlimitedCount : 0),
+            Number(s.currentCpuPercent || 0).toFixed(1) + '%',
+            Number(s.sumLimitCpus || 0).toFixed(2) + ' vCPU',
+            String(s.throttledCount || 0),
+            wrap
+          ];
+        })
+      ));
+
+      renderCpuContainersTable('cg-containers-table', filteredGlobalCpuContainers(d.containers), 'cg-editor-slot', 'cg-action-output', true);
+    }
+
     async function loadCpuGuard(systemSlug) {
-      if (!hasDomLists || !systemSlug) return;
+      if (!hasDomLists) return;
       try {
-        const res = await getJson('/api/v1/ops/cpu-guard?system=' + encodeURIComponent(systemSlug));
+        const qs = systemSlug ? ('?system=' + encodeURIComponent(systemSlug)) : '';
+        const res = await getJson('/api/v1/ops/cpu-guard' + qs);
         if (!res || !res.available) return;
-        cgState.system = res;
-        renderSystemCpuPanel(res);
+        if (systemSlug) {
+          cgState.system = res;
+          renderSystemCpuPanel(res);
+        } else {
+          cgState.global = res;
+          renderGlobalCpuPanel(res);
+        }
       } catch {
         // ignore
       }
@@ -3820,7 +4026,10 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       if (tab === 'logs') loadLogs();
       else if (tab === 'uptime') loadUptimeAndTempo();
       else if (tab === 'security') loadSecurityLive();
-      else if (tab === 'incidents') { loadOpsLive(); loadDiskGuard(false); loadMemoryGuard(null); }
+      else if (tab === 'incidents') loadOpsLive();
+      else if (tab === 'ssd-server') loadDiskGuard(false);
+      else if (tab === 'memory-server') loadMemoryGuard(null);
+      else if (tab === 'cpu-server') loadCpuGuard(null);
       else if (tab === 'overview') {
         const tasks = [];
         if (!lastMetrics || Date.now() - lastJobsFetchedAt > 30000) {
@@ -3982,14 +4191,17 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
           lastJobsFetchedAt = Date.now();
           tasks.push(loadJobs('tasks', 'type'), loadJobs('builds', 'targetPlatform'));
         }
-        if (Boolean(force) || !lastOverview || ['overview', 'host', 'containers', 'backups', 'security', 'network', 'storage', 'platforms', 'systems', 'catalog', 'uptime', 'incidents'].includes(currentTab)) {
+        if (Boolean(force) || !lastOverview || ['overview', 'host', 'containers', 'backups', 'security', 'network', 'storage', 'platforms', 'systems', 'catalog', 'uptime', 'incidents', 'ssd-server', 'memory-server', 'cpu-server'].includes(currentTab)) {
           tasks.push(loadOverview());
         }
         if (currentTab === 'overview') tasks.push(loadSeries());
         if (currentTab === 'logs') tasks.push(loadLogs());
         else if (currentTab === 'uptime') tasks.push(loadUptimeAndTempo());
         else if (currentTab === 'security') tasks.push(loadSecurityLive());
-        else if (currentTab === 'incidents') tasks.push(loadOpsLive(), loadDiskGuard(true), loadMemoryGuard(null));
+        else if (currentTab === 'incidents') tasks.push(loadOpsLive());
+        else if (currentTab === 'ssd-server') tasks.push(loadDiskGuard(true));
+        else if (currentTab === 'memory-server') tasks.push(loadMemoryGuard(null));
+        else if (currentTab === 'cpu-server') tasks.push(loadCpuGuard(null));
         else if (currentTab === 'system' && currentSystemSlug) tasks.push(loadSystemDetail(currentSystemSlug));
       }
       await Promise.all(tasks);
@@ -4182,7 +4394,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
 
       byId('btn-reload-uptime')?.addEventListener('click', loadUptimeAndTempo);
       byId('btn-reload-sec')?.addEventListener('click', loadSecurityLive);
-      byId('btn-reload-ops')?.addEventListener('click', () => { loadOpsLive(); loadDiskGuard(true); loadMemoryGuard(null); });
+      byId('btn-reload-ops')?.addEventListener('click', loadOpsLive);
 
       // Cybersecurity controls
       byId('btn-sec-cs-ban')?.addEventListener('click', () => {
@@ -4411,6 +4623,10 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
 
       // Analytical vCPU Governance controls
       byId('btn-sys-cpu-reload')?.addEventListener('click', () => { if (currentSystemSlug) loadCpuGuard(currentSystemSlug); });
+      byId('btn-cg-reload')?.addEventListener('click', () => loadCpuGuard(null));
+      byId('cg-filter')?.addEventListener('input', () => { if (cgState.global) renderCpuContainersTable('cg-containers-table', filteredGlobalCpuContainers(cgState.global.containers), 'cg-editor-slot', 'cg-action-output', true); });
+      byId('cg-sys-filter')?.addEventListener('change', () => { if (cgState.global) renderCpuContainersTable('cg-containers-table', filteredGlobalCpuContainers(cgState.global.containers), 'cg-editor-slot', 'cg-action-output', true); });
+      byId('cg-mode-filter')?.addEventListener('change', () => { if (cgState.global) renderCpuContainersTable('cg-containers-table', filteredGlobalCpuContainers(cgState.global.containers), 'cg-editor-slot', 'cg-action-output', true); });
       byId('btn-cg-preset-rec')?.addEventListener('click', () => applyCpuPreset('rec'));
       byId('btn-cg-preset-db')?.addEventListener('click', () => applyCpuPreset('db'));
       byId('btn-cg-preset-ml')?.addEventListener('click', () => applyCpuPreset('ml'));
@@ -4437,24 +4653,28 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
           confirm: 'CONFIRMAR'
         }, t('Ajustar vCPU ', 'Tune vCPU ') + c.name, cgState.outId);
       });
-      function bindCpuBatch(btnId, mode) {
+      function bindCpuBatch(btnId, mode, slugFn, dryFn, persistFn, outId) {
         byId(btnId)?.addEventListener('click', () => {
-          if (!currentSystemSlug) return;
-          const dryRun = Boolean(byId('sys-cpu-dryrun')?.checked);
-          const persistCoolify = Boolean(byId('sys-cpu-persist')?.checked);
-          if (!dryRun && !confirmDangerous(t('Confirmar ajuste vCPU em lote [', 'Confirm batch vCPU profile [') + mode + t('] em "', '] on "') + currentSystemSlug + '"?')) return;
+          const slug = slugFn();
+          const dryRun = Boolean(dryFn());
+          const persistCoolify = Boolean(persistFn());
+          if (!slug) return;
+          if (!dryRun && !confirmDangerous(t('Confirmar ajuste vCPU em lote [', 'Confirm batch vCPU profile [') + mode + t('] em "', '] on "') + slug + '"?')) return;
           runCpuAction('/api/v1/ops/cpu-guard/system-profile', {
-            systemSlug: currentSystemSlug,
+            systemSlug: slug,
             mode,
             dryRun,
             persistCoolify,
             ...(dryRun ? {} : { confirm: 'CONFIRMAR' })
-          }, (dryRun ? 'Preview vCPU ' : 'Aplicar vCPU ') + mode + ' (' + currentSystemSlug + ')', 'sys-cpu-output');
+          }, (dryRun ? 'Preview vCPU ' : 'Aplicar vCPU ') + mode + ' (' + slug + ')', outId);
         });
       }
-      bindCpuBatch('btn-sys-cpu-cap-unlim', 'cap_unlimited');
-      bindCpuBatch('btn-sys-cpu-rec', 'recommended');
-      bindCpuBatch('btn-sys-cpu-rebalance', 'rebalance_staging');
+      bindCpuBatch('btn-sys-cpu-cap-unlim', 'cap_unlimited', () => currentSystemSlug, () => byId('sys-cpu-dryrun')?.checked, () => byId('sys-cpu-persist')?.checked, 'sys-cpu-output');
+      bindCpuBatch('btn-sys-cpu-rec', 'recommended', () => currentSystemSlug, () => byId('sys-cpu-dryrun')?.checked, () => byId('sys-cpu-persist')?.checked, 'sys-cpu-output');
+      bindCpuBatch('btn-sys-cpu-rebalance', 'rebalance_staging', () => currentSystemSlug, () => byId('sys-cpu-dryrun')?.checked, () => byId('sys-cpu-persist')?.checked, 'sys-cpu-output');
+      bindCpuBatch('btn-cg-batch-cap', 'cap_unlimited', () => byId('cg-batch-sys')?.value || 'all', () => byId('cg-batch-dryrun')?.checked, () => byId('cg-batch-persist')?.checked, 'cg-action-output');
+      bindCpuBatch('btn-cg-batch-rec', 'recommended', () => byId('cg-batch-sys')?.value || 'all', () => byId('cg-batch-dryrun')?.checked, () => byId('cg-batch-persist')?.checked, 'cg-action-output');
+      bindCpuBatch('btn-cg-batch-rebalance', 'rebalance_staging', () => byId('cg-batch-sys')?.value || 'all', () => byId('cg-batch-dryrun')?.checked, () => byId('cg-batch-persist')?.checked, 'cg-action-output');
     }
 
     byId('new-task')?.addEventListener('click', () => submitDemo('tasks', t('Nome da tarefa de demonstração', 'Demo task name')));
