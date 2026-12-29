@@ -2,6 +2,7 @@ import { config } from "./config.js";
 import { SYSTEM_DEFINITIONS, VIEW_DEFINITIONS } from "./services/observability.js";
 import { dashboardCss, PALETTES, renderPalettePickerMarkup, renderPrePaintScript, SIDEBAR_WATERMARK_SVG } from "./theme.js";
 import { P2_CLIENT_SCRIPT, renderP2SectionHtml } from "./views/p2-panel.js";
+import { renderStackGuardianSectionHtml, STACK_GUARDIAN_CLIENT_SCRIPT } from "./views/stack-guardian-panel.js";
 
 export interface InitialRouteState {
   tab: string;
@@ -716,6 +717,7 @@ ${renderP2SectionHtml()}
         <div id="sys-memory-table" class="overflow-x-auto max-h-96 overflow-y-auto scroll-slim text-xs" data-en="Loading cgroup v2 limits…">Carregando limites cgroup v2…</div>
         <pre id="sys-mem-output" class="hidden ops-output p-3 rounded-lg bg-muted/40 border border-border text-[11px] text-foreground max-h-60 overflow-y-auto"></pre>
       </div>
+${renderStackGuardianSectionHtml()}
 
       <!-- Per-System Analytical vCPU, Shares & cgroup v2 Governance -->
       <div id="sys-cpu-panel" class="glass-card rounded-2xl p-4 space-y-3 border border-clinical-500/30">
@@ -4883,6 +4885,7 @@ ${renderP2SectionHtml()}
       }
     }
 ${P2_CLIENT_SCRIPT}
+${STACK_GUARDIAN_CLIENT_SCRIPT}
 
     async function loadUsersRbac() {
       if (!hasDomLists) return;
@@ -5318,7 +5321,8 @@ ${P2_CLIENT_SCRIPT}
         const [d] = await Promise.all([
           getJson('/api/v1/observability/systems/' + encodeURIComponent(slug)),
           loadMemoryGuard(slug),
-          loadCpuGuard(slug)
+          loadCpuGuard(slug),
+          loadStackGuardian(slug)
         ]);
         lastSystemDetail = d;
         renderSystemDetail(d);
@@ -5746,6 +5750,18 @@ ${P2_CLIENT_SCRIPT}
       byId('btn-p0-reload')?.addEventListener('click', loadSloIncidents);
       byId('btn-p1-reload')?.addEventListener('click', loadP1Intel);
       byId('btn-p2-reload')?.addEventListener('click', loadP2Synthetics);
+      byId('btn-sys-stack-refresh')?.addEventListener('click', () => { if (currentSystemSlug) loadStackGuardian(currentSystemSlug); });
+      byId('btn-sys-rel-preflight')?.addEventListener('click', async () => {
+        if (!currentSystemSlug) return;
+        const targetComponent = (byId('sys-rel-comp')?.value || '').trim();
+        const fromVersion = (byId('sys-rel-from')?.value || '').trim();
+        const toVersion = (byId('sys-rel-to')?.value || '').trim();
+        const changeType = byId('sys-rel-type')?.value || 'deploy';
+        if (!targetComponent || !toVersion) return;
+        await postJson('/api/v1/systems/' + encodeURIComponent(currentSystemSlug) + '/release-preflight', { targetComponent, fromVersion, toVersion, changeType });
+        if (byId('sys-rel-to')) byId('sys-rel-to').value = '';
+        await loadStackGuardian(currentSystemSlug);
+      });
       byId('btn-p2-run')?.addEventListener('click', async () => {
         const btn = byId('btn-p2-run');
         if (btn) btn.disabled = true;

@@ -31,7 +31,8 @@ try {
       "009-cve-tracker.sql",
       "010-p0-slo-incidents-ebpf.sql",
       "011-p1-aiops-dora-cnapp.sql",
-      "012-p2-synthetics-servicemap.sql"
+      "012-p2-synthetics-servicemap.sql",
+      "013-stack-release-guardian.sql"
     ]) {
       const existing = await client.query("SELECT 1 FROM factory_schema_migrations WHERE version = $1", [version]);
       if (existing.rowCount) continue;
