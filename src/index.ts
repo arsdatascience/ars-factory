@@ -5,6 +5,7 @@ import { config, operatorConfigured } from "./config.js";
 import { databaseReady, pool } from "./db/index.js";
 import { logger } from "./logger.js";
 import { simulateNextJob } from "./services/jobs.js";
+import { syncGitRepositoriesFromCoolifyAndGithub } from "./services/git-team-sync.js";
 import { evaluateAndPersistSlos } from "./services/p0-governance.js";
 import { runSyntheticMonitors } from "./services/p2-observability.js";
 import { startPersistenceCollector } from "./services/persistence.js";
@@ -35,6 +36,7 @@ async function runP0P2Scheduler() {
       if (await databaseReady()) {
         await evaluateAndPersistSlos().catch((err) => logger.warn({ err }, "SLO scheduler failed"));
         await runSyntheticMonitors().catch((err) => logger.warn({ err }, "Synthetics scheduler failed"));
+        await syncGitRepositoriesFromCoolifyAndGithub().catch((err) => logger.warn({ err }, "Git sync scheduler failed"));
       }
     } catch (err) {
       logger.warn({ err }, "P0/P2 scheduler tick failed");

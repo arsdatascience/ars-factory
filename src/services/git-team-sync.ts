@@ -122,14 +122,65 @@ export async function syncGitRepositoriesFromCoolifyAndGithub(): Promise<{ synce
     let headSha = prodSha;
 
     if (ghToken) {
+      const ghHeaders = { Authorization: `Bearer ${ghToken}`, Accept: "application/vnd.github+json", "User-Agent": "ars-factory" };
       try {
-        const ghRes = await fetch(`https://api.github.com/repos/${r.repo_full_name}/branches/${r.default_branch}`, {
-          headers: { Authorization: `Bearer ${ghToken}`, Accept: "application/vnd.github+json", "User-Agent": "ars-factory" },
-          signal: AbortSignal.timeout(5000)
+        const ghRes = await fetch(`https://api.github.com/repos/${r.repo_full_name}/branches?per_page=25`, {
+          headers: ghHeaders,
+          signal: AbortSignal.timeout(6000)
         });
         if (ghRes.ok) {
-          const b = (await ghRes.json()) as { commit?: { sha?: string } };
-          if (b.commit?.sha) headSha = b.commit.sha;
+          const branches = (await ghRes.json()) as Array<{ name: string; commit?: { sha?: string } }>;
+          const defBranch = branches.find((b) => b.name === r.default_branch);
+          if (defBranch?.commit?.sha) headSha = defBranch.commit.sha;
+
+          for (const br of branches.slice(0, 15)) {
+            const brSha = br.commit?.sha || "";
+            if (!brSha) continue;
+            let actor = "github";
+            let aheadBy = 0;
+            let behindBy = 0;
+            let touchedFiles: string[] = [];
+            try {
+              const cRes = await fetch(`https://api.github.com/repos/${r.repo_full_name}/commits/${brSha}`, {
+                headers: ghHeaders,
+                signal: AbortSignal.timeout(4000)
+              });
+              if (cRes.ok) {
+                const cData = (await cRes.json()) as {
+                  author?: { login?: string };
+                  commit?: { author?: { name?: string; email?: string } };
+                  files?: Array<{ filename?: string }>;
+                };
+                actor = cData.author?.login || cData.commit?.author?.email || cData.commit?.author?.name || "github";
+                touchedFiles = (cData.files || []).map((f) => String(f.filename || "")).filter(Boolean).slice(0, 30);
+              }
+              if (br.name !== r.default_branch) {
+                const cmpRes = await fetch(`https://api.github.com/repos/${r.repo_full_name}/compare/${r.default_branch}...${encodeURIComponent(br.name)}`, {
+                  headers: ghHeaders,
+                  signal: AbortSignal.timeout(4000)
+                });
+                if (cmpRes.ok) {
+                  const cmp = (await cmpRes.json()) as { ahead_by?: number; behind_by?: number; files?: Array<{ filename?: string }> };
+                  aheadBy = Number(cmp.ahead_by || 0);
+                  behindBy = Number(cmp.behind_by || 0);
+                  if (cmp.files?.length) touchedFiles = cmp.files.map((f) => String(f.filename || "")).filter(Boolean).slice(0, 30);
+                }
+              }
+            } catch {
+              // ignore per-branch detail error
+            }
+            await recordGitHeartbeat({
+              repoFullName: String(r.repo_full_name),
+              actorHandle: actor,
+              branchName: br.name,
+              commitSha: brSha,
+              aheadBy,
+              behindBy,
+              dirtyFiles: 0,
+              touchedFiles,
+              source: "github_api"
+            });
+          }
         }
       } catch {
         // fallback to prodSha
