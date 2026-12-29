@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { assertValidIncidentTransition } from "../dist/services/p0-governance.js";
 import { isAllowedSyntheticUrl } from "../dist/services/p2-observability.js";
+import { evaluatePortAnomaly } from "../dist/services/anomaly-triage.js";
 
 test("P0 incident state machine enforces valid lifecycle transitions", () => {
   assert.doesNotThrow(() => assertValidIncidentTransition("open", "acknowledged"));
@@ -22,4 +23,27 @@ test("P2 synthetic URL validator enforces strict SSRF allowlist", () => {
   assert.equal(isAllowedSyntheticUrl("http://169.254.169.254/latest/meta-data/"), false);
   assert.equal(isAllowedSyntheticUrl("https://evil.example.com"), false);
   assert.equal(isAllowedSyntheticUrl("file:///etc/passwd"), false);
+});
+
+test("Anomaly auto-triage classifies closed, loopback, and exposed ports accurately", () => {
+  const closed = evaluatePortAnomaly("tcp/8765 aberta por falco", {
+    at: Date.now(),
+    listening: [{ proto: "tcp", port: 2247, addr: "0.0.0.0", loopbackOnly: false }],
+    ufwAllowedAnywhere: []
+  });
+  assert.equal(closed?.status, "auto_corrected");
+
+  const loopback = evaluatePortAnomaly("tcp/8765 aberta por falco", {
+    at: Date.now(),
+    listening: [{ proto: "tcp", port: 8765, addr: "127.0.0.1", loopbackOnly: true }],
+    ufwAllowedAnywhere: []
+  });
+  assert.equal(loopback?.status, "false_positive");
+
+  const fwBlocked = evaluatePortAnomaly("tcp/8765 aberta por falco", {
+    at: Date.now(),
+    listening: [{ proto: "tcp", port: 8765, addr: "0.0.0.0", loopbackOnly: false }],
+    ufwAllowedAnywhere: ["udp/51820"]
+  });
+  assert.equal(fwBlocked?.status, "false_positive");
 });

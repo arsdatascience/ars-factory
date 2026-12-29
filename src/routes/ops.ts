@@ -4,6 +4,7 @@ import { clientIpFromHeaders } from "../auth.js";
 import { listOpsAudit, recordOpsAudit } from "../services/audit.js";
 import { getContainerNetworkRates, getSecurityLogs, getSystemDefinition, getTempoTraces } from "../services/observability.js";
 import { callOpsAgent } from "../services/ops.js";
+import { listAnomalyTriageRecords, updateAnomalyTriageStatus, type AnomalyTriageStatus } from "../services/anomaly-triage.js";
 import { fetchEbpfFromAgent } from "./p0.js";
 import {
   createTeamUser,
@@ -399,6 +400,22 @@ opsRoutes.post("/api/v1/ops/actions", async (c) => {
 opsRoutes.get("/api/v1/ops/audit", async (c) => {
   const limit = Number(c.req.query("limit") || 50);
   return c.json({ items: await listOpsAudit(Number.isFinite(limit) ? limit : 50) });
+});
+
+opsRoutes.get("/api/v1/ops/anomalies/triage", async (c) => {
+  return c.json({ items: await listAnomalyTriageRecords(40) });
+});
+
+opsRoutes.post("/api/v1/ops/anomalies/:id/triage", async (c) => {
+  const id = Number(c.req.param("id"));
+  if (!Number.isInteger(id) || id <= 0) return c.json({ error: "Invalid anomaly id" }, 400);
+  const body = (await c.req.json()) as Record<string, unknown>;
+  const status = String(body.status || "") as AnomalyTriageStatus;
+  if (!["open", "confirmed", "auto_corrected", "false_positive", "suppressed"].includes(status)) {
+    return c.json({ error: "Invalid triage status" }, 400);
+  }
+  const ok = await updateAnomalyTriageStatus(id, status, String(body.note || ""));
+  return c.json({ ok });
 });
 
 const ITEM_ID_RE = /^(policy:(build_cache_24h|build_cache_all|journald_500m)|img:[0-9a-f]{12,64}|cnt:[A-Za-z0-9][A-Za-z0-9_.-]{1,120}|file:\/(?:data\/coolify\/proxy|var\/log|root)\/[A-Za-z0-9._~+/@:-]{1,200})$/;

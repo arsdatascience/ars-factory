@@ -1,4 +1,5 @@
 import { config } from "../config.js";
+import { autoTriageAlerts } from "./anomaly-triage.js";
 import { traceSpan } from "./otel.js";
 
 type PromVectorItem = { metric: Record<string, string>; value: [number, string] };
@@ -1086,11 +1087,14 @@ async function computeObservabilityOverview() {
       return db - da;
     });
 
+  const { activeAlerts: triagedAlerts, triageRecords } = await autoTriageAlerts(activeAlerts);
+
   const payload = {
     timestamp: now,
     services: serviceProbes,
     prometheusTargets,
-    alerts: activeAlerts,
+    alerts: triagedAlerts,
+    triageRecords,
     host: {
       cpuPercent: round(cpuPct, 1),
       cpuCores: cpuCores !== null ? Math.round(cpuCores) : null,

@@ -787,6 +787,8 @@ ${renderStackGuardianSectionHtml()}
         <div class="glass-card rounded-2xl p-4 space-y-3">
           <h3 class="text-sm font-bold text-foreground" data-en="Alerts & Anomalies Detected Now">Alertas &amp; Anomalias Detectadas Agora</h3>
           <div id="ops-alerts-list" class="space-y-1.5 max-h-72 overflow-y-auto scroll-slim text-xs"></div>
+          <h4 class="text-xs font-bold text-muted-foreground uppercase pt-2 border-t border-border/70" data-en="Auto-Verified / Resolved / False Positive History">Histórico de Auto-Verificação (Corrigida / Falso Positivo)</h4>
+          <div id="ops-triage-history" class="space-y-1.5 max-h-56 overflow-y-auto scroll-slim text-xs"></div>
         </div>
         <div class="glass-card rounded-2xl p-4 space-y-3">
           <h3 class="text-sm font-bold text-foreground" data-en="Run Hermes Guardian On-Demand (checks.sh)">Executar Guardião Hermes On-Demand (checks.sh)</h3>
@@ -2842,6 +2844,38 @@ ${renderStackGuardianSectionHtml()}
         return box;
       });
       byId('ops-alerts-list')?.replaceChildren(...(aNodes.length ? aNodes : [el('p', 'text-status-success text-xs', t('Nenhum alerta ativo nas fontes Prometheus/Blackbox/Dados/SOC.', 'No active alerts across Prometheus/Blackbox/Data/SOC sources.'))]));
+
+      const triageHost = byId('ops-triage-history');
+      if (triageHost) {
+        const recs = (d.triageRecords || []).slice(0, 20);
+        const stMeta = {
+          auto_corrected: ['CORRIGIDA', 'bg-emerald-500/15 text-emerald-400 border-emerald-500/35'],
+          false_positive: ['FALSO POSITIVO', 'bg-sky-500/15 text-sky-400 border-sky-500/35'],
+          suppressed: ['SUPRIMIDA', 'bg-muted text-muted-foreground border-border'],
+          confirmed: ['CONFIRMADA', 'bg-rose-500/15 text-rose-400 border-rose-500/35'],
+          open: ['ABERTA', 'bg-amber-500/15 text-amber-400 border-amber-500/35']
+        };
+        const tNodes = recs.map((r) => {
+          const [lbl, cls] = stMeta[r.status] || stMeta.open;
+          const row = el('div', 'px-2.5 py-2 rounded-lg bg-muted/30 border border-border/70 flex flex-wrap items-center justify-between gap-2');
+          const left = el('div', 'min-w-0 flex-1');
+          left.append(
+            el('p', 'font-semibold text-foreground truncate', '[' + r.source + '] ' + r.title),
+            el('p', 'text-[10px] font-mono text-muted-foreground truncate', (r.verificationNote || r.detail || '—'))
+          );
+          const right = el('div', 'flex items-center gap-1.5 shrink-0');
+          right.append(el('span', 'px-1.5 py-0.5 rounded border font-mono text-[10px] font-bold ' + cls, lbl));
+          if (r.status === 'open' || r.status === 'confirmed') {
+            right.append(actionButton('Falso Positivo', 'px-2 py-0.5 rounded bg-sky-600 hover:bg-sky-700 text-white text-[10px] font-semibold', async () => {
+              await postJson('/api/v1/ops/anomalies/' + r.id + '/triage', { status: 'false_positive', note: 'Marcado manualmente pelo operador' });
+              await loadMetrics();
+            }));
+          }
+          row.append(left, right);
+          return row;
+        });
+        triageHost.replaceChildren(...(tNodes.length ? tNodes : [el('p', 'text-muted-foreground text-[11px]', '—')]));
+      }
     }
 
     function renderPlatforms(d) {
