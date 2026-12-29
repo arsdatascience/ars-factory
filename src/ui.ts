@@ -109,7 +109,6 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
           <div class="space-y-1.5">
             <div class="px-1 text-[11px] font-bold uppercase tracking-wider text-muted-foreground" data-en="Platforms">Plataformas</div>
             <button type="button" class="tab-btn" data-tab="platforms" data-path="/visoes/plataformas-360"><span class="flex items-center gap-2 min-w-0"><i class="fa-solid fa-diagram-project shrink-0"></i><span class="truncate" data-en="360 Platforms">Plataformas 360</span></span></button>
-            <button type="button" class="tab-btn" data-tab="factory" data-path="/visoes/ars-factory"><span class="flex items-center gap-2 min-w-0"><i class="fa-solid fa-industry shrink-0"></i><span class="truncate">Ars Factory</span></span></button>
             <button type="button" class="tab-btn" data-tab="catalog" data-path="/visoes/catalogo"><span class="flex items-center gap-2 min-w-0"><i class="fa-solid fa-grip shrink-0"></i><span class="truncate" data-en="Catalog">Catálogo</span></span></button>
           </div>
 
@@ -1482,61 +1481,6 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
     </section>
 
     <!-- ================= TAB: ARS FACTORY ================= -->
-    <section id="tab-factory" class="tab-panel hidden space-y-5">
-      <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <div class="glass-card rounded-2xl p-4 flex items-center justify-between">
-          <div>
-            <p class="text-xs text-muted-foreground font-medium" data-en="Simulated Tasks">Tarefas Simuladas</p>
-            <p class="text-2xl font-bold text-foreground mt-1" id="kpi-completed">--</p>
-          </div>
-          <div class="w-10 h-10 rounded-lg bg-emerald-500/10 text-status-success flex items-center justify-center"><i class="fa-solid fa-check-double"></i></div>
-        </div>
-        <div class="glass-card rounded-2xl p-4 flex items-center justify-between">
-          <div>
-            <p class="text-xs text-muted-foreground font-medium" data-en="Queued Tasks">Tarefas na Fila</p>
-            <p class="text-2xl font-bold text-clinical-500 mt-1" id="kpi-active">--</p>
-          </div>
-          <div class="w-10 h-10 rounded-lg bg-purple-500/10 text-clinical-500 flex items-center justify-center"><i class="fa-solid fa-gears"></i></div>
-        </div>
-        <div class="glass-card rounded-2xl p-4 flex items-center justify-between">
-          <div>
-            <p class="text-xs text-muted-foreground font-medium" data-en="Simulated Builds">Builds Simulados</p>
-            <p class="text-2xl font-bold text-clinical-500 mt-1" id="kpi-builds">--</p>
-          </div>
-          <div class="w-10 h-10 rounded-lg bg-indigo-500/10 text-clinical-500 flex items-center justify-center"><i class="fa-solid fa-robot"></i></div>
-        </div>
-        <div class="glass-card rounded-2xl p-4 flex items-center justify-between">
-          <div>
-            <p class="text-xs text-muted-foreground font-medium" data-en="RSS Memory">Memória RSS</p>
-            <p class="text-2xl font-bold text-clinical-500 mt-1" id="kpi-memory">-- MB</p>
-          </div>
-          <div class="w-10 h-10 rounded-lg bg-cyan-500/10 text-clinical-500 flex items-center justify-center"><i class="fa-solid fa-microchip"></i></div>
-        </div>
-      </div>
-
-      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div class="glass-card rounded-2xl p-5 space-y-4">
-          <div class="flex justify-between items-center">
-            <h3 class="text-sm font-bold text-foreground flex items-center gap-2"><i class="fa-solid fa-list-check text-clinical-500"></i> <span data-en="Factory Task Queue">Fila de Tarefas da Fábrica</span></h3>
-            ${demoMode ? '<button id="new-task" type="button" data-en="Simulate task" class="px-3 py-1 rounded-lg bg-clinical-btn hover:bg-clinical-btn-hover text-white text-xs">Simular tarefa</button>' : ""}
-          </div>
-          <div id="tasks-container" class="space-y-2 max-h-96 overflow-y-auto pr-1 scroll-slim">
-            <div class="text-xs text-muted-foreground py-4 text-center" data-en="Loading tasks…">Carregando tarefas…</div>
-          </div>
-        </div>
-        <div class="glass-card rounded-2xl p-5 space-y-4">
-          <div class="flex justify-between items-center">
-            <h3 class="text-sm font-bold text-foreground flex items-center gap-2"><i class="fa-solid fa-box-archive text-clinical-500"></i> <span data-en="RPA Build History">Histórico de Builds RPA</span></h3>
-            ${demoMode ? '<button id="new-build" type="button" data-en="Simulate build" class="px-3 py-1 rounded-lg bg-clinical-btn hover:bg-clinical-btn-hover text-white text-xs">Simular build</button>' : ""}
-          </div>
-          <div id="builds-container" class="space-y-2 max-h-96 overflow-y-auto pr-1 scroll-slim">
-            <div class="text-xs text-muted-foreground py-4 text-center" data-en="Loading robot packages…">Carregando pacotes de robôs…</div>
-          </div>
-        </div>
-      </div>
-      <p id="action-status" role="status" class="text-sm text-foreground/90"></p>
-    </section>
-
     <!-- ================= TAB: CATÁLOGO ================= -->
     <section id="tab-catalog" class="tab-panel hidden space-y-5">
       <h2 class="text-base font-bold text-foreground flex items-center gap-2"><i class="fa-solid fa-grip text-clinical-500"></i> <span data-en="Full Monitoring & APIs Catalog">Catálogo Completo de Monitoramento &amp; APIs</span></h2>
@@ -1590,7 +1534,6 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       backups: ['Backups PQC R2', 'Snapshots Restic criptografados no Cloudflare R2 e disparos sob demanda', 'PQC R2 Backups', 'Encrypted Restic snapshots on Cloudflare R2 and on-demand backup triggers'],
       logs: ['Central de Logs (Loki)', 'Consulta e filtragem estruturada em tempo real nos logs agregados pelo Loki', 'Logs Explorer (Loki)', 'Real-time structured query and filtering across aggregated Loki log streams'],
       platforms: ['Plataformas 360°', 'Painéis Grafana, Uptime Kuma e consoles operacionais dedicados', '360° Platforms', 'Grafana dashboards, Uptime Kuma, and dedicated operational consoles'],
-      factory: ['Ars Factory · RPA & Agentes', 'Filas de execução, builds ativos e estado do banco transacional do orquestrador', 'Ars Factory · RPA & Agents', 'Execution queues, active builds, and orchestrator transactional database status'],
       catalog: ['Catálogo de Visões & APIs', 'Mapa completo das rotas /visoes/*, /sistemas/* e endpoints de observabilidade', 'Views & APIs Catalog', 'Complete directory of /visoes/*, /sistemas/* routes, and observability endpoints']
     };
     const STATUS_LABELS = {

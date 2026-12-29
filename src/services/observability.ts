@@ -250,7 +250,6 @@ export const VIEW_DEFINITIONS: ViewDefinition[] = [
   { slug: "memoria-server-1", tab: "memory-server", title: "Memoria Server 1", titleEn: "Memory Server 1", description: "Governança Global de RAM, Swap & Pressão Kernel PSI (Todos os Sistemas).", descriptionEn: "Global RAM, Swap & Kernel PSI Governance (All Systems)." },
   { slug: "cpu-server-1", tab: "cpu-server", title: "CPU Server 1", titleEn: "CPU Server 1", description: "Governança Global de vCPU, Shares & cgroup v2 (40 cores / 80 threads).", descriptionEn: "Global vCPU, Shares & cgroup v2 Governance (40 cores / 80 threads)." },
   { slug: "plataformas-360", tab: "platforms", title: "Plataformas 360 & Uptime", titleEn: "360 Platforms & Uptime", description: "Sondas HTTP/SSL Blackbox, frescor de dados e ecossistemas.", descriptionEn: "HTTP/SSL Blackbox probes, data freshness, and platform ecosystems." },
-  { slug: "ars-factory", tab: "factory", title: "Ars Factory (Mission Control)", titleEn: "Ars Factory (Mission Control)", description: "Fila de tarefas, builds RPA e métricas do runtime Node.js.", descriptionEn: "Task queue, RPA builds, and Node.js runtime telemetry." },
   { slug: "catalogo", tab: "catalog", title: "Catálogo Completo", titleEn: "Full Catalog", description: "Links diretos para Grafana, Uptime Kuma, Coolify, visões e sistemas.", descriptionEn: "Direct links to Grafana, Uptime Kuma, Coolify, views, and systems." }
 ];
 
