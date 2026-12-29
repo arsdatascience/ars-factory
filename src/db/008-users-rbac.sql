@@ -118,7 +118,8 @@ ON CONFLICT DO NOTHING;
 INSERT INTO team_users (name, email, job_title, status) VALUES
   ('Denis May', 'denismay@arsdatascience.com.br', 'CEO', 'active'),
   ('Mayara May', 'mayramay@arsdatascience.com.br', 'CTO', 'active'),
-  ('Saturno Abreu', 'saturnoabreu@arsdatascience.com.br', 'CPO', 'active')
+  ('Saturno Abreu', 'saturnoabreu@arsdatascience.com.br', 'CPO', 'active'),
+  ('Ars Data Science', 'suporte@arsdatascience.com.br', 'Suporte / Operações', 'active')
 ON CONFLICT (email) DO NOTHING;
 
 INSERT INTO user_roles (user_id, role_id)
@@ -133,11 +134,15 @@ INSERT INTO user_roles (user_id, role_id)
 SELECT u.id, r.id FROM team_users u JOIN roles r ON r.slug = 'cpo_product' WHERE u.email = 'saturnoabreu@arsdatascience.com.br'
 ON CONFLICT DO NOTHING;
 
+INSERT INTO user_roles (user_id, role_id)
+SELECT u.id, r.id FROM team_users u JOIN roles r ON r.slug = 'support' WHERE u.email = 'suporte@arsdatascience.com.br'
+ON CONFLICT DO NOTHING;
+
 INSERT INTO user_system_scopes (user_id, system_slug, access_level)
 SELECT id, '*', CASE
   WHEN email IN ('denismay@arsdatascience.com.br', 'mayramay@arsdatascience.com.br') THEN 'admin'
   ELSE 'operator'
 END
 FROM team_users
-WHERE email IN ('denismay@arsdatascience.com.br', 'mayramay@arsdatascience.com.br', 'saturnoabreu@arsdatascience.com.br')
+WHERE email IN ('denismay@arsdatascience.com.br', 'mayramay@arsdatascience.com.br', 'saturnoabreu@arsdatascience.com.br', 'suporte@arsdatascience.com.br')
 ON CONFLICT DO NOTHING;
