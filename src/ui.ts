@@ -85,6 +85,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
             <div class="px-1 text-[11px] font-bold uppercase tracking-wider text-muted-foreground" data-en="Observability">Observabilidade</div>
             <button type="button" class="tab-btn active" data-tab="overview" data-path="/visoes/visao-360"><span class="flex items-center gap-2 min-w-0"><i class="fa-solid fa-compass shrink-0 text-clinical-500"></i><span class="truncate" data-en="360° Overview">Visão 360°</span></span></button>
             <button type="button" class="tab-btn" data-tab="governance-360" data-path="/visoes/governanca-sistemica"><span class="flex items-center gap-2 min-w-0"><i class="fa-solid fa-sliders shrink-0 text-clinical-500"></i><span class="truncate" data-en="Systemic Governance 360°">Governança Sistêmica 360°</span></span></button>
+        <button type="button" class="tab-btn" data-tab="slo-incidents" data-path="/visoes/slo-incidentes"><span class="flex items-center gap-2 min-w-0"><i class="fa-solid fa-heart-pulse shrink-0 text-rose-500"></i><span class="truncate" data-en="SLOs & Incidents">SLOs &amp; Incidentes</span></span></button>
             <button type="button" class="tab-btn" data-tab="team-ops" data-path="/visoes/operacao-equipe"><span class="flex items-center gap-2 min-w-0"><i class="fa-solid fa-list-check shrink-0 text-clinical-500"></i><span class="truncate" data-en="Tasks & Activity Radar">Tarefas &amp; Radar 360°</span></span></button>
             <button type="button" class="tab-btn" data-tab="users-rbac" data-path="/visoes/usuarios-acessos"><span class="flex items-center gap-2 min-w-0"><i class="fa-solid fa-users-gear shrink-0 text-clinical-500"></i><span class="truncate" data-en="Users & RBAC">Usuários &amp; Acessos</span></span></button>
             <button type="button" class="tab-btn" data-tab="systems" data-path="/sistemas"><span class="flex items-center gap-2 min-w-0"><i class="fa-solid fa-sitemap shrink-0"></i><span class="truncate" data-en="Systems (${SYSTEM_DEFINITIONS.length})">Sistemas (${SYSTEM_DEFINITIONS.length})</span></span></button>
@@ -415,6 +416,63 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
             <button id="btn-net-apply" type="button" data-en="Apply Network QoS" class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold cursor-pointer">Aplicar QoS Ao Vivo</button>
           </div>
         </div>
+      </div>
+    </section>
+
+    <!-- ================= TAB: SLOS, ERROR BUDGETS & INCIDENTS (P0) ================= -->
+    <section id="tab-slo-incidents" class="tab-panel hidden space-y-5">
+      <div class="glass-card rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-base font-bold text-foreground flex items-center gap-2"><i class="fa-solid fa-heart-pulse text-rose-500"></i> <span data-en="SLOs, Error Budgets & Incident Lifecycle (MTTA / MTTR)">SLOs, Error Budgets &amp; Gestão de Incidentes (MTTA / MTTR)</span></h2>
+          <p class="text-xs text-muted-foreground mt-0.5" data-en="Service Level Objectives with burn-rate tracking, stateful incident machine, On-Call rotation, and standard Runbooks.">Objetivos de nível de serviço com burn-rate, máquina de estados auditável de incidentes, escala On-Call e Runbooks.</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="btn-p0-eval-slos" type="button" class="px-3.5 py-1.5 rounded-xl bg-clinical-btn hover:bg-clinical-btn-hover text-white text-xs font-bold cursor-pointer inline-flex items-center gap-1.5"><i class="fa-solid fa-calculator"></i> <span data-en="Evaluate SLOs Now">Avaliar SLOs Agora</span></button>
+          <button id="btn-p0-reload" type="button" class="px-3 py-1.5 rounded-xl border border-border bg-card hover:bg-muted text-foreground text-xs font-bold cursor-pointer inline-flex items-center gap-1.5"><i class="fa-solid fa-rotate"></i> <span data-en="Refresh">Atualizar</span></button>
+        </div>
+      </div>
+      <div id="p0-kpis" class="grid grid-cols-2 md:grid-cols-5 gap-3.5"></div>
+      <div class="grid grid-cols-1 xl:grid-cols-3 gap-4">
+        <div class="glass-card rounded-2xl p-4 space-y-3 xl:col-span-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-sm font-bold text-foreground flex items-center gap-2"><i class="fa-solid fa-bullseye text-clinical-500"></i> <span data-en="Service Level Objectives (SLOs) & Error Budgets">Objetivos de Nível de Serviço (SLOs) &amp; Error Budgets</span></h3>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-4 gap-2 text-xs bg-muted/25 p-2.5 rounded-xl border border-border/70">
+            <input id="p0-slo-sys" type="text" placeholder="system slug (ex: ars-factory)" class="px-2.5 py-1.5 rounded-lg bg-background border border-border text-foreground font-mono">
+            <input id="p0-slo-name" type="text" placeholder="Nome do SLO (ex: Latência API)" class="px-2.5 py-1.5 rounded-lg bg-background border border-border text-foreground">
+            <input id="p0-slo-target" type="number" step="0.01" min="50" max="100" value="99.9" class="px-2.5 py-1.5 rounded-lg bg-background border border-border text-foreground font-mono">
+            <button id="btn-p0-add-slo" type="button" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer" data-en="Add SLO">+ Criar SLO</button>
+          </div>
+          <div id="p0-slos-table" class="overflow-x-auto max-h-96 overflow-y-auto"></div>
+        </div>
+        <div class="space-y-4">
+          <div class="glass-card rounded-2xl p-4 space-y-2">
+            <h3 class="text-sm font-bold text-foreground flex items-center gap-2"><i class="fa-solid fa-headset text-amber-500"></i> <span data-en="On-Call Rotation">Escala On-Call</span></h3>
+            <div id="p0-oncall-list" class="space-y-1.5 text-xs"></div>
+          </div>
+          <div class="glass-card rounded-2xl p-4 space-y-2">
+            <h3 class="text-sm font-bold text-foreground flex items-center gap-2"><i class="fa-solid fa-book-medical text-clinical-500"></i> <span data-en="Standard Runbooks">Runbooks Padrão</span></h3>
+            <div id="p0-runbooks-list" class="space-y-1.5 text-xs max-h-60 overflow-y-auto"></div>
+          </div>
+        </div>
+      </div>
+      <div class="glass-card rounded-2xl p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 class="text-sm font-bold text-foreground flex items-center gap-2"><i class="fa-solid fa-fire-extinguisher text-rose-500"></i> <span data-en="Incident Lifecycle & Timeline (MTTA / MTTR)">Ciclo de Vida de Incidentes &amp; Timeline (MTTA / MTTR)</span></h3>
+          <p id="p0-inc-feedback" class="text-xs font-mono text-muted-foreground"></p>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-5 gap-2 text-xs bg-muted/25 p-2.5 rounded-xl border border-border/70">
+          <input id="p0-inc-title" type="text" placeholder="Título do incidente" class="px-2.5 py-1.5 rounded-lg bg-background border border-border text-foreground sm:col-span-2">
+          <input id="p0-inc-sys" type="text" placeholder="system slug (ex: insight-clinico)" class="px-2.5 py-1.5 rounded-lg bg-background border border-border text-foreground font-mono">
+          <select id="p0-inc-sev" class="px-2.5 py-1.5 rounded-lg bg-background border border-border text-foreground font-mono">
+            <option value="sev1">SEV1 (Crítico)</option>
+            <option value="sev2">SEV2 (Alto)</option>
+            <option value="sev3" selected>SEV3 (Médio)</option>
+            <option value="sev4">SEV4 (Baixo)</option>
+          </select>
+          <button id="btn-p0-open-inc" type="button" class="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold cursor-pointer" data-en="Open Incident">+ Abrir Incidente</button>
+        </div>
+        <div id="p0-incidents-list" class="space-y-2 max-h-[28rem] overflow-y-auto"></div>
       </div>
     </section>
 
@@ -1159,6 +1217,15 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
             </div>
           </div>
         </div>
+        <div class="glass-card rounded-2xl p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-bold text-foreground flex items-center gap-2"><i class="fa-solid fa-microchip text-amber-500"></i> <span data-en="Runtime Threat Detection (Falco eBPF · MITRE ATT&CK)">Detecção de Ameaças em Runtime (Falco eBPF · MITRE ATT&amp;CK)</span></h3>
+              <p id="sec-ebpf-status" class="text-[11px] font-mono text-muted-foreground mt-0.5">—</p>
+            </div>
+          </div>
+          <div id="sec-ebpf-events" class="overflow-x-auto max-h-72 overflow-y-auto"></div>
+        </div>
       </div>
 
       <!-- SUBPANEL 2: AMEAÇAS, BLOQUEIOS & EVENTOS -->
@@ -1546,6 +1613,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
     const TAB_META = {
       overview: ['Visão 360°', 'Resumo executivo em tempo real da nuvem EVEO, containers, backups R2 e defesa SOC', '360° Overview', 'Real-time executive summary of EVEO Cloud, containers, R2 backups, and SOC defense'],
       'governance-360': ['Governança Sistêmica 360°', 'Controle unificado em tempo real de CPU, Memória/Swap e Rede QoS por sistema, serviço e container', 'Systemic Governance 360°', 'Unified real-time control plane for CPU, Memory/Swap, and Network QoS across all systems and containers'],
+      'slo-incidents': ['SLOs, Error Budgets & Incidentes', 'Objetivos de nível de serviço (SLOs), burn-rate, incidentes (MTTA/MTTR), On-Call e Runbooks', 'SLOs, Error Budgets & Incidents', 'Service Level Objectives, burn-rate tracking, incident lifecycle (MTTA/MTTR), On-Call, and Runbooks'],
       'team-ops': ['Tarefas & Radar 360°', 'Controle de tarefas Dev & Suporte (Kanban, SLA, WIP, Sistemas) + Radar Coolify, IDEs, terminais e agentes', 'Team Tasks & Activity Radar', 'Dev & Support task control (Kanban, SLA, WIP, Systems) + Coolify, IDE, terminal, and agent radar'],
       'users-rbac': ['Usuários & Acessos RBAC', 'Cadastro da equipe, papéis RBAC, permissões granulares, escopo por sistema e sessões', 'Users & RBAC Access', 'Team directory, RBAC roles, granular permissions, per-system scopes, and active sessions'],
       systems: ['Sistemas em Produção', 'Inventário unificado dos 12 projetos e stacks em operação na EVEO', 'Production Systems', 'Unified inventory of all 12 projects and active stacks running on EVEO'],
@@ -3170,6 +3238,57 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       renderSecSystemFocusCard();
     }
 
+    function renderEbpfRuntime(ebpfData) {
+      if (!hasDomLists) return;
+      const stEl = byId('sec-ebpf-status');
+      const evEl = byId('sec-ebpf-events');
+      if (!stEl || !evEl) return;
+      if (!ebpfData || !ebpfData.available) {
+        stEl.textContent = t('Sensor Falco eBPF indisponível no momento.', 'Falco eBPF sensor currently unavailable.');
+        evEl.replaceChildren(el('p', 'text-xs text-muted-foreground', '—'));
+        return;
+      }
+      const sysFilter = getSecSystemFilter();
+      const all = Array.isArray(ebpfData.events) ? ebpfData.events : [];
+      const filtered = sysFilter === 'all' ? all : all.filter((e) => e.systemSlug === sysFilter);
+      stEl.textContent = 'Engine: ' + (ebpfData.engine || 'modern_ebpf') + ' · Sensor: ' + (ebpfData.active ? 'ATIVO (kernel syscalls)' : 'INATIVO') + ' · ' + filtered.length + t(' evento(s) recentes', ' recent event(s)');
+
+      if (!filtered.length) {
+        evEl.replaceChildren(el('p', 'text-xs text-status-success py-3 text-center', t('Nenhuma anomalia de syscall/container detectada pelo Falco eBPF para o filtro atual.', 'No syscall/container anomalies detected by Falco eBPF for current filter.')));
+        return;
+      }
+      const tbl = el('table', 'w-full text-left border-collapse text-[11px]');
+      const thead = el('thead', 'sticky top-0 bg-card border-b border-border text-muted-foreground uppercase text-[10px]');
+      const hr = el('tr', '');
+      for (const h of [t('Prioridade', 'Priority'), 'MITRE ATT&CK', t('Regra / Processo', 'Rule / Process'), t('Sistema / Container', 'System / Container'), t('Ação', 'Action')]) hr.append(el('th', 'py-1.5 px-2 font-semibold', h));
+      thead.append(hr);
+      const tbody = el('tbody', 'divide-y divide-border/60');
+      for (const ev of filtered.slice(0, 60)) {
+        const tr = el('tr', 'hover:bg-muted/35');
+        const prioCls = /critical|alert|emergency|error/i.test(ev.priority) ? 'bg-rose-500/20 text-rose-400 border-rose-500/40' : 'bg-amber-500/20 text-amber-400 border-amber-500/40';
+        const tdP = el('td', 'py-1.5 px-2 whitespace-nowrap');
+        tdP.append(el('span', 'px-1.5 py-0.5 rounded border font-mono text-[10px] font-bold ' + prioCls, ev.priority));
+        const tdM = el('td', 'py-1.5 px-2 font-mono text-[10px] text-muted-foreground', [ev.mitreTechnique, ev.mitreTactic].filter(Boolean).join(' · ') || 'Runtime Syscall');
+        const tdR = el('td', 'py-1.5 px-2');
+        tdR.append(el('div', 'font-semibold text-foreground', ev.ruleName), el('div', 'text-[10px] font-mono text-muted-foreground truncate max-w-[300px]', ev.output));
+        const tdS = el('td', 'py-1.5 px-2 font-mono');
+        tdS.append(el('div', 'text-foreground', ev.systemSlug), el('div', 'text-[10px] text-muted-foreground', ev.containerName + (ev.processName ? ' (' + ev.processName + ')' : '')));
+        const tdA = el('td', 'py-1.5 px-2 whitespace-nowrap');
+        if (ev.acknowledged) {
+          tdA.append(badge(true, 'ACK', 'ACK'));
+        } else {
+          tdA.append(actionButton('Ack', 'px-2 py-0.5 rounded bg-clinical-btn hover:bg-clinical-btn-hover text-white text-[10px] font-bold', async () => {
+            await postJson('/api/v1/p0/ebpf/' + encodeURIComponent(ev.eventHash) + '/ack', {});
+            loadSecurityLive();
+          }));
+        }
+        tr.append(tdP, tdM, tdR, tdS, tdA);
+        tbody.append(tr);
+      }
+      tbl.append(thead, tbody);
+      evEl.replaceChildren(tbl);
+    }
+
     function renderCveTracker(cveData) {
       if (!hasDomLists) return;
       const kpisEl = byId('sec-cve-kpis');
@@ -3387,6 +3506,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       });
       byId('sec-loki-logs').replaceChildren(...(secLogNodes.length ? secLogNodes : [el('p', 'text-muted-foreground', t('Sem eventos SSH/HTTP de ameaça recentes no Loki.', 'No recent SSH/HTTP threat events in Loki.'))]));
       renderCveTracker(res.cveTracker);
+      renderEbpfRuntime(res.ebpfRuntime);
       renderSecurityEvents();
     }
 
@@ -4512,6 +4632,127 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       ));
     }
 
+    function fmtSecDuration(sec) {
+      if (sec === null || sec === undefined) return '—';
+      if (sec < 60) return sec + 's';
+      if (sec < 3600) return Math.round(sec / 60) + 'm';
+      return (sec / 3600).toFixed(1) + 'h';
+    }
+
+    function renderSloIncidents(data) {
+      if (!hasDomLists || !data) return;
+      const slos = data.slos?.items || [];
+      const incs = data.incidents?.items || [];
+      const incM = data.incidents?.metrics || {};
+      const schedules = data.schedules || [];
+      const runbooks = data.runbooks || [];
+
+      const healthySlos = slos.filter((s) => !s.latestEval || s.latestEval.status === 'healthy').length;
+      const riskSlos = slos.filter((s) => s.latestEval && s.latestEval.status !== 'healthy').length;
+      const primaryOnCall = schedules[0]?.primaryName || '—';
+
+      byId('p0-kpis').replaceChildren(
+        kpiCard(t('SLOs Ativos', 'Active SLOs'), slos.length, healthySlos + t(' saudáveis · ', ' healthy · ') + riskSlos + t(' em risco', ' at risk'), riskSlos > 0 ? 'text-amber-500' : 'text-status-success'),
+        kpiCard(t('Incidentes Abertos', 'Open Incidents'), incM.openCount ?? 0, 'SEV1: ' + (incM.sev1Count ?? 0), (incM.openCount ?? 0) > 0 ? 'text-rose-500' : 'text-status-success'),
+        kpiCard(t('MTTA Médio', 'Avg MTTA'), fmtSecDuration(incM.avgMttaSec), t('Tempo até reconhecimento', 'Mean Time to Acknowledge'), 'text-clinical-500'),
+        kpiCard(t('MTTR Médio', 'Avg MTTR'), fmtSecDuration(incM.avgMttrSec), t('Tempo até resolução', 'Mean Time to Resolve'), 'text-clinical-500'),
+        kpiCard(t('Plantão On-Call', 'On-Call Primary'), primaryOnCall, schedules[0]?.teamScope || 'global', 'text-foreground')
+      );
+
+      if (!slos.length) {
+        byId('p0-slos-table').replaceChildren(el('p', 'text-xs text-muted-foreground', t('Nenhum SLO cadastrado.', 'No SLOs configured.')));
+      } else {
+        const tbl = el('table', 'w-full text-left border-collapse text-[11px]');
+        const thead = el('thead', 'sticky top-0 bg-card border-b border-border text-muted-foreground uppercase text-[10px]');
+        const hr = el('tr', '');
+        for (const h of [t('Sistema', 'System'), 'SLO', t('Meta', 'Target'), t('Atual (SLI)', 'Current SLI'), 'Error Budget', 'Burn 1h', 'Status']) hr.append(el('th', 'py-1.5 px-2 font-semibold', h));
+        thead.append(hr);
+        const tbody = el('tbody', 'divide-y divide-border/60');
+        for (const s of slos) {
+          const ev = s.latestEval;
+          const st = ev?.status || 'healthy';
+          const stCls = st === 'healthy' ? 'text-status-success' : st === 'warning' ? 'text-amber-500' : 'text-rose-500';
+          const tr = el('tr', 'hover:bg-muted/35');
+          tr.append(
+            el('td', 'py-1.5 px-2 font-mono font-semibold text-foreground', s.systemSlug),
+            el('td', 'py-1.5 px-2 text-foreground', s.name),
+            el('td', 'py-1.5 px-2 font-mono text-muted-foreground', s.targetPercent.toFixed(2) + '%'),
+            el('td', 'py-1.5 px-2 font-mono font-bold text-foreground', ev ? ev.sliCurrentPercent.toFixed(2) + '%' : '—'),
+            el('td', 'py-1.5 px-2 font-mono ' + stCls, ev ? ev.errorBudgetRemainingPercent.toFixed(1) + '%' : '—'),
+            el('td', 'py-1.5 px-2 font-mono text-muted-foreground', ev ? ev.burnRate1h.toFixed(2) + 'x' : '—'),
+            el('td', 'py-1.5 px-2 font-mono font-bold uppercase ' + stCls, ev ? st : 'PENDING')
+          );
+          tbody.append(tr);
+        }
+        tbl.append(thead, tbody);
+        byId('p0-slos-table').replaceChildren(tbl);
+      }
+
+      byId('p0-oncall-list').replaceChildren(...(schedules.length
+        ? schedules.map((sc) => {
+            const box = el('div', 'px-2.5 py-2 rounded-lg bg-muted/35 border border-border/80 flex justify-between items-center gap-2');
+            const left = el('div', '');
+            left.append(el('p', 'font-semibold text-foreground', sc.primaryName + ' (' + sc.teamScope + ')'), el('p', 'text-[10px] font-mono text-muted-foreground', sc.primaryEmail + ' · Escalonamento ' + sc.escalationMinutes + 'm'));
+            box.append(left, badge(sc.active, 'ATIVO', 'INATIVO'));
+            return box;
+          })
+        : [el('p', 'text-muted-foreground', t('Nenhuma escala configurada.', 'No on-call schedule configured.'))]));
+
+      byId('p0-runbooks-list').replaceChildren(...(runbooks.length
+        ? runbooks.map((rb) => {
+            const box = el('div', 'px-2.5 py-2 rounded-lg bg-muted/35 border border-border/80 space-y-1');
+            box.append(el('p', 'font-semibold text-foreground', rb.title), el('p', 'text-[10px] text-muted-foreground whitespace-pre-line', rb.stepsMarkdown));
+            return box;
+          })
+        : [el('p', 'text-muted-foreground', '—')]));
+
+      byId('p0-incidents-list').replaceChildren(...(incs.length
+        ? incs.map((inc) => {
+            const card = el('div', 'p-3 rounded-xl bg-muted/30 border border-border/80 flex flex-wrap items-center justify-between gap-3');
+            const left = el('div', 'min-w-0 flex-1 space-y-1');
+            const sevCls = inc.severity === 'sev1' ? 'bg-rose-500/20 text-rose-400' : inc.severity === 'sev2' ? 'bg-amber-500/20 text-amber-400' : 'bg-muted text-muted-foreground';
+            const hdr = el('div', 'flex flex-wrap items-center gap-2 text-xs');
+            hdr.append(
+              el('span', 'px-1.5 py-0.5 rounded font-mono text-[10px] font-bold uppercase ' + sevCls, inc.severity),
+              el('span', 'font-mono text-[10px] text-muted-foreground', inc.incidentKey + ' · ' + inc.systemSlug),
+              el('span', 'font-bold text-foreground', inc.title)
+            );
+            const meta = el('p', 'text-[10px] font-mono text-muted-foreground', 'Status: ' + inc.status.toUpperCase() + ' · Commander: ' + (inc.commanderName || '—') + ' · MTTA: ' + fmtSecDuration(inc.mttaSeconds) + ' · MTTR: ' + fmtSecDuration(inc.mttrSeconds));
+            left.append(hdr, meta);
+            const btns = el('div', 'flex flex-wrap gap-1.5 shrink-0');
+            const doTrans = async (nextStatus, extra = {}) => {
+              const fb = byId('p0-inc-feedback');
+              try {
+                await postJson('/api/v1/p0/incidents/' + inc.id + '/transition', { nextStatus, ...extra });
+                if (fb) fb.textContent = 'Incidente ' + inc.incidentKey + ' -> ' + nextStatus;
+                await loadSloIncidents();
+              } catch (err) {
+                if (fb) fb.textContent = err?.message || 'Erro na transição';
+              }
+            };
+            if (inc.status === 'open') btns.append(actionButton('Reconhecer', 'px-2.5 py-1 rounded bg-amber-600 hover:bg-amber-700 text-white text-[10px] font-bold', () => doTrans('acknowledged')));
+            if (inc.status === 'open' || inc.status === 'acknowledged') btns.append(actionButton('Mitigar', 'px-2.5 py-1 rounded bg-clinical-btn hover:bg-clinical-btn-hover text-white text-[10px] font-bold', () => doTrans('mitigated')));
+            if (inc.status !== 'resolved') btns.append(actionButton('Resolver', 'px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold', () => {
+              const note = (inc.severity === 'sev1' || inc.severity === 'sev2') ? (window.prompt('Resumo pós-mortem obrigatório (mín. 10 chars):', '') || '') : 'Resolvido via Painel 360';
+              if ((inc.severity === 'sev1' || inc.severity === 'sev2') && note.trim().length < 10) return;
+              doTrans('resolved', { postmortemSummary: note });
+            }));
+            card.append(left, btns);
+            return card;
+          })
+        : [el('p', 'text-xs text-status-success py-3 text-center', t('Nenhum incidente registrado.', 'No incidents recorded.'))]));
+    }
+
+    async function loadSloIncidents() {
+      if (!hasDomLists) return;
+      try {
+        const res = await getJson('/api/v1/p0/overview');
+        renderSloIncidents(res);
+      } catch {
+        // ignore
+      }
+    }
+
     async function loadUsersRbac() {
       if (!hasDomLists) return;
       try {
@@ -4995,6 +5236,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       else if (tab === 'memory-server') loadMemoryGuard(null);
       else if (tab === 'cpu-server') loadCpuGuard(null);
       else if (tab === 'governance-360') loadSystemicGovernance();
+      else if (tab === 'slo-incidents') loadSloIncidents();
       else if (tab === 'team-ops') loadTeamOps();
       else if (tab === 'users-rbac') loadUsersRbac();
       else if (tab === 'overview') {
@@ -5170,6 +5412,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
         else if (currentTab === 'memory-server') tasks.push(loadMemoryGuard(null));
         else if (currentTab === 'cpu-server') tasks.push(loadCpuGuard(null));
         else if (currentTab === 'governance-360') tasks.push(loadSystemicGovernance());
+        else if (currentTab === 'slo-incidents') tasks.push(loadSloIncidents());
         else if (currentTab === 'team-ops') tasks.push(loadTeamOps());
         else if (currentTab === 'users-rbac') tasks.push(loadUsersRbac());
         else if (currentTab === 'system' && currentSystemSlug) tasks.push(loadSystemDetail(currentSystemSlug));
@@ -5365,6 +5608,35 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       byId('btn-reload-uptime')?.addEventListener('click', loadUptimeAndTempo);
       byId('btn-reload-sec')?.addEventListener('click', loadSecurityLive);
       byId('btn-reload-ops')?.addEventListener('click', loadOpsLive);
+      byId('btn-p0-reload')?.addEventListener('click', loadSloIncidents);
+      byId('btn-p0-eval-slos')?.addEventListener('click', async () => {
+        const btn = byId('btn-p0-eval-slos');
+        if (btn) btn.disabled = true;
+        try {
+          await postJson('/api/v1/p0/slos/evaluate', {});
+          await loadSloIncidents();
+        } finally {
+          if (btn) btn.disabled = false;
+        }
+      });
+      byId('btn-p0-add-slo')?.addEventListener('click', async () => {
+        const systemSlug = (byId('p0-slo-sys')?.value || '').trim();
+        const name = (byId('p0-slo-name')?.value || '').trim();
+        const targetPercent = Number(byId('p0-slo-target')?.value || 99.9);
+        if (!systemSlug || !name) return;
+        await postJson('/api/v1/p0/slos', { systemSlug, name, sliType: 'availability', targetPercent, windowDays: 30 });
+        if (byId('p0-slo-name')) byId('p0-slo-name').value = '';
+        await loadSloIncidents();
+      });
+      byId('btn-p0-open-inc')?.addEventListener('click', async () => {
+        const title = (byId('p0-inc-title')?.value || '').trim();
+        const systemSlug = (byId('p0-inc-sys')?.value || '').trim();
+        const severity = byId('p0-inc-sev')?.value || 'sev3';
+        if (!title || !systemSlug) return;
+        await postJson('/api/v1/p0/incidents', { title, systemSlug, severity });
+        if (byId('p0-inc-title')) byId('p0-inc-title').value = '';
+        await loadSloIncidents();
+      });
 
       // Cybersecurity controls
       byId('btn-sec-cs-ban')?.addEventListener('click', () => {

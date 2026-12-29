@@ -4,6 +4,7 @@ import { clientIpFromHeaders } from "../auth.js";
 import { listOpsAudit, recordOpsAudit } from "../services/audit.js";
 import { getContainerNetworkRates, getSecurityLogs, getSystemDefinition, getTempoTraces } from "../services/observability.js";
 import { callOpsAgent } from "../services/ops.js";
+import { fetchEbpfFromAgent } from "./p0.js";
 import {
   createTeamUser,
   listRolesAndPermissions,
@@ -188,10 +189,11 @@ opsRoutes.get("/api/v1/observability/persistence", async (c) => {
 });
 
 opsRoutes.get("/api/v1/security/live", async (c) => {
-  const [agentRes, pqcRes, cveRes, securityLogs, audit, persistedEvents, blacklistedIps] = await Promise.all([
+  const [agentRes, pqcRes, cveRes, ebpfRuntime, securityLogs, audit, persistedEvents, blacklistedIps] = await Promise.all([
     callOpsAgent("/v1/security/status", { timeoutMs: 12000 }),
     callOpsAgent("/v1/ops/pqc-status", { timeoutMs: 8000 }),
     callOpsAgent<{ findings?: Parameters<typeof persistCveScanFindings>[0] }>("/v1/ops/cve-tracker", { timeoutMs: 8000 }),
+    fetchEbpfFromAgent(),
     getSecurityLogs(30),
     listOpsAudit(25),
     listRecentSecurityEvents(45),
@@ -203,6 +205,7 @@ opsRoutes.get("/api/v1/security/live", async (c) => {
     live: agentRes.data ?? null,
     pqcStatus: pqcRes.available ? pqcRes.data : null,
     cveTracker: cveRes.available ? cveRes.data : null,
+    ebpfRuntime,
     logs: securityLogs,
     audit: audit.filter((a) => a.category === "security"),
     persistedEvents,
