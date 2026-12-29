@@ -143,12 +143,12 @@ export const OMNI_FINOPS_CLIENT_SCRIPT = `
       if (byId('finops-model-badge')) byId('finops-model-badge').textContent = cur + ' · vCPU/h + RAM/h + NVMe + R2';
 
       byId('finops-systems-table').replaceChildren(simpleTable(
-        [t('Sistema', 'System'), 'vCPU / RAM / Disco', t('Custo Proj.', 'Proj. Cost'), t('Orçamento', 'Budget'), '% Uso'],
+        [t('Sistema', 'System'), 'vCPU / RAM / Disco / LLM', t('Custo Proj.', 'Proj. Cost'), t('Orçamento', 'Budget'), '% Uso'],
         sysCosts.map((s) => {
           const pctCls = s.overBudget ? 'text-rose-400 font-bold' : s.budgetUtilizationPct >= 85 ? 'text-amber-400 font-bold' : 'text-status-success';
           return [
             el('span', 'font-mono font-semibold text-foreground', s.systemSlug),
-            el('span', 'font-mono text-[10px] text-muted-foreground', s.vcpusUsed + 'c · ' + s.ramGb + 'G · ' + s.diskGb + 'G'),
+            el('span', 'font-mono text-[10px] text-muted-foreground', s.vcpusUsed + 'c · ' + s.ramGb + 'G · ' + s.diskGb + 'G · LLM ' + cur + ' ' + Number(s.llmCost || 0).toFixed(2)),
             el('span', 'font-mono font-bold text-foreground', cur + ' ' + s.monthlyProjectedCost.toFixed(2)),
             el('span', 'font-mono text-muted-foreground', cur + ' ' + s.monthlyBudget.toFixed(2)),
             el('span', 'font-mono ' + pctCls, s.budgetUtilizationPct + '%')

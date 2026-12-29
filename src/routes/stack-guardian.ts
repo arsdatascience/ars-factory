@@ -46,6 +46,10 @@ stackGuardianRoutes.post("/api/v1/releases/:id/cross-watch", requirePermission("
 stackGuardianRoutes.post("/api/v1/releases/:id/rollback", requirePermission("releases:manage"), async (c) => {
   const id = Number(c.req.param("id"));
   if (!Number.isInteger(id) || id <= 0) return c.json({ error: "Invalid release id" }, 400);
-  await rollbackReleaseGuard(id);
-  return c.json({ ok: true });
+  try {
+    const res = await rollbackReleaseGuard(id);
+    return c.json({ ok: true, ...res });
+  } catch (err) {
+    return c.json({ error: err instanceof Error ? err.message : "Rollback failed" }, 404);
+  }
 });

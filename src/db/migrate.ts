@@ -40,7 +40,8 @@ try {
       "018-consolidate-slos-and-dependencies.sql",
       "019-anomaly-autotriage.sql",
       "020-omnichannel-finops.sql",
-      "021-fase-b-selfhealing-rum-status.sql"
+      "021-fase-b-selfhealing-rum-status.sql",
+      "022-finops-llm-and-webhooks.sql"
     ]) {
       const existing = await client.query("SELECT 1 FROM factory_schema_migrations WHERE version = $1", [version]);
       if (existing.rowCount) continue;

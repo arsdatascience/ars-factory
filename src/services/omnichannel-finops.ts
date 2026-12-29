@@ -43,6 +43,7 @@ export interface FinOpsSystemCost {
   vcpusUsed: number;
   ramGb: number;
   diskGb: number;
+  llmCost: number;
   monthlyProjectedCost: number;
   monthlyBudget: number;
   budgetUtilizationPct: number;
@@ -294,9 +295,10 @@ export async function getFinOpsOverview(): Promise<{
   if (!pool) {
     return { available: false, currency: "BRL", model: null, totalMonthlyProjected: 0, totalMonthlyBudget: 0, bySystem: [] };
   }
-  const [modelRes, budgetRes, overviewRaw] = await Promise.all([
+  const [modelRes, budgetRes, llmRes, overviewRaw] = await Promise.all([
     pool.query(`SELECT * FROM finops_cost_models WHERE active = TRUE ORDER BY id ASC LIMIT 1`),
     pool.query(`SELECT system_slug, monthly_budget_amount, alert_threshold_pct FROM finops_budgets`),
+    pool.query(`SELECT system_slug, COALESCE(SUM(cost_brl), 0) AS llm_cost FROM finops_llm_usage WHERE recorded_at >= NOW() - INTERVAL '30 days' GROUP BY system_slug`),
     getObservabilityOverview()
   ]);
 
@@ -310,6 +312,10 @@ export async function getFinOpsOverview(): Promise<{
   const budgetMap = new Map<string, number>();
   for (const b of budgetRes.rows) {
     budgetMap.set(String(b.system_slug), Number(b.monthly_budget_amount));
+  }
+  const llmMap = new Map<string, number>();
+  for (const l of llmRes.rows) {
+    llmMap.set(String(l.system_slug), Number(l.llm_cost || 0));
   }
 
   const overview = overviewRaw as {
@@ -328,7 +334,8 @@ export async function getFinOpsOverview(): Promise<{
     const ramGb = Number(((s.memoryBytes ?? 0) / 1073741824).toFixed(2));
     const diskGb = Number(((s.diskBytes ?? 0) / 1073741824).toFixed(2));
     const r2ShareGb = totalR2Gb * ((s.backupsCount || 0) / totalBackupsCount);
-    const cost = Number((vcpusUsed * vcpuRate * hoursPerMonth + ramGb * ramRate * hoursPerMonth + diskGb * diskRate + r2ShareGb * r2Rate).toFixed(2));
+    const llmCost = Number((llmMap.get(s.slug) ?? 0).toFixed(2));
+    const cost = Number((vcpusUsed * vcpuRate * hoursPerMonth + ramGb * ramRate * hoursPerMonth + diskGb * diskRate + r2ShareGb * r2Rate + llmCost).toFixed(2));
     const budget = budgetMap.get(s.slug) ?? 500;
     const utilPct = budget > 0 ? Number(((cost / budget) * 100).toFixed(1)) : 0;
     totalCost += cost;
@@ -340,6 +347,7 @@ export async function getFinOpsOverview(): Promise<{
       vcpusUsed,
       ramGb,
       diskGb,
+      llmCost,
       monthlyProjectedCost: cost,
       monthlyBudget: budget,
       budgetUtilizationPct: utilPct,
@@ -371,6 +379,29 @@ export async function upsertFinOpsBudget(systemSlug: string, monthlyBudgetAmount
      VALUES ($1, $2, NOW())
      ON CONFLICT (system_slug) DO UPDATE SET monthly_budget_amount = EXCLUDED.monthly_budget_amount, updated_at = NOW()`,
     [systemSlug, monthlyBudgetAmount]
+  );
+}
+
+export async function recordLlmUsage(input: {
+  systemSlug: string;
+  provider: string;
+  model: string;
+  promptTokens: number;
+  completionTokens: number;
+  costBrl: number;
+}): Promise<void> {
+  if (!pool) throw new Error("Database unavailable");
+  await pool.query(
+    `INSERT INTO finops_llm_usage (system_slug, provider, model, prompt_tokens, completion_tokens, cost_brl)
+     VALUES ($1, $2, $3, $4, $5, $6)`,
+    [
+      input.systemSlug.slice(0, 64),
+      input.provider.slice(0, 48),
+      input.model.slice(0, 80),
+      Math.max(0, Math.round(input.promptTokens)),
+      Math.max(0, Math.round(input.completionTokens)),
+      Math.max(0, input.costBrl)
+    ]
   );
 }
 

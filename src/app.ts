@@ -20,6 +20,7 @@ import { authenticateTeamUser } from "./services/users.js";
 import { config, operatorConfigured } from "./config.js";
 import { DatabaseUnavailable, pool } from "./db/index.js";
 import { getPublicStatusPageData, recordRumBeacon } from "./services/fase-b-platform.js";
+import { recordGitHeartbeat } from "./services/git-team-sync.js";
 import { handleBidirectionalAction } from "./services/omnichannel-finops.js";
 import { renderPublicStatusPageHtml } from "./views/status-page.js";
 import { logger } from "./logger.js";
@@ -245,6 +246,57 @@ app.post("/api/v1/omnichannel/webhook-action", apiBodyLimit, async (c) => {
   } catch (err) {
     return c.json({ error: err instanceof Error ? err.message : "Action failed" }, 400);
   }
+});
+
+// GitHub Webhook: verifies X-Hub-Signature-256 and updates git_collaborator_states immediately on push
+app.post("/api/v1/webhooks/github", apiBodyLimit, async (c) => {
+  const rawBody = await c.req.text();
+  const sig = c.req.header("X-Hub-Signature-256") || "";
+  const secret = process.env.GITHUB_WEBHOOK_SECRET || config.apiSecretToken;
+  if (!secret || !sig.startsWith("sha256=")) {
+    return c.json({ error: "Missing or invalid GitHub webhook signature" }, 401);
+  }
+  const expectedHex = `sha256=${createHmac("sha256", secret).update(rawBody).digest("hex")}`;
+  const a = Buffer.from(expectedHex, "utf8");
+  const b = Buffer.from(sig, "utf8");
+  if (a.length !== b.length || !timingSafeEqual(a, b)) {
+    return c.json({ error: "Invalid GitHub webhook signature" }, 401);
+  }
+  const event = c.req.header("X-GitHub-Event") || "push";
+  if (event !== "push") return c.json({ ok: true, ignored: event });
+
+  const payload = JSON.parse(rawBody || "{}") as {
+    ref?: string;
+    after?: string;
+    repository?: { full_name?: string; default_branch?: string };
+    pusher?: { name?: string; email?: string };
+    sender?: { login?: string };
+    commits?: Array<{ added?: string[]; modified?: string[]; removed?: string[] }>;
+  };
+  const repoFullName = payload.repository?.full_name || "";
+  const branchName = (payload.ref || "").replace(/^refs\/heads\//, "") || "main";
+  const commitSha = payload.after || "";
+  const actorHandle = payload.sender?.login || payload.pusher?.email || payload.pusher?.name || "github";
+  if (!repoFullName || !commitSha) return c.json({ ok: true, skipped: true });
+
+  const touched = new Set<string>();
+  for (const cm of payload.commits || []) {
+    for (const f of [...(cm.added || []), ...(cm.modified || []), ...(cm.removed || [])]) {
+      touched.add(f);
+    }
+  }
+  await recordGitHeartbeat({
+    repoFullName,
+    actorHandle,
+    branchName,
+    commitSha,
+    aheadBy: branchName === (payload.repository?.default_branch || "main") ? 0 : 1,
+    behindBy: 0,
+    dirtyFiles: 0,
+    touchedFiles: Array.from(touched).slice(0, 40),
+    source: "github_webhook"
+  });
+  return c.json({ ok: true, repoFullName, branchName });
 });
 
 app.use("/", requireOperator);

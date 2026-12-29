@@ -9,6 +9,7 @@ import {
   dispatchOmnichannelAlert,
   getFinOpsOverview,
   getOmnichannelOverview,
+  recordLlmUsage,
   runDueScheduledReports,
   upsertFinOpsBudget,
   type ChannelType,
@@ -108,4 +109,19 @@ omnichannelFinopsRoutes.post("/api/v1/finops/budgets", requirePermission("finops
   }
   await upsertFinOpsBudget(systemSlug, monthlyBudgetAmount);
   return c.json({ ok: true });
+});
+
+omnichannelFinopsRoutes.post("/api/v1/finops/llm-usage", requirePermission("finops:manage"), async (c) => {
+  const body = (await c.req.json()) as Record<string, unknown>;
+  const systemSlug = String(body.systemSlug || "").trim();
+  const provider = String(body.provider || "").trim();
+  const model = String(body.model || "").trim();
+  const promptTokens = Number(body.promptTokens || 0);
+  const completionTokens = Number(body.completionTokens || 0);
+  const costBrl = Number(body.costBrl || 0);
+  if (!/^[a-z0-9-]{2,64}$/.test(systemSlug) || !provider || !model || costBrl < 0) {
+    return c.json({ error: "Invalid LLM usage payload" }, 400);
+  }
+  await recordLlmUsage({ systemSlug, provider, model, promptTokens, completionTokens, costBrl });
+  return c.json({ ok: true }, 201);
 });

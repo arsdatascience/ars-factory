@@ -253,10 +253,32 @@ export async function runCrossWatchCheck(releaseId: number): Promise<SafeRelease
   };
 }
 
-export async function rollbackReleaseGuard(releaseId: number): Promise<void> {
+export async function rollbackReleaseGuard(releaseId: number): Promise<{ queued: boolean; detail: string }> {
   if (!pool) throw new Error("Database unavailable");
-  await pool.query(
-    `UPDATE safe_release_guards SET status = 'rolled_back', updated_at = NOW() WHERE id = $1`,
-    [releaseId]
+  const curRes = await pool.query(`SELECT system_slug, target_component, baseline_snapshot FROM safe_release_guards WHERE id = $1`, [releaseId]);
+  if (!curRes.rowCount) throw new Error("Release guard not found");
+  const row = curRes.rows[0];
+  const snap = (row.baseline_snapshot || {}) as { containers?: Array<{ name?: string; commit?: string }> };
+  const targetComp = String(row.target_component || "");
+  const matchedSnap = (snap.containers || []).find((c) => c.name && c.name.toLowerCase().includes(targetComp.toLowerCase())) || snap.containers?.[0];
+  const commitSha = matchedSnap?.commit || "";
+
+  const agentRes = await callOpsAgent<{ ok?: boolean; queued?: boolean; appName?: string; deploymentUuid?: string; message?: string }>(
+    "/v1/ops/coolify-rollback",
+    {
+      method: "POST",
+      body: { systemSlug: String(row.system_slug), targetComponent: targetComp, commitSha },
+      timeoutMs: 15000
+    }
   );
+  const queued = Boolean(agentRes.available && agentRes.data?.queued);
+  const detail = queued
+    ? `Rollback Coolify enfileirado (${agentRes.data?.appName || targetComp} -> ${commitSha || "HEAD"}, deploy ${agentRes.data?.deploymentUuid})`
+    : `Marcado como rolled_back (${agentRes.data?.message || "sem correspondência automática de app Coolify"})`;
+
+  await pool.query(
+    `UPDATE safe_release_guards SET status = 'rolled_back', conflict_reason = $2, updated_at = NOW() WHERE id = $1`,
+    [releaseId, detail]
+  );
+  return { queued, detail };
 }
