@@ -1,5 +1,6 @@
 import { pool } from "../db/index.js";
 import { getObservabilityOverview } from "./observability.js";
+import { dispatchOmnichannelAlert } from "./omnichannel-finops.js";
 
 export type SloSliType = "availability" | "latency_p95" | "error_rate";
 export type SloStatus = "healthy" | "warning" | "burning_fast" | "exhausted";
@@ -402,6 +403,14 @@ export async function createIncident(input: {
       [incId, input.openedBy ?? null, input.actorName || "operator", `Incidente aberto (${input.severity.toUpperCase()}): ${input.title}`]
     );
     await client.query("COMMIT");
+    if (input.severity === "sev1" || input.severity === "sev2") {
+      void dispatchOmnichannelAlert({
+        eventCategory: input.severity === "sev1" ? "incident_sev1" : "incident_sev2",
+        title: `[${input.severity.toUpperCase()}] ${key} · ${input.systemSlug}`,
+        message: `${input.title} — ${input.description || ""}`.trim(),
+        dryRun: false
+      }).catch(() => undefined);
+    }
     return incId;
   } catch (err) {
     await client.query("ROLLBACK");

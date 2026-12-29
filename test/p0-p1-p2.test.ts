@@ -4,6 +4,8 @@ import { assertValidIncidentTransition } from "../dist/services/p0-governance.js
 import { isAllowedSyntheticUrl } from "../dist/services/p2-observability.js";
 import { evaluatePortAnomaly } from "../dist/services/anomaly-triage.js";
 import { renderReportBuffer } from "../dist/services/report-generator.js";
+import { isSafeExternalWebhookUrl } from "../dist/services/omnichannel-finops.js";
+import { renderPublicStatusPageHtml } from "../dist/views/status-page.js";
 
 test("P0 incident state machine enforces valid lifecycle transitions", () => {
   assert.doesNotThrow(() => assertValidIncidentTransition("open", "acknowledged"));
@@ -62,4 +64,28 @@ test("Report generator produces valid CSV, XLSX, and PDF buffers", async () => {
   const pdf = await renderReportBuffer("pdf", sample);
   assert.equal(pdf.ext, "pdf");
   assert.equal(pdf.buffer.subarray(0, 4).toString("utf8"), "%PDF");
+});
+
+test("Omnichannel webhook SSRF guard blocks private/loopback/http targets", () => {
+  assert.equal(isSafeExternalWebhookUrl("https://hooks.slack.com/services/T0/B0/X"), true);
+  assert.equal(isSafeExternalWebhookUrl("https://discord.com/api/webhooks/123/abc"), true);
+  assert.equal(isSafeExternalWebhookUrl("https://127.0.0.1/hook"), false);
+  assert.equal(isSafeExternalWebhookUrl("https://169.254.169.254/latest/meta-data"), false);
+  assert.equal(isSafeExternalWebhookUrl("https://10.0.0.5/internal"), false);
+  assert.equal(isSafeExternalWebhookUrl("http://hooks.slack.com/insecure"), false);
+});
+
+test("Public status page escapes untrusted content and uses CSP nonce", () => {
+  const html = renderPublicStatusPageHtml(
+    {
+      generatedAt: "2026-12-29T12:00:00Z",
+      overallStatus: "operational",
+      systems: [{ slug: "ars-factory", name: "<script>alert(1)</script>", sliPercent: 99.9, status: "healthy" }],
+      activeIncidents: []
+    },
+    "test-nonce-123"
+  );
+  assert.ok(html.includes('nonce="test-nonce-123"'));
+  assert.ok(!html.includes("<script>alert(1)</script>"));
+  assert.ok(html.includes("&lt;script&gt;alert(1)&lt;/script&gt;"));
 });

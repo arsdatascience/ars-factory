@@ -5851,6 +5851,23 @@ ${FASE_B_CLIENT_SCRIPT}
         if (byId('omni-ch-name')) byId('omni-ch-name').value = '';
         await loadOmniFinops();
       });
+      byId('btn-omni-add-rep')?.addEventListener('click', async () => {
+        const name = (byId('omni-rep-name')?.value || '').trim();
+        const format = byId('omni-rep-fmt')?.value || 'pdf';
+        const cadence = byId('omni-rep-cad')?.value || 'daily';
+        if (!name) return;
+        await postJson('/api/v1/omnichannel/scheduled-reports', { name, format, cadence, datasets: ['overview_host', 'systems', 'slos', 'dora'] });
+        if (byId('omni-rep-name')) byId('omni-rep-name').value = '';
+        await loadOmniFinops();
+      });
+      byId('btn-finops-save-budget')?.addEventListener('click', async () => {
+        const systemSlug = (byId('finops-b-sys')?.value || '').trim();
+        const monthlyBudgetAmount = Number(byId('finops-b-val')?.value || 0);
+        if (!systemSlug || monthlyBudgetAmount < 0) return;
+        await postJson('/api/v1/finops/budgets', { systemSlug, monthlyBudgetAmount });
+        if (byId('finops-b-val')) byId('finops-b-val').value = '';
+        await loadOmniFinops();
+      });
       byId('btn-sys-stack-refresh')?.addEventListener('click', () => { if (currentSystemSlug) loadStackGuardian(currentSystemSlug); });
       byId('btn-sys-rel-preflight')?.addEventListener('click', async () => {
         if (!currentSystemSlug) return;

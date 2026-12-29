@@ -179,7 +179,7 @@ export async function collectReportSections(
   }
 
   if (datasets.includes("cves") && cveRes?.available && cveRes.data?.findings) {
-    const items = cveRes.data.findings.filter((f) => !sys || f.systemSlug === sys).slice(0, 250);
+    const items = cveRes.data.findings.filter((f) => !sys || f.systemSlug === sys);
     sections.push({
       key: "cves",
       title: "Vulnerabilidades CVEs (OSV.dev)",
@@ -197,7 +197,7 @@ export async function collectReportSections(
   }
 
   if (datasets.includes("cnapp") && cnappRes) {
-    const items = cnappRes.findings.filter((f) => !sys || f.systemSlug === sys).slice(0, 250);
+    const items = cnappRes.findings.filter((f) => !sys || f.systemSlug === sys);
     sections.push({
       key: "cnapp",
       title: `CNAPP Docker CIS Benchmark (Score ${cnappRes.overallScore}%)`,

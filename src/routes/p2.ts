@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { requirePermission } from "../auth.js";
 import {
   createSyntheticMonitor,
   getServiceMapTopology,
@@ -16,7 +17,7 @@ p2Routes.get("/api/v1/p2/overview", async (c) => {
   return c.json({ synthetics, serviceMap });
 });
 
-p2Routes.post("/api/v1/p2/synthetics", async (c) => {
+p2Routes.post("/api/v1/p2/synthetics", requirePermission("synthetics:manage"), async (c) => {
   const body = (await c.req.json()) as Record<string, unknown>;
   const systemSlug = String(body.systemSlug || "").trim();
   const name = String(body.name || "").trim();
@@ -40,7 +41,7 @@ p2Routes.post("/api/v1/p2/synthetics", async (c) => {
   }
 });
 
-p2Routes.post("/api/v1/p2/synthetics/run", async (c) => {
+p2Routes.post("/api/v1/p2/synthetics/run", requirePermission("synthetics:manage"), async (c) => {
   const result = await runSyntheticMonitors();
   return c.json({ ok: true, ...result });
 });

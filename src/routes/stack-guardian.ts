@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { requirePermission } from "../auth.js";
 import {
   getSystemStackInventory,
   rollbackReleaseGuard,
@@ -15,7 +16,7 @@ stackGuardianRoutes.get("/api/v1/systems/:slug/stack-guardian", async (c) => {
   return c.json(await getSystemStackInventory(slug));
 });
 
-stackGuardianRoutes.post("/api/v1/systems/:slug/release-preflight", async (c) => {
+stackGuardianRoutes.post("/api/v1/systems/:slug/release-preflight", requirePermission("releases:manage"), async (c) => {
   const slug = String(c.req.param("slug") || "").trim();
   if (!/^[a-z0-9-]{2,64}$/.test(slug)) return c.json({ error: "Invalid system slug" }, 400);
   const body = (await c.req.json()) as Record<string, unknown>;
@@ -31,7 +32,7 @@ stackGuardianRoutes.post("/api/v1/systems/:slug/release-preflight", async (c) =>
   return c.json({ ok: true, release }, 201);
 });
 
-stackGuardianRoutes.post("/api/v1/releases/:id/cross-watch", async (c) => {
+stackGuardianRoutes.post("/api/v1/releases/:id/cross-watch", requirePermission("releases:manage"), async (c) => {
   const id = Number(c.req.param("id"));
   if (!Number.isInteger(id) || id <= 0) return c.json({ error: "Invalid release id" }, 400);
   try {
@@ -42,7 +43,7 @@ stackGuardianRoutes.post("/api/v1/releases/:id/cross-watch", async (c) => {
   }
 });
 
-stackGuardianRoutes.post("/api/v1/releases/:id/rollback", async (c) => {
+stackGuardianRoutes.post("/api/v1/releases/:id/rollback", requirePermission("releases:manage"), async (c) => {
   const id = Number(c.req.param("id"));
   if (!Number.isInteger(id) || id <= 0) return c.json({ error: "Invalid release id" }, 400);
   await rollbackReleaseGuard(id);

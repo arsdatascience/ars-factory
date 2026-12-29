@@ -5,9 +5,10 @@ export function renderFaseBSectionHtml(): string {
       <div class="glass-card rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 class="text-base font-bold text-foreground flex items-center gap-2"><i class="fa-solid fa-wand-magic-sparkles text-clinical-500"></i> <span data-en="Self-Healing, RUM Web Vitals, Queues & Status Page">Self-Healing Autônomo, RUM Web Vitals, Filas &amp; Status Page</span></h2>
-          <p class="text-xs text-muted-foreground mt-0.5" data-en="Closed-loop remediation playbooks, real user experience (Core Web Vitals), message queues, and public status feed.">Playbooks de auto-remediação com trava de segurança, telemetria RUM de clientes, saúde de filas e feed de Status Page.</p>
+          <p class="text-xs text-muted-foreground mt-0.5" data-en="Closed-loop remediation playbooks, real user experience (Core Web Vitals), message queues, and public status page.">Playbooks de auto-remediação com trava de segurança, telemetria RUM de clientes, saúde de filas e Status Page pública.</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
+          <a href="/status" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-400 text-xs font-bold inline-flex items-center gap-1.5"><i class="fa-solid fa-globe"></i> <span>Abrir /status Pública →</span></a>
           <button id="btn-fb-sh-dry" type="button" class="px-3.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold cursor-pointer inline-flex items-center gap-1.5"><i class="fa-solid fa-flask"></i> <span>Simular Self-Healing</span></button>
           <button id="btn-fb-reload" type="button" class="px-3 py-1.5 rounded-xl border border-border bg-card hover:bg-muted text-foreground text-xs font-bold cursor-pointer inline-flex items-center gap-1.5"><i class="fa-solid fa-rotate"></i> <span>Atualizar</span></button>
         </div>
@@ -56,7 +57,19 @@ export const FASE_B_CLIENT_SCRIPT = `
         const box = el('div', 'px-2.5 py-2 rounded-lg bg-muted/35 border border-border/80 flex items-center justify-between gap-2');
         const left = el('div', 'min-w-0 flex-1');
         left.append(el('p', 'font-semibold text-foreground truncate', p.title), el('p', 'text-[10px] font-mono text-muted-foreground', p.triggerCondition + ' → ' + p.actionType + ' (cooldown ' + p.cooldownMinutes + 'm)'));
-        box.append(left, badge(p.autonomousEnabled, 'AUTÔNOMO', 'DRY-RUN'));
+        const right = el('div', 'flex items-center gap-1.5 shrink-0');
+        right.append(
+          badge(p.autonomousEnabled, 'AUTÔNOMO', 'DRY-RUN'),
+          actionButton(p.autonomousEnabled ? 'Pausar' : 'Ativar', 'px-2 py-0.5 rounded bg-clinical-btn hover:bg-clinical-btn-hover text-white text-[10px] font-bold', async () => {
+            await fetch('/api/v1/fase-b/self-healing/policies/' + p.id, {
+              method: 'PATCH',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ autonomousEnabled: !p.autonomousEnabled })
+            });
+            await loadFaseB();
+          })
+        );
+        box.append(left, right);
         return box;
       }));
 

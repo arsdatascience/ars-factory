@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { requirePermission } from "../auth.js";
 import { pool } from "../db/index.js";
 import { callOpsAgent } from "../services/ops.js";
 import {
@@ -99,7 +100,7 @@ p0Routes.get("/api/v1/p0/slos", async (c) => {
   return c.json(await listServiceSlos());
 });
 
-p0Routes.post("/api/v1/p0/slos", async (c) => {
+p0Routes.post("/api/v1/p0/slos", requirePermission("slo:manage"), async (c) => {
   const body = (await c.req.json()) as Record<string, unknown>;
   const systemSlug = String(body.systemSlug || "").trim();
   const name = String(body.name || "").trim();
@@ -131,7 +132,7 @@ p0Routes.post("/api/v1/p0/slos", async (c) => {
   return c.json({ ok: true, id }, 201);
 });
 
-p0Routes.post("/api/v1/p0/slos/evaluate", async (c) => {
+p0Routes.post("/api/v1/p0/slos/evaluate", requirePermission("slo:manage"), async (c) => {
   const summary = await evaluateAndPersistSlos();
   return c.json({ ok: true, ...summary });
 });
@@ -141,7 +142,7 @@ p0Routes.get("/api/v1/p0/incidents", async (c) => {
   return c.json(await listIncidents(Number.isFinite(limit) ? limit : 80));
 });
 
-p0Routes.post("/api/v1/p0/incidents", async (c) => {
+p0Routes.post("/api/v1/p0/incidents", requirePermission("incidents:manage"), async (c) => {
   const body = (await c.req.json()) as Record<string, unknown>;
   const title = String(body.title || "").trim();
   const systemSlug = String(body.systemSlug || "").trim();
@@ -175,7 +176,7 @@ p0Routes.get("/api/v1/p0/incidents/:id/events", async (c) => {
   return c.json({ items: await listIncidentEvents(id) });
 });
 
-p0Routes.post("/api/v1/p0/incidents/:id/transition", async (c) => {
+p0Routes.post("/api/v1/p0/incidents/:id/transition", requirePermission("incidents:manage"), async (c) => {
   const id = Number(c.req.param("id"));
   if (!Number.isInteger(id) || id <= 0) return c.json({ error: "Invalid incident id" }, 400);
   const body = (await c.req.json()) as Record<string, unknown>;
@@ -199,7 +200,7 @@ p0Routes.post("/api/v1/p0/incidents/:id/transition", async (c) => {
   }
 });
 
-p0Routes.post("/api/v1/p0/on-call", async (c) => {
+p0Routes.post("/api/v1/p0/on-call", requirePermission("incidents:manage"), async (c) => {
   const body = (await c.req.json()) as Record<string, unknown>;
   const teamScope = String(body.teamScope || "global").trim();
   const primaryUserId = Number(body.primaryUserId);
@@ -219,7 +220,7 @@ p0Routes.get("/api/v1/p0/ebpf", async (c) => {
   return c.json(await fetchEbpfFromAgent());
 });
 
-p0Routes.post("/api/v1/p0/ebpf/:hash/ack", async (c) => {
+p0Routes.post("/api/v1/p0/ebpf/:hash/ack", requirePermission("ebpf:read"), async (c) => {
   const hash = String(c.req.param("hash") || "").trim();
   if (!/^[a-f0-9]{16,64}$/i.test(hash)) return c.json({ error: "Invalid event hash" }, 400);
   const actor = (c.get("authUser" as never) as { id?: number } | undefined);

@@ -114,6 +114,32 @@ export async function getOmnichannelOverview() {
   };
 }
 
+export function isSafeExternalWebhookUrl(rawUrl: string): boolean {
+  try {
+    const u = new URL(rawUrl);
+    if (u.protocol !== "https:") return false;
+    const host = u.hostname.toLowerCase();
+    if (
+      host === "localhost" ||
+      host === "0.0.0.0" ||
+      host === "::1" ||
+      host.endsWith(".local") ||
+      host.endsWith(".internal") ||
+      /^127\./.test(host) ||
+      /^10\./.test(host) ||
+      /^192\.168\./.test(host) ||
+      /^169\.254\./.test(host) ||
+      /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
+      /^fc00:|^fd[0-9a-f]{2}:|^fe80:/i.test(host)
+    ) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function createOmnichannelChannel(input: {
   name: string;
   channelType: ChannelType;
@@ -121,6 +147,9 @@ export async function createOmnichannelChannel(input: {
   secretToken?: string;
 }): Promise<number> {
   if (!pool) throw new Error("Database unavailable");
+  if (input.endpointTarget && /^https?:\/\//i.test(input.endpointTarget) && !isSafeExternalWebhookUrl(input.endpointTarget)) {
+    throw new Error("URL de webhook insegura (SSRF bloqueado): use HTTPS público.");
+  }
   const res = await pool.query(
     `INSERT INTO omnichannel_channels (name, channel_type, endpoint_target, secret_token)
      VALUES ($1, $2, $3, $4)
@@ -183,31 +212,37 @@ export async function dispatchOmnichannelAlert(input: {
     let detail = input.dryRun ? "Simulação dry-run registrada" : "Entregue";
 
     if (!input.dryRun && target.startsWith("https://")) {
-      try {
-        let bodyObj: Record<string, unknown> = {
-          source: "ars-factory",
-          eventCategory: input.eventCategory,
-          title: input.title,
-          message: input.message
-        };
-        if (chType === "discord") bodyObj = { content: `**[${input.eventCategory.toUpperCase()}] ${input.title}**\n${input.message}` };
-        else if (chType === "slack") bodyObj = { text: `*[${input.eventCategory.toUpperCase()}] ${input.title}*\n${input.message}` };
-        const resp = await fetch(target, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            ...(tok ? { Authorization: `Bearer ${tok}` } : {})
-          },
-          body: JSON.stringify(bodyObj),
-          signal: AbortSignal.timeout(5000)
-        });
-        if (!resp.ok) {
-          status = "failed";
-          detail = `HTTP ${resp.status}`;
-        }
-      } catch (err) {
+      if (!isSafeExternalWebhookUrl(target)) {
         status = "failed";
-        detail = err instanceof Error ? err.message : "Delivery failed";
+        detail = "Bloqueado por guarda SSRF (destino interno/privado)";
+      } else {
+        try {
+          let bodyObj: Record<string, unknown> = {
+            source: "ars-factory",
+            eventCategory: input.eventCategory,
+            title: input.title,
+            message: input.message
+          };
+          if (chType === "discord") bodyObj = { content: `**[${input.eventCategory.toUpperCase()}] ${input.title}**\n${input.message}` };
+          else if (chType === "slack") bodyObj = { text: `*[${input.eventCategory.toUpperCase()}] ${input.title}*\n${input.message}` };
+          const resp = await fetch(target, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              ...(tok ? { Authorization: `Bearer ${tok}` } : {})
+            },
+            body: JSON.stringify(bodyObj),
+            redirect: "error",
+            signal: AbortSignal.timeout(5000)
+          });
+          if (!resp.ok) {
+            status = "failed";
+            detail = `HTTP ${resp.status}`;
+          }
+        } catch (err) {
+          status = "failed";
+          detail = err instanceof Error ? err.message : "Delivery failed";
+        }
       }
     } else if (!input.dryRun) {
       detail = "Canal sem URL HTTPS externa (registrado internamente)";
@@ -269,6 +304,7 @@ export async function getFinOpsOverview(): Promise<{
   const vcpuRate = Number(mRow.vcpu_hour_rate);
   const ramRate = Number(mRow.ram_gb_hour_rate);
   const diskRate = Number(mRow.disk_gb_month_rate);
+  const r2Rate = Number(mRow.r2_gb_month_rate);
   const currency = String(mRow.currency || "BRL");
 
   const budgetMap = new Map<string, number>();
@@ -277,8 +313,11 @@ export async function getFinOpsOverview(): Promise<{
   }
 
   const overview = overviewRaw as {
-    systems?: Array<{ slug: string; name: string; containers?: number; cpuPercent?: number; memoryBytes?: number; diskBytes?: number }>;
+    systems?: Array<{ slug: string; name: string; containers?: number; cpuPercent?: number; memoryBytes?: number; diskBytes?: number; backupsCount?: number }>;
+    backups?: { totalBytes?: number };
   };
+  const totalBackupsCount = Math.max(1, (overview.systems || []).reduce((acc, s) => acc + (s.backupsCount || 0), 0));
+  const totalR2Gb = Number(overview.backups?.totalBytes || 0) / 1073741824;
 
   const hoursPerMonth = 730;
   let totalCost = 0;
@@ -288,7 +327,8 @@ export async function getFinOpsOverview(): Promise<{
     const vcpusUsed = Number(((s.cpuPercent ?? 0) / 100).toFixed(2));
     const ramGb = Number(((s.memoryBytes ?? 0) / 1073741824).toFixed(2));
     const diskGb = Number(((s.diskBytes ?? 0) / 1073741824).toFixed(2));
-    const cost = Number((vcpusUsed * vcpuRate * hoursPerMonth + ramGb * ramRate * hoursPerMonth + diskGb * diskRate).toFixed(2));
+    const r2ShareGb = totalR2Gb * ((s.backupsCount || 0) / totalBackupsCount);
+    const cost = Number((vcpusUsed * vcpuRate * hoursPerMonth + ramGb * ramRate * hoursPerMonth + diskGb * diskRate + r2ShareGb * r2Rate).toFixed(2));
     const budget = budgetMap.get(s.slug) ?? 500;
     const utilPct = budget > 0 ? Number(((cost / budget) * 100).toFixed(1)) : 0;
     totalCost += cost;
@@ -332,4 +372,78 @@ export async function upsertFinOpsBudget(systemSlug: string, monthlyBudgetAmount
      ON CONFLICT (system_slug) DO UPDATE SET monthly_budget_amount = EXCLUDED.monthly_budget_amount, updated_at = NOW()`,
     [systemSlug, monthlyBudgetAmount]
   );
+}
+
+export async function deleteOmnichannelChannel(id: number): Promise<boolean> {
+  if (!pool) return false;
+  const r = await pool.query(`DELETE FROM omnichannel_channels WHERE id = $1`, [id]);
+  return (r.rowCount || 0) > 0;
+}
+
+export async function createScheduledReport(input: {
+  name: string;
+  format: "pdf" | "xlsx" | "csv";
+  cadence: "daily" | "weekly";
+  datasets: string[];
+  channelId?: number | null;
+}): Promise<number> {
+  if (!pool) throw new Error("Database unavailable");
+  const r = await pool.query(
+    `INSERT INTO scheduled_reports (name, format, datasets, cadence, channel_id, enabled)
+     VALUES ($1, $2, $3::jsonb, $4, $5, TRUE)
+     ON CONFLICT (name) DO UPDATE SET
+       format = EXCLUDED.format, datasets = EXCLUDED.datasets, cadence = EXCLUDED.cadence, channel_id = EXCLUDED.channel_id, enabled = TRUE
+     RETURNING id`,
+    [input.name, input.format, JSON.stringify(input.datasets), input.cadence, input.channelId ?? null]
+  );
+  return Number(r.rows[0].id);
+}
+
+export async function deleteScheduledReport(id: number): Promise<boolean> {
+  if (!pool) return false;
+  const r = await pool.query(`DELETE FROM scheduled_reports WHERE id = $1`, [id]);
+  return (r.rowCount || 0) > 0;
+}
+
+export async function runDueScheduledReports(forceId?: number): Promise<{ sent: number }> {
+  if (!pool) return { sent: 0 };
+  const res = forceId
+    ? await pool.query(`SELECT * FROM scheduled_reports WHERE id = $1`, [forceId])
+    : await pool.query(
+        `SELECT * FROM scheduled_reports
+         WHERE enabled = TRUE AND (
+           last_sent_at IS NULL
+           OR (cadence = 'daily' AND last_sent_at < NOW() - INTERVAL '24 hours')
+           OR (cadence = 'weekly' AND last_sent_at < NOW() - INTERVAL '7 days')
+         )`
+      );
+  let sent = 0;
+  for (const rep of res.rows) {
+    await dispatchOmnichannelAlert({
+      eventCategory: "all",
+      title: `Relatório Agendado: ${rep.name} (${String(rep.format).toUpperCase()})`,
+      message: `Blocos: ${JSON.stringify(rep.datasets)} · Cadência: ${rep.cadence}`,
+      dryRun: false
+    });
+    await pool.query(`UPDATE scheduled_reports SET last_sent_at = NOW() WHERE id = $1`, [rep.id]);
+    sent++;
+  }
+  return { sent };
+}
+
+export async function checkAndAlertFinOpsBudgets(): Promise<number> {
+  const ov = await getFinOpsOverview();
+  let alerted = 0;
+  for (const s of ov.bySystem) {
+    if (s.overBudget) {
+      await dispatchOmnichannelAlert({
+        eventCategory: "budget_alert",
+        title: `FinOps Alerta de Orçamento: ${s.systemSlug}`,
+        message: `Custo projetado ${ov.currency} ${s.monthlyProjectedCost.toFixed(2)} acima do teto ${ov.currency} ${s.monthlyBudget.toFixed(2)} (${s.budgetUtilizationPct}%).`,
+        dryRun: false
+      });
+      alerted++;
+    }
+  }
+  return alerted;
 }

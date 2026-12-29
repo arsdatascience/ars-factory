@@ -107,6 +107,12 @@ export async function getFaseBOverview() {
   };
 }
 
+export async function setSelfHealingPolicyEnabled(id: number, enabled: boolean): Promise<boolean> {
+  if (!pool) return false;
+  const r = await pool.query(`UPDATE self_healing_policies SET autonomous_enabled = $2 WHERE id = $1`, [id, enabled]);
+  return (r.rowCount || 0) > 0;
+}
+
 export async function runSelfHealingCycle(dryRun = true): Promise<{ evaluated: number; actions: number }> {
   if (!pool) return { evaluated: 0, actions: 0 };
   const [polRes, opsLive] = await Promise.all([

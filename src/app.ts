@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -18,7 +18,10 @@ import {
 } from "./auth.js";
 import { authenticateTeamUser } from "./services/users.js";
 import { config, operatorConfigured } from "./config.js";
-import { DatabaseUnavailable } from "./db/index.js";
+import { DatabaseUnavailable, pool } from "./db/index.js";
+import { getPublicStatusPageData, recordRumBeacon } from "./services/fase-b-platform.js";
+import { handleBidirectionalAction } from "./services/omnichannel-finops.js";
+import { renderPublicStatusPageHtml } from "./views/status-page.js";
 import { logger } from "./logger.js";
 import { buildRoutes } from "./routes/builds.js";
 import { healthRoutes } from "./routes/health.js";
@@ -143,6 +146,105 @@ app.post("/api/v1/auth/logout", (c) => {
   c.header("Cache-Control", "no-store");
   c.header("Set-Cookie", serializeSessionCookie("", 0, isHttpsRequest(c)));
   return c.json({ ok: true, redirectTo: "/login" });
+});
+
+// Public read-only Status Page (HTML + JSON summary) — zero secrets exposed
+app.get("/status", async (c) => {
+  const nonce = randomBytes(18).toString("base64");
+  const data = await getPublicStatusPageData();
+  c.header("Content-Security-Policy", [
+    "default-src 'none'",
+    `script-src 'nonce-${nonce}'`,
+    `style-src 'nonce-${nonce}'`,
+    "base-uri 'none'",
+    "frame-ancestors 'none'"
+  ].join("; "));
+  c.header("Cache-Control", "public, max-age=30");
+  return c.html(renderPublicStatusPageHtml(data, nonce));
+});
+
+app.get("/api/v1/status/summary", async (c) => {
+  c.header("Cache-Control", "public, max-age=30");
+  return c.json(await getPublicStatusPageData());
+});
+
+// RUM Beacon ingestion: allows authorized *.arsdatascience.com(.br) browser origins OR operator token
+app.post("/api/v1/rum/beacon", apiBodyLimit, async (c) => {
+  const origin = c.req.header("Origin") || "";
+  const authHdr = c.req.header("Authorization") || "";
+  let allowedOrigin = false;
+  if (origin) {
+    try {
+      const u = new URL(origin);
+      allowedOrigin = u.protocol === "https:" && (u.hostname.endsWith(".arsdatascience.com") || u.hostname.endsWith(".arsdatascience.com.br"));
+    } catch {
+      allowedOrigin = false;
+    }
+  }
+  const hasBearer = authHdr.startsWith("Bearer ") && verifyOperatorToken(authHdr.slice(7).trim());
+  if (!allowedOrigin && !hasBearer) {
+    return c.json({ error: "Origin not allowed for RUM beacon" }, 403);
+  }
+  if (allowedOrigin) c.header("Access-Control-Allow-Origin", origin);
+  const body = (await c.req.json()) as Record<string, unknown>;
+  const systemSlug = String(body.systemSlug || "ars-factory").trim();
+  const routePath = String(body.routePath || "/").trim();
+  if (!/^[a-z0-9-]{2,64}$/.test(systemSlug)) {
+    return c.json({ error: "Invalid systemSlug" }, 400);
+  }
+  await recordRumBeacon({
+    systemSlug,
+    routePath,
+    lcpMs: body.lcpMs !== undefined ? Number(body.lcpMs) : null,
+    inpMs: body.inpMs !== undefined ? Number(body.inpMs) : null,
+    clsScore: body.clsScore !== undefined ? Number(body.clsScore) : null,
+    jsErrors: Number(body.jsErrors || 0),
+    userAgent: c.req.header("user-agent") || ""
+  });
+  return c.json({ ok: true }, 201);
+});
+
+// Bidirectional Omnichannel Action Webhook: accepts API_SECRET_TOKEN OR HMAC-SHA256 X-Ars-Signature
+app.post("/api/v1/omnichannel/webhook-action", apiBodyLimit, async (c) => {
+  const rawBody = await c.req.text();
+  const authHdr = c.req.header("Authorization") || "";
+  const sigHdr = c.req.header("X-Ars-Signature") || "";
+  let authorized = authHdr.startsWith("Bearer ") && verifyOperatorToken(authHdr.slice(7).trim());
+
+  if (!authorized && sigHdr) {
+    const secrets: string[] = [];
+    if (process.env.OMNICHANNEL_WEBHOOK_SECRET) secrets.push(process.env.OMNICHANNEL_WEBHOOK_SECRET);
+    if (pool) {
+      const sRes = await pool.query<{ secret_token: string }>(`SELECT secret_token FROM omnichannel_channels WHERE enabled = TRUE AND secret_token <> ''`);
+      for (const r of sRes.rows) secrets.push(String(r.secret_token));
+    }
+    for (const sec of secrets) {
+      const expectedHex = createHmac("sha256", sec).update(rawBody).digest("hex");
+      const providedHex = sigHdr.replace(/^sha256=/i, "").trim();
+      const a = Buffer.from(expectedHex, "utf8");
+      const b = Buffer.from(providedHex, "utf8");
+      if (a.length === b.length && timingSafeEqual(a, b)) {
+        authorized = true;
+        break;
+      }
+    }
+  }
+  if (!authorized) {
+    return c.json({ error: "Invalid operator token or HMAC signature" }, 401);
+  }
+  const body = JSON.parse(rawBody || "{}") as Record<string, unknown>;
+  const incidentId = Number(body.incidentId);
+  const command = String(body.command || "").toLowerCase() as "ack" | "mitigate" | "resolve";
+  const actorName = String(body.actorName || "operator").trim();
+  if (!Number.isInteger(incidentId) || incidentId <= 0 || !["ack", "mitigate", "resolve"].includes(command)) {
+    return c.json({ error: "Invalid bidirectional action" }, 400);
+  }
+  try {
+    await handleBidirectionalAction({ incidentId, command, actorName, note: typeof body.note === "string" ? body.note : undefined });
+    return c.json({ ok: true });
+  } catch (err) {
+    return c.json({ error: err instanceof Error ? err.message : "Action failed" }, 400);
+  }
 });
 
 app.use("/", requireOperator);

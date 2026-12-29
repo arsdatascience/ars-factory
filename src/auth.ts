@@ -47,6 +47,80 @@ function recordAuthFailure(ip: string, now: number) {
   }
 }
 
+export interface AuthUser {
+  id: number | null;
+  name: string;
+  email: string;
+  isRootToken: boolean;
+  permissions: Set<string>;
+}
+
+function parseSessionUserId(raw: string | undefined): number | null {
+  if (!raw) return null;
+  const parts = raw.split(".");
+  if (parts.length === 4 && parts[0] === "v2") {
+    const id = Number(parts[2]);
+    return Number.isInteger(id) && id > 0 ? id : null;
+  }
+  return null;
+}
+
+async function resolveAuthUser(opts: { isRootToken: boolean; userId: number | null; cfEmail: string | null }): Promise<AuthUser> {
+  if (opts.isRootToken) {
+    return { id: null, name: "operator", email: "", isRootToken: true, permissions: new Set(["*"]) };
+  }
+  if (!pool) {
+    return { id: opts.userId, name: opts.cfEmail || "operator", email: opts.cfEmail || "", isRootToken: false, permissions: new Set() };
+  }
+  try {
+    const userRes = opts.userId
+      ? await pool.query<{ id: number; name: string; email: string }>(
+          `SELECT id, name, email FROM team_users WHERE id = $1 AND status = 'active' LIMIT 1`,
+          [opts.userId]
+        )
+      : opts.cfEmail
+      ? await pool.query<{ id: number; name: string; email: string }>(
+          `SELECT id, name, email FROM team_users WHERE LOWER(email) = LOWER($1) AND status = 'active' LIMIT 1`,
+          [opts.cfEmail]
+        )
+      : { rows: [] as Array<{ id: number; name: string; email: string }> };
+
+    const u = userRes.rows[0];
+    if (!u) {
+      return { id: opts.userId, name: opts.cfEmail || "operator", email: opts.cfEmail || "", isRootToken: false, permissions: new Set() };
+    }
+    const permRes = await pool.query<{ code: string }>(
+      `SELECT DISTINCT p.code
+       FROM user_roles ur
+       JOIN role_permissions rp ON rp.role_id = ur.role_id
+       JOIN permissions p ON p.id = rp.permission_id
+       WHERE ur.user_id = $1`,
+      [u.id]
+    );
+    return {
+      id: Number(u.id),
+      name: String(u.name),
+      email: String(u.email),
+      isRootToken: false,
+      permissions: new Set(permRes.rows.map((r) => String(r.code)))
+    };
+  } catch {
+    return { id: opts.userId, name: opts.cfEmail || "operator", email: opts.cfEmail || "", isRootToken: false, permissions: new Set() };
+  }
+}
+
+export function requirePermission(code: string) {
+  return createMiddleware(async (c, next) => {
+    const user = c.get("authUser" as never) as AuthUser | undefined;
+    if (!user) return c.json({ error: "Authentication required" }, 401);
+    if (user.isRootToken || user.permissions.has("*") || user.permissions.has(code)) {
+      await next();
+      return;
+    }
+    return c.json({ error: `Forbidden: missing permission '${code}'` }, 403);
+  });
+}
+
 export function checkAuthRateLimit(c: Context): Response | null {
   const clientIp = clientIpFromHeaders((name) => c.req.header(name));
   if (isRateLimited(clientIp, Date.now())) {
@@ -266,5 +340,11 @@ export const requireOperator = createMiddleware(async (c, next) => {
     return c.json({ error: "Authentication required" }, 401);
   }
   clearAuthFailures(c);
+  const cookieUserId = isValidCookie ? parseSessionUserId(sessionCookie) : null;
+  const isRootToken = isValidHeaderToken || (isValidCookie && cookieUserId === null);
+  const authUser = isMetricsReader
+    ? { id: null, name: "metrics-collector", email: "", isRootToken: false, permissions: new Set<string>(["metrics:read"]) }
+    : await resolveAuthUser({ isRootToken, userId: cookieUserId, cfEmail });
+  c.set("authUser" as never, authUser);
   await next();
 });
