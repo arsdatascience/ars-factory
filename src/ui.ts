@@ -1,6 +1,7 @@
 import { config } from "./config.js";
 import { SYSTEM_DEFINITIONS, VIEW_DEFINITIONS } from "./services/observability.js";
 import { dashboardCss, PALETTES, renderPalettePickerMarkup, renderPrePaintScript, SIDEBAR_WATERMARK_SVG } from "./theme.js";
+import { P2_CLIENT_SCRIPT, renderP2SectionHtml } from "./views/p2-panel.js";
 
 export interface InitialRouteState {
   tab: string;
@@ -87,6 +88,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
             <button type="button" class="tab-btn" data-tab="governance-360" data-path="/visoes/governanca-sistemica"><span class="flex items-center gap-2 min-w-0"><i class="fa-solid fa-sliders shrink-0 text-clinical-500"></i><span class="truncate" data-en="Systemic Governance 360°">Governança Sistêmica 360°</span></span></button>
         <button type="button" class="tab-btn" data-tab="slo-incidents" data-path="/visoes/slo-incidentes"><span class="flex items-center gap-2 min-w-0"><i class="fa-solid fa-heart-pulse shrink-0 text-rose-500"></i><span class="truncate" data-en="SLOs & Incidents">SLOs &amp; Incidentes</span></span></button>
         <button type="button" class="tab-btn" data-tab="p1-intel" data-path="/visoes/inteligencia-p1"><span class="flex items-center gap-2 min-w-0"><i class="fa-solid fa-brain shrink-0 text-clinical-500"></i><span class="truncate" data-en="AIOps, DORA & CNAPP">AIOps, DORA &amp; CNAPP</span></span></button>
+        <button type="button" class="tab-btn" data-tab="p2-synthetics" data-path="/visoes/synthetics-servicemap"><span class="flex items-center gap-2 min-w-0"><i class="fa-solid fa-route shrink-0 text-clinical-500"></i><span class="truncate" data-en="Synthetics & Service Map">Synthetics &amp; Service Map</span></span></button>
             <button type="button" class="tab-btn" data-tab="team-ops" data-path="/visoes/operacao-equipe"><span class="flex items-center gap-2 min-w-0"><i class="fa-solid fa-list-check shrink-0 text-clinical-500"></i><span class="truncate" data-en="Tasks & Activity Radar">Tarefas &amp; Radar 360°</span></span></button>
             <button type="button" class="tab-btn" data-tab="users-rbac" data-path="/visoes/usuarios-acessos"><span class="flex items-center gap-2 min-w-0"><i class="fa-solid fa-users-gear shrink-0 text-clinical-500"></i><span class="truncate" data-en="Users & RBAC">Usuários &amp; Acessos</span></span></button>
             <button type="button" class="tab-btn" data-tab="systems" data-path="/sistemas"><span class="flex items-center gap-2 min-w-0"><i class="fa-solid fa-sitemap shrink-0"></i><span class="truncate" data-en="Systems (${SYSTEM_DEFINITIONS.length})">Sistemas (${SYSTEM_DEFINITIONS.length})</span></span></button>
@@ -509,6 +511,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
         <div id="p1-cnapp-table" class="overflow-x-auto max-h-96 overflow-y-auto"></div>
       </div>
     </section>
+${renderP2SectionHtml()}
 
     <!-- ================= TAB: OVERVIEW 360 ================= -->
     <section id="tab-overview" class="tab-panel space-y-5">
@@ -1649,6 +1652,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       'governance-360': ['Governança Sistêmica 360°', 'Controle unificado em tempo real de CPU, Memória/Swap e Rede QoS por sistema, serviço e container', 'Systemic Governance 360°', 'Unified real-time control plane for CPU, Memory/Swap, and Network QoS across all systems and containers'],
       'slo-incidents': ['SLOs, Error Budgets & Incidentes', 'Objetivos de nível de serviço (SLOs), burn-rate, incidentes (MTTA/MTTR), On-Call e Runbooks', 'SLOs, Error Budgets & Incidents', 'Service Level Objectives, burn-rate tracking, incident lifecycle (MTTA/MTTR), On-Call, and Runbooks'],
       'p1-intel': ['AIOps RCA, DORA & CNAPP', 'Correlação causal AIOps, scorecard DORA por sistema e postura Docker CIS Benchmark', 'AIOps RCA, DORA & CNAPP', 'AIOps causal root-cause correlation, per-system DORA scorecard, and Docker CIS Benchmark posture'],
+      'p2-synthetics': ['Synthetics & Service Map', 'Jornadas sintéticas HTTP/JSON e topologia de dependências Tempo/OTel', 'Synthetics & Service Map', 'HTTP/JSON synthetic journeys and Tempo/OTel dependency topology'],
       'team-ops': ['Tarefas & Radar 360°', 'Controle de tarefas Dev & Suporte (Kanban, SLA, WIP, Sistemas) + Radar Coolify, IDEs, terminais e agentes', 'Team Tasks & Activity Radar', 'Dev & Support task control (Kanban, SLA, WIP, Systems) + Coolify, IDE, terminal, and agent radar'],
       'users-rbac': ['Usuários & Acessos RBAC', 'Cadastro da equipe, papéis RBAC, permissões granulares, escopo por sistema e sessões', 'Users & RBAC Access', 'Team directory, RBAC roles, granular permissions, per-system scopes, and active sessions'],
       systems: ['Sistemas em Produção', 'Inventário unificado dos 12 projetos e stacks em operação na EVEO', 'Production Systems', 'Unified inventory of all 12 projects and active stacks running on EVEO'],
@@ -4878,6 +4882,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
         // ignore
       }
     }
+${P2_CLIENT_SCRIPT}
 
     async function loadUsersRbac() {
       if (!hasDomLists) return;
@@ -5364,6 +5369,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       else if (tab === 'governance-360') loadSystemicGovernance();
       else if (tab === 'slo-incidents') loadSloIncidents();
       else if (tab === 'p1-intel') loadP1Intel();
+      else if (tab === 'p2-synthetics') loadP2Synthetics();
       else if (tab === 'team-ops') loadTeamOps();
       else if (tab === 'users-rbac') loadUsersRbac();
       else if (tab === 'overview') {
@@ -5541,6 +5547,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
         else if (currentTab === 'governance-360') tasks.push(loadSystemicGovernance());
         else if (currentTab === 'slo-incidents') tasks.push(loadSloIncidents());
         else if (currentTab === 'p1-intel') tasks.push(loadP1Intel());
+        else if (currentTab === 'p2-synthetics') tasks.push(loadP2Synthetics());
         else if (currentTab === 'team-ops') tasks.push(loadTeamOps());
         else if (currentTab === 'users-rbac') tasks.push(loadUsersRbac());
         else if (currentTab === 'system' && currentSystemSlug) tasks.push(loadSystemDetail(currentSystemSlug));
@@ -5738,6 +5745,21 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       byId('btn-reload-ops')?.addEventListener('click', loadOpsLive);
       byId('btn-p0-reload')?.addEventListener('click', loadSloIncidents);
       byId('btn-p1-reload')?.addEventListener('click', loadP1Intel);
+      byId('btn-p2-reload')?.addEventListener('click', loadP2Synthetics);
+      byId('btn-p2-run')?.addEventListener('click', async () => {
+        const btn = byId('btn-p2-run');
+        if (btn) btn.disabled = true;
+        try { await postJson('/api/v1/p2/synthetics/run', {}); await loadP2Synthetics(); } finally { if (btn) btn.disabled = false; }
+      });
+      byId('btn-p2-add')?.addEventListener('click', async () => {
+        const systemSlug = (byId('p2-syn-sys')?.value || '').trim();
+        const name = (byId('p2-syn-name')?.value || '').trim();
+        const url = (byId('p2-syn-url')?.value || '').trim();
+        if (!systemSlug || !name || !url) return;
+        await postJson('/api/v1/p2/synthetics', { systemSlug, name, method: 'GET', url, expectedStatus: 200, maxLatencyMs: 3000 });
+        if (byId('p2-syn-name')) byId('p2-syn-name').value = '';
+        await loadP2Synthetics();
+      });
       byId('btn-p1-rca')?.addEventListener('click', async () => {
         const btn = byId('btn-p1-rca');
         if (btn) btn.disabled = true;
