@@ -228,6 +228,7 @@ opsRoutes.post("/api/v1/security/actions", async (c) => {
 
   const excerpt = [agentRes.data?.stdout, agentRes.data?.stderr, agentRes.error].filter(Boolean).join("\n").slice(0, 4000);
   const ok = agentRes.available && agentRes.status === 200 && agentRes.data?.ok !== false;
+  if (ok) systemicGovCache = null;
 
   await recordOpsAudit({
     category: "security",
@@ -411,6 +412,7 @@ opsRoutes.post("/api/v1/ops/disk-guard/config", async (c) => {
   );
 
   const ok = agentRes.available && agentRes.status === 200 && agentRes.data?.ok !== false;
+  if (ok) systemicGovCache = null;
   await recordOpsAudit({
     category: "ops",
     action: parsed.data.armed ? "disk_guard_arm" : "disk_guard_disarm",
@@ -544,6 +546,7 @@ opsRoutes.post("/api/v1/ops/memory-guard/update", async (c) => {
   );
 
   const ok = agentRes.available && agentRes.status === 200 && agentRes.data?.ok !== false;
+  if (ok) systemicGovCache = null;
   await recordOpsAudit({
     category: "ops",
     action: "memory_container_update",
@@ -639,6 +642,7 @@ opsRoutes.post("/api/v1/ops/memory-guard/swap-flush", async (c) => {
   );
 
   const ok = agentRes.available && agentRes.status === 200 && agentRes.data?.ok !== false;
+  if (ok) systemicGovCache = null;
   await recordOpsAudit({
     category: "ops",
     action: "memory_swap_flush",
@@ -720,6 +724,7 @@ opsRoutes.post("/api/v1/ops/cpu-guard/update", async (c) => {
   );
 
   const ok = agentRes.available && agentRes.status === 200 && agentRes.data?.ok !== false;
+  if (ok) systemicGovCache = null;
   await recordOpsAudit({
     category: "ops",
     action: "cpu_container_update",
@@ -807,7 +812,14 @@ const networkUpdateSchema = z.object({
   confirm: z.literal("CONFIRMAR")
 });
 
+let systemicGovCache: { expiresAt: number; payload: Record<string, unknown> } | null = null;
+const SYSTEMIC_GOV_TTL_MS = 15_000;
+
 opsRoutes.get("/api/v1/ops/systemic-governance", async (c) => {
+  const forceRefresh = c.req.query("refresh") === "1";
+  if (!forceRefresh && systemicGovCache && Date.now() < systemicGovCache.expiresAt) {
+    return c.json(systemicGovCache.payload);
+  }
   const [memRes, cpuRes, netRes, rates] = await Promise.all([
     callOpsAgent<{
       host?: Record<string, unknown>;
@@ -914,7 +926,7 @@ opsRoutes.get("/api/v1/ops/systemic-governance", async (c) => {
     };
   });
 
-  return c.json({
+  const payload = {
     available: true,
     generatedAt: new Date().toISOString(),
     memHost: memRes.data?.host || {},
@@ -922,7 +934,9 @@ opsRoutes.get("/api/v1/ops/systemic-governance", async (c) => {
     cpuHost: cpuRes.data?.host || {},
     bySystem,
     containers: merged
-  });
+  };
+  systemicGovCache = { expiresAt: Date.now() + SYSTEMIC_GOV_TTL_MS, payload };
+  return c.json(payload);
 });
 
 opsRoutes.post("/api/v1/ops/network-guard/update", async (c) => {
@@ -938,6 +952,7 @@ opsRoutes.post("/api/v1/ops/network-guard/update", async (c) => {
   );
 
   const ok = agentRes.available && agentRes.status === 200 && agentRes.data?.ok !== false;
+  if (ok) systemicGovCache = null;
   await recordOpsAudit({
     category: "ops",
     action: "network_qos_update",

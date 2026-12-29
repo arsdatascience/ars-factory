@@ -4616,15 +4616,21 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       renderGovernanceContainers(containers);
     }
 
-    async function loadSystemicGovernance() {
+    async function loadSystemicGovernance(force) {
       if (!hasDomLists) return;
+      const tbl = byId('gov-containers-table');
       try {
-        const res = await getJson('/api/v1/ops/systemic-governance');
-        if (!res || !res.available) return;
+        const res = await getJson('/api/v1/ops/systemic-governance' + (force ? '?refresh=1' : ''));
+        if (!res || !res.available) {
+          if (tbl) tbl.textContent = t('Telemetria temporariamente indisponível. Clique em Atualizar Tempo Real.', 'Telemetry temporarily unavailable. Click Refresh Live.');
+          return;
+        }
         govState.data = res;
         renderGovernancePanel(res);
-      } catch {
-        // ignore
+      } catch (err) {
+        if (tbl && !govState.data) {
+          tbl.textContent = t('Falha ao carregar telemetria: ', 'Failed to load telemetry: ') + (err?.message || 'timeout');
+        }
       }
     }
 
@@ -5535,7 +5541,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       bindCpuBatch('btn-cg-batch-rebalance', 'rebalance_staging', () => byId('cg-batch-sys')?.value || 'all', () => byId('cg-batch-dryrun')?.checked, () => byId('cg-batch-persist')?.checked, 'cg-action-output');
 
       // Unified Systemic Governance 360 controls
-      byId('btn-gov-reload')?.addEventListener('click', loadSystemicGovernance);
+      byId('btn-gov-reload')?.addEventListener('click', () => loadSystemicGovernance(true));
       byId('gov-filter')?.addEventListener('input', () => { if (govState.data) renderGovernanceContainers(govState.data.containers); });
       byId('gov-sys-filter')?.addEventListener('change', () => { if (govState.data) renderGovernanceContainers(govState.data.containers); });
       byId('gov-mode-filter')?.addEventListener('change', () => { if (govState.data) renderGovernanceContainers(govState.data.containers); });
