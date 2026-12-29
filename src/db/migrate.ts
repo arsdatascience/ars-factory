@@ -26,7 +26,8 @@ try {
       "004-cpu-guard.sql",
       "005-network-guard.sql",
       "006-team-tasks.sql",
-      "007-user-activity-logs.sql"
+      "007-user-activity-logs.sql",
+      "008-users-rbac.sql"
     ]) {
       const existing = await client.query("SELECT 1 FROM factory_schema_migrations WHERE version = $1", [version]);
       if (existing.rowCount) continue;

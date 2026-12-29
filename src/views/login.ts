@@ -87,10 +87,24 @@ export function renderLoginHtml(nonce: string, demoMode: boolean, sessionExpired
           <div id="login-error" role="alert" class="hidden p-3 rounded-xl bg-status-danger/10 border border-status-danger/35 text-xs font-semibold text-status-danger"></div>
 
           <form id="login-form" method="post" action="/api/v1/auth/login" class="space-y-4">
-            <input type="text" name="username" value="operator" autocomplete="username" class="sr-only" tabindex="-1" aria-hidden="true">
-            <div>
+            <div class="flex rounded-xl bg-muted/60 p-1 text-xs font-bold">
+              <button id="btn-mode-token" type="button" class="flex-1 py-1.5 rounded-lg bg-card text-foreground shadow-2xs cursor-pointer">Token Operador</button>
+              <button id="btn-mode-email" type="button" class="flex-1 py-1.5 rounded-lg text-muted-foreground hover:text-foreground cursor-pointer">E-mail &amp; Senha</button>
+            </div>
+            <div id="login-token-group">
+              <input type="text" name="username" value="operator" autocomplete="username" class="sr-only" tabindex="-1" aria-hidden="true">
               <label for="login-token" data-i18n="login.tokenLabel" class="text-xs font-bold uppercase text-muted-foreground block mb-1.5">Token do Operador</label>
               <input id="login-token" name="token" type="password" autocomplete="current-password" required autofocus data-i18n-placeholder="login.tokenPlaceholder" placeholder="Token de operador (API_SECRET_TOKEN)" class="w-full px-3.5 py-2.5 rounded-xl border border-border bg-background text-foreground text-sm font-mono focus:ring-2 focus:ring-clinical-500/30">
+            </div>
+            <div id="login-email-group" class="hidden space-y-3">
+              <div>
+                <label for="login-email" class="text-xs font-bold uppercase text-muted-foreground block mb-1.5">E-mail Corporativo</label>
+                <input id="login-email" name="email" type="email" autocomplete="username" placeholder="nome@arsdatascience.com.br" class="w-full px-3.5 py-2.5 rounded-xl border border-border bg-background text-foreground text-sm focus:ring-2 focus:ring-clinical-500/30">
+              </div>
+              <div>
+                <label for="login-password" class="text-xs font-bold uppercase text-muted-foreground block mb-1.5">Senha</label>
+                <input id="login-password" name="password" type="password" autocomplete="current-password" placeholder="Senha da conta" class="w-full px-3.5 py-2.5 rounded-xl border border-border bg-background text-foreground text-sm focus:ring-2 focus:ring-clinical-500/30">
+              </div>
             </div>
             <button id="btn-login-submit" type="submit" class="w-full py-2.5 rounded-xl bg-clinical-btn hover:bg-clinical-btn-hover text-white text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50">
               <i id="login-spinner" class="fa-solid fa-spinner fa-spin hidden"></i>
@@ -314,14 +328,33 @@ export function renderLoginHtml(nonce: string, demoMode: boolean, sessionExpired
       renderPaletteMenu();
     });
 
+    let loginMode = 'token';
+    function setLoginMode(mode) {
+      loginMode = mode === 'email' ? 'email' : 'token';
+      const isEmail = loginMode === 'email';
+      byId('login-token-group')?.classList.toggle('hidden', isEmail);
+      byId('login-email-group')?.classList.toggle('hidden', !isEmail);
+      if (byId('login-token')) byId('login-token').required = !isEmail;
+      if (byId('login-email')) byId('login-email').required = isEmail;
+      if (byId('login-password')) byId('login-password').required = isEmail;
+      const bt = byId('btn-mode-token'), be = byId('btn-mode-email');
+      if (bt) bt.className = 'flex-1 py-1.5 rounded-lg cursor-pointer ' + (!isEmail ? 'bg-card text-foreground shadow-2xs' : 'text-muted-foreground hover:text-foreground');
+      if (be) be.className = 'flex-1 py-1.5 rounded-lg cursor-pointer ' + (isEmail ? 'bg-card text-foreground shadow-2xs' : 'text-muted-foreground hover:text-foreground');
+    }
+    byId('btn-mode-token')?.addEventListener('click', () => setLoginMode('token'));
+    byId('btn-mode-email')?.addEventListener('click', () => setLoginMode('email'));
+
     byId('login-form')?.addEventListener('submit', async (e) => {
       e.preventDefault();
       const token = (byId('login-token')?.value || '').trim();
+      const email = (byId('login-email')?.value || '').trim();
+      const password = (byId('login-password')?.value || '');
       const errBox = byId('login-error');
       const btn = byId('btn-login-submit');
       const spin = byId('login-spinner');
       const arrow = byId('login-arrow');
-      if (!token) return;
+      if (loginMode === 'token' && !token) return;
+      if (loginMode === 'email' && (!email || !password)) return;
       if (errBox) { errBox.classList.add('hidden'); errBox.textContent = ''; }
       if (btn) btn.disabled = true;
       spin?.classList.remove('hidden');
@@ -330,7 +363,7 @@ export function renderLoginHtml(nonce: string, demoMode: boolean, sessionExpired
         const res = await fetch('/api/v1/auth/login', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ token })
+          body: JSON.stringify(loginMode === 'email' ? { email, password } : { token })
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {

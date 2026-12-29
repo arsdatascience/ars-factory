@@ -4,17 +4,19 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { secureHeaders } from "hono/secure-headers";
 import {
-  buildLoginCspHeader,
   checkAuthRateLimit,
   clearAuthFailures,
+  clientIpFromHeaders,
   createSessionCookieValue,
   isHttpsRequest,
   noteAuthFailure,
   requireOperator,
   serializeSessionCookie,
   SESSION_TTL_SECONDS,
-  verifyOperatorToken
+  verifyOperatorToken,
+  buildLoginCspHeader
 } from "./auth.js";
+import { authenticateTeamUser } from "./services/users.js";
 import { config, operatorConfigured } from "./config.js";
 import { DatabaseUnavailable } from "./db/index.js";
 import { logger } from "./logger.js";
@@ -103,15 +105,28 @@ app.post("/api/v1/auth/login", async (c) => {
 
   const body = await c.req.json().catch(() => {
     throw new SyntaxError("Invalid JSON");
-  }) as { token?: unknown } | null;
+  }) as { token?: unknown; email?: unknown; password?: unknown } | null;
   const candidate = typeof body?.token === "string" ? body.token.trim() : "";
-  if (!verifyOperatorToken(candidate)) {
+  const email = typeof body?.email === "string" ? body.email.trim() : "";
+  const password = typeof body?.password === "string" ? body.password : "";
+
+  let sessionValue: string | null = null;
+  if (candidate && verifyOperatorToken(candidate)) {
+    sessionValue = createSessionCookieValue();
+  } else if (email && password) {
+    const ip = clientIpFromHeaders((name) => c.req.header(name));
+    const ua = c.req.header("User-Agent") || "";
+    const user = await authenticateTeamUser(email, password, ip, ua, SESSION_TTL_SECONDS);
+    if (user) sessionValue = createSessionCookieValue(Math.floor(Date.now() / 1000), user.id);
+  }
+
+  if (!sessionValue) {
     noteAuthFailure(c);
-    return c.json({ error: "Invalid operator token" }, 401);
+    return c.json({ error: "Invalid credentials" }, 401);
   }
 
   clearAuthFailures(c);
-  const cookie = serializeSessionCookie(createSessionCookieValue(), SESSION_TTL_SECONDS, isHttpsRequest(c));
+  const cookie = serializeSessionCookie(sessionValue, SESSION_TTL_SECONDS, isHttpsRequest(c));
   c.header("Set-Cookie", cookie);
   return c.json({ ok: true, redirectTo: "/" });
 });

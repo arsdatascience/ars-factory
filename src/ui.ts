@@ -86,6 +86,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
             <button type="button" class="tab-btn active" data-tab="overview" data-path="/visoes/visao-360"><span class="flex items-center gap-2 min-w-0"><i class="fa-solid fa-compass shrink-0 text-clinical-500"></i><span class="truncate" data-en="360° Overview">Visão 360°</span></span></button>
             <button type="button" class="tab-btn" data-tab="governance-360" data-path="/visoes/governanca-sistemica"><span class="flex items-center gap-2 min-w-0"><i class="fa-solid fa-sliders shrink-0 text-clinical-500"></i><span class="truncate" data-en="Systemic Governance 360°">Governança Sistêmica 360°</span></span></button>
             <button type="button" class="tab-btn" data-tab="team-ops" data-path="/visoes/operacao-equipe"><span class="flex items-center gap-2 min-w-0"><i class="fa-solid fa-list-check shrink-0 text-clinical-500"></i><span class="truncate" data-en="Tasks & Activity Radar">Tarefas &amp; Radar 360°</span></span></button>
+            <button type="button" class="tab-btn" data-tab="users-rbac" data-path="/visoes/usuarios-acessos"><span class="flex items-center gap-2 min-w-0"><i class="fa-solid fa-users-gear shrink-0 text-clinical-500"></i><span class="truncate" data-en="Users & RBAC">Usuários &amp; Acessos</span></span></button>
             <button type="button" class="tab-btn" data-tab="systems" data-path="/sistemas"><span class="flex items-center gap-2 min-w-0"><i class="fa-solid fa-sitemap shrink-0"></i><span class="truncate" data-en="Systems (${SYSTEM_DEFINITIONS.length})">Sistemas (${SYSTEM_DEFINITIONS.length})</span></span></button>
             <button type="button" class="tab-btn" data-tab="incidents" data-path="/visoes/hermes-alerts"><span class="flex items-center gap-2 min-w-0"><i class="fa-solid fa-triangle-exclamation shrink-0 text-status-warning"></i><span class="truncate" data-en="Incidents & Fixes">Incidentes &amp; Correções</span></span><span id="nav-alert-badge" class="hidden px-1.5 py-0.5 rounded-full text-[10px] bg-status-danger/15 text-status-danger font-mono font-bold shrink-0">0</span></button>
             <button type="button" class="tab-btn" data-tab="security" data-path="/visoes/soc-seguranca"><span class="flex items-center gap-2 min-w-0"><i class="fa-solid fa-shield-halved shrink-0 text-status-danger"></i><span class="truncate" data-en="SOC & Security">SOC &amp; Segurança</span></span></button>
@@ -188,6 +189,68 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
 
       <!-- Main Content -->
       <main id="main-content" class="flex-1 space-y-5">
+
+    <!-- ================= TAB: USUÁRIOS & ACESSOS RBAC ================= -->
+    <section id="tab-users-rbac" class="tab-panel hidden space-y-5">
+      <div class="flex flex-wrap justify-between items-center gap-2">
+        <div>
+          <h2 class="text-base font-bold text-foreground flex items-center gap-2"><i class="fa-solid fa-users-gear text-clinical-500"></i> <span data-en="Team Users, RBAC Roles & System Access Scopes">Usuários da Equipe, Papéis RBAC &amp; Escopo por Sistema</span></h2>
+          <p class="text-[11px] text-muted-foreground mt-0.5" data-en="Manage team members, assign RBAC roles, configure per-system access scopes, set passwords, and revoke active sessions.">Gerencie membros da equipe, atribua papéis RBAC, defina acesso por sistema, senhas individuais e revogue sessões ativas.</p>
+        </div>
+        <button id="btn-users-reload" type="button" class="px-3 py-1.5 rounded-lg bg-clinical-btn hover:bg-clinical-btn-hover text-white text-xs font-semibold cursor-pointer"><i class="fa-solid fa-rotate mr-1"></i> Atualizar Usuários</button>
+      </div>
+
+      <div id="users-kpis" class="grid grid-cols-2 md:grid-cols-4 gap-3.5"></div>
+
+      <div class="glass-card rounded-2xl p-4 space-y-3 border border-clinical-500/35 text-xs">
+        <div class="flex items-center justify-between">
+          <h3 class="text-sm font-bold text-foreground flex items-center gap-2"><i class="fa-solid fa-user-plus text-clinical-500"></i> <span data-en="Register Team Member">Cadastrar Membro da Equipe</span></h3>
+          <span id="users-form-status" class="font-mono text-[11px] text-muted-foreground"></span>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-6 gap-2.5">
+          <input id="usr-new-name" type="text" placeholder="Nome completo…" class="px-3 py-1.5 rounded-lg bg-background border border-border text-foreground">
+          <input id="usr-new-email" type="email" placeholder="email@arsdatascience.com.br" class="md:col-span-2 px-3 py-1.5 rounded-lg bg-background border border-border text-foreground">
+          <input id="usr-new-title" type="text" placeholder="Cargo (ex: CEO, CTO, Dev)" value="Dev" class="px-2.5 py-1.5 rounded-lg bg-background border border-border text-foreground">
+          <select id="usr-new-role" class="px-2.5 py-1.5 rounded-lg bg-background border border-border text-foreground">
+            <option value="super_admin">super_admin (CEO/Root)</option>
+            <option value="cto_ops">cto_ops (CTO/Infra)</option>
+            <option value="cpo_product">cpo_product (CPO/Produto)</option>
+            <option value="dev" selected>dev (Desenvolvedor)</option>
+            <option value="support">support (Suporte N1/N2)</option>
+            <option value="viewer">viewer (Observador)</option>
+          </select>
+          <select id="usr-new-scope" class="px-2.5 py-1.5 rounded-lg bg-background border border-border text-foreground">
+            <option value="*">* (Todos os Sistemas)</option>
+            ${systemOptionsHtml}
+          </select>
+        </div>
+        <div class="flex flex-wrap items-center gap-2.5">
+          <select id="usr-new-level" class="px-2.5 py-1.5 rounded-lg bg-background border border-border text-foreground">
+            <option value="admin">Nível: admin</option>
+            <option value="operator" selected>Nível: operator</option>
+            <option value="viewer">Nível: viewer</option>
+          </select>
+          <input id="usr-new-password" type="password" placeholder="Senha inicial (mín. 8 caracteres, opcional)…" class="flex-1 min-w-[220px] px-3 py-1.5 rounded-lg bg-background border border-border text-foreground">
+          <button id="btn-usr-create" type="button" class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold cursor-pointer"><i class="fa-solid fa-user-check mr-1"></i> Cadastrar Usuário</button>
+        </div>
+      </div>
+
+      <div class="glass-card rounded-2xl p-4 space-y-3 border border-clinical-500/35">
+        <h3 class="text-sm font-bold text-foreground flex items-center gap-2"><i class="fa-solid fa-address-book text-clinical-500"></i> <span data-en="Registered Team & Access Control">Equipe Cadastrada &amp; Controle de Acessos</span></h3>
+        <div id="users-table" class="overflow-x-auto"></div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="glass-card rounded-2xl p-4 space-y-3 border border-clinical-500/35">
+          <h3 class="text-sm font-bold text-foreground flex items-center gap-2"><i class="fa-solid fa-key text-clinical-500"></i> <span data-en="RBAC Roles & Permissions Matrix">Matriz de Papéis RBAC &amp; Permissões</span></h3>
+          <div id="users-roles-table" class="overflow-x-auto"></div>
+        </div>
+        <div class="glass-card rounded-2xl p-4 space-y-3 border border-clinical-500/35">
+          <h3 class="text-sm font-bold text-foreground flex items-center gap-2"><i class="fa-solid fa-shield-halved text-clinical-500"></i> <span data-en="Active User Sessions (user_sessions)">Sessões Individuais (user_sessions)</span></h3>
+          <div id="users-sessions-table" class="overflow-x-auto max-h-72 overflow-y-auto scroll-slim"></div>
+        </div>
+      </div>
+    </section>
 
     <!-- ================= TAB: TAREFAS & RADAR 360° ================= -->
     <section id="tab-team-ops" class="tab-panel hidden space-y-5">
@@ -1511,6 +1574,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       overview: ['Visão 360°', 'Resumo executivo em tempo real da nuvem EVEO, containers, backups R2 e defesa SOC', '360° Overview', 'Real-time executive summary of EVEO Cloud, containers, R2 backups, and SOC defense'],
       'governance-360': ['Governança Sistêmica 360°', 'Controle unificado em tempo real de CPU, Memória/Swap e Rede QoS por sistema, serviço e container', 'Systemic Governance 360°', 'Unified real-time control plane for CPU, Memory/Swap, and Network QoS across all systems and containers'],
       'team-ops': ['Tarefas & Radar 360°', 'Controle de tarefas Dev & Suporte (Kanban, SLA, WIP, Sistemas) + Radar Coolify, IDEs, terminais e agentes', 'Team Tasks & Activity Radar', 'Dev & Support task control (Kanban, SLA, WIP, Systems) + Coolify, IDE, terminal, and agent radar'],
+      'users-rbac': ['Usuários & Acessos RBAC', 'Cadastro da equipe, papéis RBAC, permissões granulares, escopo por sistema e sessões', 'Users & RBAC Access', 'Team directory, RBAC roles, granular permissions, per-system scopes, and active sessions'],
       systems: ['Sistemas em Produção', 'Inventário unificado dos 12 projetos e stacks em operação na EVEO', 'Production Systems', 'Unified inventory of all 12 projects and active stacks running on EVEO'],
       system: ['Detalhe do Sistema', 'Containers, logs recentes, saúde HTTP e backups dedicados do sistema', 'System Detail', 'Containers, recent logs, HTTP health, and system-dedicated backups'],
       incidents: ['Incidentes & Correções', 'Guardião Hermes, containers anômalos, reinício seguro de serviços systemd e trilha de auditoria', 'Incidents & Remediation', 'Hermes Guardian, anomalous containers, safe systemd service restart, and audit trail'],
@@ -4259,6 +4323,99 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       }
     }
 
+    const usersState = { users: [], roles: [], permissions: [], sessions: [] };
+
+    function renderUsersRbac() {
+      if (!hasDomLists) return;
+      const users = usersState.users || [];
+      const roles = usersState.roles || [];
+      const perms = usersState.permissions || [];
+      const sessions = usersState.sessions || [];
+      const activeUsers = users.filter((u) => u.status === 'active').length;
+      const activeSessions = sessions.filter((s) => !s.revokedAt).length;
+
+      byId('users-kpis')?.replaceChildren(
+        kpiCard('Usuários Cadastrados', String(users.length), 'Ativos: ' + activeUsers, 'text-clinical-600 dark:text-clinical-500'),
+        kpiCard('Papéis RBAC', String(roles.length), 'super_admin · cto_ops · cpo_product · dev · support', 'text-clinical-600 dark:text-clinical-500'),
+        kpiCard('Permissões Granulares', String(perms.length), 'tasks · infra · disk · security · users · audit', 'text-status-success'),
+        kpiCard('Sessões Individuais', String(activeSessions), 'Total registradas: ' + sessions.length, 'text-clinical-600 dark:text-clinical-500')
+      );
+
+      byId('users-table')?.replaceChildren(simpleTable(
+        ['ID', 'Nome / Cargo', 'E-mail', 'Papel RBAC', 'Escopo Sistemas', 'Senha / Status', 'Último Login', 'Ações'],
+        users.map((u) => {
+          const roleTxt = (u.roles || []).join(', ') || '—';
+          const scopeTxt = (u.scopes || []).map((s) => s.systemSlug + ' (' + s.accessLevel + ')').join(', ') || '—';
+          const acts = el('div', 'flex flex-wrap gap-1');
+          acts.append(
+            actionButton(u.status === 'active' ? 'Suspender' : 'Ativar', 'px-2 py-0.5 rounded bg-amber-600 hover:bg-amber-700 text-white text-[10px] cursor-pointer', async () => {
+              const nextSt = u.status === 'active' ? 'suspended' : 'active';
+              await fetch('/api/v1/ops/users/' + u.id, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ status: nextSt })
+              });
+              await loadUsersRbac();
+            }),
+            actionButton('Definir Senha', 'px-2 py-0.5 rounded bg-clinical-btn hover:bg-clinical-btn-hover text-white text-[10px] cursor-pointer', async () => {
+              const pw = prompt('Nova senha para ' + u.email + ' (mín. 8 caracteres):');
+              if (!pw || pw.length < 8) return;
+              const r = await postJson('/api/v1/ops/users/' + u.id + '/password', { password: pw });
+              if (r && r.ok) await loadUsersRbac();
+              else alert(r?.error || 'Erro ao definir senha');
+            })
+          );
+          return [
+            '#' + u.id,
+            u.name + ' · ' + (u.jobTitle || '—'),
+            u.email,
+            el('span', 'font-mono text-[11px] text-clinical-600 dark:text-clinical-500 font-semibold', roleTxt),
+            el('span', 'font-mono text-[11px]', scopeTxt),
+            badge(u.status === 'active', (u.hasPassword ? 'ATIVO (Senha OK)' : 'ATIVO (Sem senha)'), u.status.toUpperCase()),
+            u.lastLoginAt || 'Nunca',
+            acts
+          ];
+        })
+      ));
+
+      byId('users-roles-table')?.replaceChildren(simpleTable(
+        ['Slug', 'Nome', 'Permissões'],
+        roles.map((r) => [
+          el('span', 'font-mono text-[11px] font-bold text-clinical-600 dark:text-clinical-500', r.slug),
+          r.name,
+          el('span', 'font-mono text-[10px]', (r.permissions || []).join(', '))
+        ])
+      ));
+
+      byId('users-sessions-table')?.replaceChildren(simpleTable(
+        ['Usuário', 'IP', 'Criada em', 'Status', 'Ação'],
+        sessions.map((s) => {
+          const btn = !s.revokedAt
+            ? actionButton('Revogar', 'px-2 py-0.5 rounded bg-rose-600 hover:bg-rose-700 text-white text-[10px] cursor-pointer', async () => {
+                await postJson('/api/v1/ops/users/sessions/' + s.id + '/revoke', {});
+                await loadUsersRbac();
+              })
+            : el('span', 'text-[10px] text-muted-foreground', 'Revogada');
+          return [s.userName + ' (' + s.userEmail + ')', s.ipAddress || '—', s.createdAt, badge(!s.revokedAt, 'ATIVA', 'REVOGADA'), btn];
+        })
+      ));
+    }
+
+    async function loadUsersRbac() {
+      if (!hasDomLists) return;
+      try {
+        const res = await getJson('/api/v1/ops/users');
+        if (!res) return;
+        usersState.users = res.users || [];
+        usersState.roles = res.roles || [];
+        usersState.permissions = res.permissions || [];
+        usersState.sessions = res.sessions || [];
+        renderUsersRbac();
+      } catch {
+        // ignore
+      }
+    }
+
     async function loadTeamOps() {
       if (!hasDomLists) return;
       try {
@@ -4722,6 +4879,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       else if (tab === 'cpu-server') loadCpuGuard(null);
       else if (tab === 'governance-360') loadSystemicGovernance();
       else if (tab === 'team-ops') loadTeamOps();
+      else if (tab === 'users-rbac') loadUsersRbac();
       else if (tab === 'overview') {
         const tasks = [];
         if (!lastMetrics || Date.now() - lastJobsFetchedAt > 30000) {
@@ -4896,6 +5054,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
         else if (currentTab === 'cpu-server') tasks.push(loadCpuGuard(null));
         else if (currentTab === 'governance-360') tasks.push(loadSystemicGovernance());
         else if (currentTab === 'team-ops') tasks.push(loadTeamOps());
+        else if (currentTab === 'users-rbac') tasks.push(loadUsersRbac());
         else if (currentTab === 'system' && currentSystemSlug) tasks.push(loadSystemDetail(currentSystemSlug));
       }
       await Promise.all(tasks);
@@ -5422,6 +5581,36 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
           await loadTeamOps();
         } else if (st) {
           st.textContent = res?.error || 'Erro ao criar tarefa.';
+        }
+      });
+
+      // Users & RBAC controls
+      byId('btn-users-reload')?.addEventListener('click', loadUsersRbac);
+      byId('btn-usr-create')?.addEventListener('click', async () => {
+        const name = (byId('usr-new-name')?.value || '').trim();
+        const email = (byId('usr-new-email')?.value || '').trim();
+        if (name.length < 2 || !email.includes('@')) return;
+        const st = byId('users-form-status');
+        if (st) st.textContent = 'Cadastrando…';
+        const pw = (byId('usr-new-password')?.value || '');
+        const payload = {
+          name,
+          email,
+          jobTitle: (byId('usr-new-title')?.value || 'Dev').trim(),
+          roleSlug: byId('usr-new-role')?.value || 'dev',
+          systemSlug: byId('usr-new-scope')?.value || '*',
+          accessLevel: byId('usr-new-level')?.value || 'operator',
+          ...(pw.length >= 8 ? { password: pw } : {})
+        };
+        const res = await postJson('/api/v1/ops/users', payload);
+        if (res && res.ok) {
+          if (byId('usr-new-name')) byId('usr-new-name').value = '';
+          if (byId('usr-new-email')) byId('usr-new-email').value = '';
+          if (byId('usr-new-password')) byId('usr-new-password').value = '';
+          if (st) st.textContent = 'Usuário ' + res.user?.email + ' cadastrado.';
+          await loadUsersRbac();
+        } else if (st) {
+          st.textContent = res?.error || 'Erro ao cadastrar usuário.';
         }
       });
     }

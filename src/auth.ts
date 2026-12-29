@@ -72,9 +72,9 @@ function sessionSignature(payload: string): Buffer {
   return createHmac("sha256", `ars-factory-session:${config.apiSecretToken}`).update(payload).digest();
 }
 
-export function createSessionCookieValue(nowSec = Math.floor(Date.now() / 1000)): string {
+export function createSessionCookieValue(nowSec = Math.floor(Date.now() / 1000), userId?: number): string {
   const expSec = nowSec + SESSION_TTL_SECONDS;
-  const payload = `v1.${expSec}`;
+  const payload = userId ? `v2.${expSec}.${userId}` : `v1.${expSec}`;
   const sig = sessionSignature(payload).toString("base64url");
   return `${payload}.${sig}`;
 }
@@ -82,16 +82,29 @@ export function createSessionCookieValue(nowSec = Math.floor(Date.now() / 1000))
 export function verifySessionCookieValue(raw: string | undefined, nowSec = Math.floor(Date.now() / 1000)): boolean {
   if (!operatorConfigured || !raw) return false;
   const parts = raw.split(".");
-  if (parts.length !== 3 || parts[0] !== "v1") return false;
-  const expSec = Number(parts[1]);
+  let payload = "";
+  let sigPart = "";
+  let expSec = 0;
+  if (parts.length === 3 && parts[0] === "v1") {
+    expSec = Number(parts[1]);
+    payload = `v1.${parts[1]}`;
+    sigPart = parts[2];
+  } else if (parts.length === 4 && parts[0] === "v2") {
+    expSec = Number(parts[1]);
+    if (!Number.isInteger(Number(parts[2]))) return false;
+    payload = `v2.${parts[1]}.${parts[2]}`;
+    sigPart = parts[3];
+  } else {
+    return false;
+  }
   if (!Number.isInteger(expSec) || expSec <= nowSec) return false;
   let actualSig: Buffer;
   try {
-    actualSig = Buffer.from(parts[2], "base64url");
+    actualSig = Buffer.from(sigPart, "base64url");
   } catch {
     return false;
   }
-  const expectedSig = sessionSignature(`v1.${parts[1]}`);
+  const expectedSig = sessionSignature(payload);
   return actualSig.length === expectedSig.length && timingSafeEqual(expectedSig, actualSig);
 }
 

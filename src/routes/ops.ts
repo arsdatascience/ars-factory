@@ -5,6 +5,15 @@ import { listOpsAudit, recordOpsAudit } from "../services/audit.js";
 import { getContainerNetworkRates, getSecurityLogs, getSystemDefinition, getTempoTraces } from "../services/observability.js";
 import { callOpsAgent } from "../services/ops.js";
 import {
+  createTeamUser,
+  listRolesAndPermissions,
+  listTeamUsers,
+  listUserSessions,
+  revokeUserSession,
+  setTeamUserPassword,
+  updateTeamUser
+} from "../services/users.js";
+import {
   createTeamTask,
   deleteTeamTask,
   getPersistenceSummary,
@@ -1084,4 +1093,120 @@ opsRoutes.get("/api/v1/ops/activity-radar", async (c) => {
     return c.json({ available: false, error: res.error || "Ops agent unavailable", persistedHistory }, 503);
   }
   return c.json({ ...(res.data ?? { available: true }), persistedHistory });
+});
+
+const userCreateSchema = z.object({
+  name: z.string().trim().min(2).max(120),
+  email: z.string().trim().email().max(160),
+  jobTitle: z.string().trim().min(1).max(80).default("Dev"),
+  roleSlug: z.enum(["super_admin", "cto_ops", "cpo_product", "dev", "support", "viewer"]).default("dev"),
+  systemSlug: z.string().trim().min(1).max(64).default("*"),
+  accessLevel: z.enum(["admin", "operator", "viewer"]).default("operator"),
+  password: z.string().min(8).max(128).optional()
+});
+
+const userPatchSchema = z.object({
+  name: z.string().trim().min(2).max(120).optional(),
+  email: z.string().trim().email().max(160).optional(),
+  jobTitle: z.string().trim().min(1).max(80).optional(),
+  status: z.enum(["active", "invited", "suspended"]).optional(),
+  roleSlug: z.enum(["super_admin", "cto_ops", "cpo_product", "dev", "support", "viewer"]).optional(),
+  systemSlug: z.string().trim().min(1).max(64).optional(),
+  accessLevel: z.enum(["admin", "operator", "viewer"]).optional()
+});
+
+const userPasswordSchema = z.object({
+  password: z.string().min(8).max(128)
+});
+
+opsRoutes.get("/api/v1/ops/users", async (c) => {
+  const [users, rbac, sessions] = await Promise.all([
+    listTeamUsers(),
+    listRolesAndPermissions(),
+    listUserSessions()
+  ]);
+  return c.json({ users, roles: rbac.roles, permissions: rbac.permissions, sessions });
+});
+
+opsRoutes.post("/api/v1/ops/users", async (c) => {
+  const raw = await c.req.json();
+  const parsed = userCreateSchema.safeParse(raw);
+  if (!parsed.success) return c.json({ error: "Invalid user payload" }, 400);
+  try {
+    const user = await createTeamUser(parsed.data);
+    if (!user) return c.json({ error: "Database persistence unavailable" }, 503);
+    const actorIp = clientIpFromHeaders((name) => c.req.header(name));
+    await recordOpsAudit({
+      category: "security",
+      action: "team_user_create",
+      target: `${user.email} (${parsed.data.roleSlug})`,
+      actorIp,
+      confirmProvided: true,
+      ok: true,
+      statusCode: 201,
+      durationMs: 0,
+      params: { email: user.email, jobTitle: user.jobTitle, roleSlug: parsed.data.roleSlug, systemSlug: parsed.data.systemSlug },
+      outputExcerpt: `Created user ${user.email}`
+    });
+    return c.json({ ok: true, user }, 201);
+  } catch (err) {
+    const msg = err instanceof Error && err.message.includes("unique") ? "Email already registered" : "Failed to create user";
+    return c.json({ error: msg }, 409);
+  }
+});
+
+opsRoutes.patch("/api/v1/ops/users/:id", async (c) => {
+  const id = Number(c.req.param("id"));
+  if (!Number.isInteger(id) || id <= 0) return c.json({ error: "Invalid user id" }, 400);
+  const raw = await c.req.json();
+  const parsed = userPatchSchema.safeParse(raw);
+  if (!parsed.success) return c.json({ error: "Invalid user update payload" }, 400);
+  const user = await updateTeamUser(id, parsed.data);
+  if (!user) return c.json({ error: "User not found" }, 404);
+  const actorIp = clientIpFromHeaders((name) => c.req.header(name));
+  await recordOpsAudit({
+    category: "security",
+    action: "team_user_update",
+    target: `${user.email}`,
+    actorIp,
+    confirmProvided: true,
+    ok: true,
+    statusCode: 200,
+    durationMs: 0,
+    params: parsed.data,
+    outputExcerpt: `Updated user ${user.email}`
+  });
+  return c.json({ ok: true, user });
+});
+
+opsRoutes.post("/api/v1/ops/users/:id/password", async (c) => {
+  const id = Number(c.req.param("id"));
+  if (!Number.isInteger(id) || id <= 0) return c.json({ error: "Invalid user id" }, 400);
+  const raw = await c.req.json();
+  const parsed = userPasswordSchema.safeParse(raw);
+  if (!parsed.success) return c.json({ error: "Password must have 8..128 characters" }, 400);
+  const ok = await setTeamUserPassword(id, parsed.data.password);
+  if (!ok) return c.json({ error: "User not found" }, 404);
+  const actorIp = clientIpFromHeaders((name) => c.req.header(name));
+  await recordOpsAudit({
+    category: "security",
+    action: "team_user_password_set",
+    target: `user#${id}`,
+    actorIp,
+    confirmProvided: true,
+    ok: true,
+    statusCode: 200,
+    durationMs: 0,
+    params: { userId: id },
+    outputExcerpt: `Updated password for user#${id}`
+  });
+  return c.json({ ok: true });
+});
+
+opsRoutes.post("/api/v1/ops/users/sessions/:id/revoke", async (c) => {
+  const sessionId = c.req.param("id");
+  if (!/^[0-9a-fA-F-]{36}$/.test(sessionId)) return c.json({ error: "Invalid session id" }, 400);
+  const ok = await revokeUserSession(sessionId);
+  if (!ok) return c.json({ error: "Session not found or already revoked" }, 404);
+  return c.json({ ok: true });
 });
