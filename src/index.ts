@@ -31,12 +31,17 @@ const persistenceWorker = pool && !config.demoMode ? startPersistenceCollector(s
 
 async function runP0P2Scheduler() {
   await delay(15000, undefined, { signal: stop.signal }).catch(() => {});
+  let tick = 0;
   while (!stop.signal.aborted) {
     try {
       if (await databaseReady()) {
         await evaluateAndPersistSlos().catch((err) => logger.warn({ err }, "SLO scheduler failed"));
         await runSyntheticMonitors().catch((err) => logger.warn({ err }, "Synthetics scheduler failed"));
-        await syncGitRepositoriesFromCoolifyAndGithub().catch((err) => logger.warn({ err }, "Git sync scheduler failed"));
+        // GitHub API budget: ~220 calls per sync, so run every 15 min (every 3rd 5-min tick)
+        if (tick % 3 === 0) {
+          await syncGitRepositoriesFromCoolifyAndGithub().catch((err) => logger.warn({ err }, "Git sync scheduler failed"));
+        }
+        tick++;
       }
     } catch (err) {
       logger.warn({ err }, "P0/P2 scheduler tick failed");

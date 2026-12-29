@@ -7,6 +7,7 @@ export interface GitRepositoryRecord {
   repoFullName: string;
   systemSlug: string;
   defaultBranch: string;
+  deployBranch: string;
   headCommitSha: string;
   prodCommitSha: string;
   lastSyncedAt: string | null;
@@ -109,7 +110,7 @@ export async function recordGitHeartbeat(input: {
 
 export async function syncGitRepositoriesFromCoolifyAndGithub(): Promise<{ syncedRepos: number }> {
   if (!pool) return { syncedRepos: 0 };
-  const repos = await pool.query(`SELECT id, repo_full_name, system_slug, default_branch FROM git_repositories`);
+  const repos = await pool.query(`SELECT id, repo_full_name, system_slug, default_branch, deploy_branch FROM git_repositories`);
   const ghToken = process.env.GITHUB_TOKEN || "";
   let synced = 0;
 
@@ -124,16 +125,30 @@ export async function syncGitRepositoriesFromCoolifyAndGithub(): Promise<{ synce
     if (ghToken) {
       const ghHeaders = { Authorization: `Bearer ${ghToken}`, Accept: "application/vnd.github+json", "User-Agent": "ars-factory" };
       try {
-        const ghRes = await fetch(`https://api.github.com/repos/${r.repo_full_name}/branches?per_page=25`, {
+        try {
+          const metaRes = await fetch(`https://api.github.com/repos/${r.repo_full_name}`, { headers: ghHeaders, signal: AbortSignal.timeout(5000) });
+          if (metaRes.ok) {
+            const meta = (await metaRes.json()) as { default_branch?: string };
+            if (meta.default_branch && meta.default_branch !== r.default_branch) {
+              r.default_branch = meta.default_branch;
+              await pool.query(`UPDATE git_repositories SET default_branch = $2 WHERE id = $1`, [r.id, meta.default_branch]);
+            }
+          }
+        } catch {
+          // keep configured default branch
+        }
+        const ghRes = await fetch(`https://api.github.com/repos/${r.repo_full_name}/branches?per_page=100`, {
           headers: ghHeaders,
           signal: AbortSignal.timeout(6000)
         });
         if (ghRes.ok) {
-          const branches = (await ghRes.json()) as Array<{ name: string; commit?: { sha?: string } }>;
+          const allBranches = (await ghRes.json()) as Array<{ name: string; commit?: { sha?: string } }>;
+          const priority = (n: string) => (n === r.default_branch ? 0 : n === r.deploy_branch ? 1 : n === "staging" ? 2 : 3);
+          const branches = [...allBranches].sort((a, b) => priority(a.name) - priority(b.name));
           const defBranch = branches.find((b) => b.name === r.default_branch);
           if (defBranch?.commit?.sha) headSha = defBranch.commit.sha;
 
-          for (const br of branches.slice(0, 15)) {
+          for (const br of branches.slice(0, 10)) {
             const brSha = br.commit?.sha || "";
             if (!brSha) continue;
             let actor = "github";
@@ -210,7 +225,7 @@ export async function getGitTeamOverview(): Promise<{
   const [repoRes, colRes] = await Promise.all([
     pool.query(`SELECT * FROM git_repositories ORDER BY system_slug ASC`),
     pool.query(`
-      SELECT c.*, r.repo_full_name, r.system_slug, u.name AS user_name
+      SELECT c.*, r.repo_full_name, r.system_slug, r.default_branch, u.name AS user_name
       FROM git_collaborator_states c
       JOIN git_repositories r ON r.id = c.repo_id
       LEFT JOIN team_users u ON u.id = c.user_id
@@ -223,10 +238,13 @@ export async function getGitTeamOverview(): Promise<{
     const files = Array.isArray(r.touched_files) ? r.touched_files.map(String) : [];
     const repoName = String(r.repo_full_name);
     const actor = String(r.actor_handle);
-    for (const f of files) {
-      const k = `${repoName}::${f}`;
-      if (!fileMap.has(k)) fileMap.set(k, new Set());
-      fileMap.get(k)!.add(actor);
+    const isDefaultBranch = String(r.branch_name) === String(r.default_branch);
+    if (!isDefaultBranch) {
+      for (const f of files) {
+        const k = `${repoName}::${f}`;
+        if (!fileMap.has(k)) fileMap.set(k, new Set());
+        fileMap.get(k)!.add(actor);
+      }
     }
     return {
       id: Number(r.id),
@@ -248,18 +266,18 @@ export async function getGitTeamOverview(): Promise<{
   });
 
   const overlaps: GitConflictOverlap[] = [];
-  const conflictActors = new Set<string>();
+  const conflictFiles = new Set<string>();
   for (const [k, actors] of fileMap.entries()) {
     if (actors.size > 1) {
-      const [repoFullName, file] = k.split("::");
-      const list = Array.from(actors);
-      overlaps.push({ repoFullName, file, actors: list });
-      for (const a of list) conflictActors.add(`${repoFullName}::${a}`);
+      const sep = k.indexOf("::");
+      overlaps.push({ repoFullName: k.slice(0, sep), file: k.slice(sep + 2), actors: Array.from(actors) });
+      conflictFiles.add(k);
     }
   }
 
+  // Flag only branches that actually touch a file edited by more than one collaborator
   for (const c of collaborators) {
-    if (conflictActors.has(`${c.repoFullName}::${c.actorHandle}`)) {
+    if (c.touchedFiles.some((f) => conflictFiles.has(`${c.repoFullName}::${f}`)) && c.branchName !== (repoRes.rows.find((x: Record<string, unknown>) => Number(x.id) === c.repoId)?.default_branch ?? "main")) {
       c.syncStatus = "conflict_risk";
     }
   }
@@ -271,6 +289,7 @@ export async function getGitTeamOverview(): Promise<{
       repoFullName: String(r.repo_full_name),
       systemSlug: String(r.system_slug),
       defaultBranch: String(r.default_branch),
+      deployBranch: String(r.deploy_branch || ""),
       headCommitSha: String(r.head_commit_sha || ""),
       prodCommitSha: String(r.prod_commit_sha || ""),
       lastSyncedAt: r.last_synced_at ? new Date(String(r.last_synced_at)).toISOString() : null

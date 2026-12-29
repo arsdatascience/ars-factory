@@ -25,7 +25,7 @@ export const GIT_TEAM_CLIENT_SCRIPT = `
         const box = el('div', 'p-2.5 rounded-xl bg-muted/35 border border-border/80 text-xs space-y-1');
         box.append(
           el('p', 'font-mono font-bold text-foreground truncate', r.repoFullName),
-          el('p', 'text-[10px] font-mono text-muted-foreground', 'Sistema: ' + r.systemSlug + ' · Branch: ' + r.defaultBranch),
+          el('p', 'text-[10px] font-mono text-muted-foreground', 'Sistema: ' + r.systemSlug + ' · Base: ' + r.defaultBranch + (r.deployBranch && r.deployBranch !== r.defaultBranch ? ' · Deploy: ' + r.deployBranch : '')),
           el('p', 'text-[10px] font-mono text-clinical-500', 'Prod SHA: ' + (r.prodCommitSha ? r.prodCommitSha.slice(0, 10) : '—') + ' | Head: ' + (r.headCommitSha ? r.headCommitSha.slice(0, 10) : '—'))
         );
         repoGrid.append(box);
