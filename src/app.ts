@@ -30,6 +30,7 @@ import { p1Routes } from "./routes/p1.js";
 import { p2Routes } from "./routes/p2.js";
 import { stackGuardianRoutes } from "./routes/stack-guardian.js";
 import { gitSyncRoutes } from "./routes/git-sync.js";
+import { reportRoutes } from "./routes/reports.js";
 import { taskRoutes } from "./routes/tasks.js";
 import { getSystemDefinition, getViewDefinition } from "./services/observability.js";
 import { runWithHttpTrace } from "./services/otel.js";
@@ -188,6 +189,7 @@ app.route("/", p1Routes);
 app.route("/", p2Routes);
 app.route("/", stackGuardianRoutes);
 app.route("/", gitSyncRoutes);
+app.route("/", reportRoutes);
 
 app.notFound((c) => c.json({ error: "Not Found" }, 404));
 app.onError((err, c) => {

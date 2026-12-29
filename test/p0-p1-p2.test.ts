@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { assertValidIncidentTransition } from "../dist/services/p0-governance.js";
 import { isAllowedSyntheticUrl } from "../dist/services/p2-observability.js";
 import { evaluatePortAnomaly } from "../dist/services/anomaly-triage.js";
+import { renderReportBuffer } from "../dist/services/report-generator.js";
 
 test("P0 incident state machine enforces valid lifecycle transitions", () => {
   assert.doesNotThrow(() => assertValidIncidentTransition("open", "acknowledged"));
@@ -46,4 +47,19 @@ test("Anomaly auto-triage classifies closed, loopback, and exposed ports accurat
     ufwAllowedAnywhere: ["udp/51820"]
   });
   assert.equal(fwBlocked?.status, "false_positive");
+});
+
+test("Report generator produces valid CSV, XLSX, and PDF buffers", async () => {
+  const sample = [{ key: "slos" as const, title: "SLOs", headers: ["Sistema", "SLI"], rows: [["ars-factory", "100%"]] }];
+  const csv = await renderReportBuffer("csv", sample);
+  assert.equal(csv.ext, "csv");
+  assert.ok(csv.buffer.toString("utf8").includes("ars-factory"));
+
+  const xlsx = await renderReportBuffer("xlsx", sample);
+  assert.equal(xlsx.ext, "xlsx");
+  assert.equal(xlsx.buffer.subarray(0, 2).toString("utf8"), "PK");
+
+  const pdf = await renderReportBuffer("pdf", sample);
+  assert.equal(pdf.ext, "pdf");
+  assert.equal(pdf.buffer.subarray(0, 4).toString("utf8"), "%PDF");
 });

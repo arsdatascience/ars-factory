@@ -5,6 +5,7 @@ import { P2_CLIENT_SCRIPT, renderP2SectionHtml } from "./views/p2-panel.js";
 import { renderStackGuardianSectionHtml, STACK_GUARDIAN_CLIENT_SCRIPT } from "./views/stack-guardian-panel.js";
 import { GIT_TEAM_CLIENT_SCRIPT } from "./views/git-team-panel.js";
 import { CONTAINER_INSPECTOR_CLIENT_SCRIPT, renderContainerInspectorModalHtml } from "./views/container-inspector-modal.js";
+import { renderReportModalHtml, REPORT_MODAL_CLIENT_SCRIPT } from "./views/report-modal.js";
 
 export interface InitialRouteState {
   tab: string;
@@ -186,6 +187,9 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
           ${renderPalettePickerMarkup()}
           <button id="btn-toggle-auto" type="button" class="px-2.5 py-1.5 rounded-xl border border-border bg-card hover:bg-muted/70 transition text-foreground font-bold flex items-center gap-1.5 cursor-pointer">
             <i class="fa-solid fa-pause text-status-warning"></i> <span id="auto-label">Auto 30s</span>
+          </button>
+          <button id="btn-open-report" type="button" class="px-3 py-1.5 rounded-xl border border-clinical-500/40 bg-clinical-500/15 hover:bg-clinical-500/25 text-clinical-600 dark:text-clinical-400 font-bold flex items-center gap-1.5 transition-colors cursor-pointer">
+            <i class="fa-solid fa-file-export"></i> <span data-en="Report">Gerar Relatório</span>
           </button>
           <button id="btn-refresh" type="button" class="px-3 py-1.5 rounded-xl bg-clinical-btn hover:bg-clinical-btn-hover text-white font-bold flex items-center gap-1.5 transition-colors cursor-pointer">
             <i class="fa-solid fa-rotate"></i> <span data-en="Refresh">Atualizar</span>
@@ -518,6 +522,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
     </section>
 ${renderP2SectionHtml()}
 ${renderContainerInspectorModalHtml()}
+${renderReportModalHtml(systemOptionsHtml)}
 
     <!-- ================= TAB: OVERVIEW 360 ================= -->
     <section id="tab-overview" class="tab-panel space-y-5">
@@ -4927,6 +4932,7 @@ ${P2_CLIENT_SCRIPT}
 ${STACK_GUARDIAN_CLIENT_SCRIPT}
 ${GIT_TEAM_CLIENT_SCRIPT}
 ${CONTAINER_INSPECTOR_CLIENT_SCRIPT}
+${REPORT_MODAL_CLIENT_SCRIPT}
 
     async function loadUsersRbac() {
       if (!hasDomLists) return;
@@ -5803,6 +5809,12 @@ ${CONTAINER_INSPECTOR_CLIENT_SCRIPT}
       byId('btn-ci-close')?.addEventListener('click', closeContainerInspector);
       byId('btn-ci-refresh')?.addEventListener('click', () => { if (ciState.name) loadContainerInspector(ciState.name); });
       byId('container-inspect-modal')?.addEventListener('click', (e) => { if (e.target && e.target.id === 'container-inspect-modal') closeContainerInspector(); });
+      byId('btn-open-report')?.addEventListener('click', openReportModal);
+      byId('btn-rep-close')?.addEventListener('click', () => byId('report-builder-modal')?.classList.add('hidden'));
+      byId('report-builder-modal')?.addEventListener('click', (e) => { if (e.target && e.target.id === 'report-builder-modal') byId('report-builder-modal')?.classList.add('hidden'); });
+      byId('btn-rep-all')?.addEventListener('click', () => document.querySelectorAll('.rep-ds-chk').forEach((c) => { c.checked = true; }));
+      byId('btn-rep-none')?.addEventListener('click', () => document.querySelectorAll('.rep-ds-chk').forEach((c) => { c.checked = false; }));
+      byId('btn-rep-download')?.addEventListener('click', downloadCustomReport);
       byId('btn-sys-stack-refresh')?.addEventListener('click', () => { if (currentSystemSlug) loadStackGuardian(currentSystemSlug); });
       byId('btn-sys-rel-preflight')?.addEventListener('click', async () => {
         if (!currentSystemSlug) return;
