@@ -26,6 +26,7 @@ import { metricsRoutes } from "./routes/metrics.js";
 import { observabilityRoutes } from "./routes/observability.js";
 import { opsRoutes } from "./routes/ops.js";
 import { p0Routes } from "./routes/p0.js";
+import { p1Routes } from "./routes/p1.js";
 import { taskRoutes } from "./routes/tasks.js";
 import { getSystemDefinition, getViewDefinition } from "./services/observability.js";
 import { runWithHttpTrace } from "./services/otel.js";
@@ -180,6 +181,7 @@ app.route("/api/v1", buildRoutes);
 app.route("/", observabilityRoutes);
 app.route("/", opsRoutes);
 app.route("/", p0Routes);
+app.route("/", p1Routes);
 
 app.notFound((c) => c.json({ error: "Not Found" }, 404));
 app.onError((err, c) => {

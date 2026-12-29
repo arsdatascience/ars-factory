@@ -86,6 +86,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
             <button type="button" class="tab-btn active" data-tab="overview" data-path="/visoes/visao-360"><span class="flex items-center gap-2 min-w-0"><i class="fa-solid fa-compass shrink-0 text-clinical-500"></i><span class="truncate" data-en="360° Overview">Visão 360°</span></span></button>
             <button type="button" class="tab-btn" data-tab="governance-360" data-path="/visoes/governanca-sistemica"><span class="flex items-center gap-2 min-w-0"><i class="fa-solid fa-sliders shrink-0 text-clinical-500"></i><span class="truncate" data-en="Systemic Governance 360°">Governança Sistêmica 360°</span></span></button>
         <button type="button" class="tab-btn" data-tab="slo-incidents" data-path="/visoes/slo-incidentes"><span class="flex items-center gap-2 min-w-0"><i class="fa-solid fa-heart-pulse shrink-0 text-rose-500"></i><span class="truncate" data-en="SLOs & Incidents">SLOs &amp; Incidentes</span></span></button>
+        <button type="button" class="tab-btn" data-tab="p1-intel" data-path="/visoes/inteligencia-p1"><span class="flex items-center gap-2 min-w-0"><i class="fa-solid fa-brain shrink-0 text-clinical-500"></i><span class="truncate" data-en="AIOps, DORA & CNAPP">AIOps, DORA &amp; CNAPP</span></span></button>
             <button type="button" class="tab-btn" data-tab="team-ops" data-path="/visoes/operacao-equipe"><span class="flex items-center gap-2 min-w-0"><i class="fa-solid fa-list-check shrink-0 text-clinical-500"></i><span class="truncate" data-en="Tasks & Activity Radar">Tarefas &amp; Radar 360°</span></span></button>
             <button type="button" class="tab-btn" data-tab="users-rbac" data-path="/visoes/usuarios-acessos"><span class="flex items-center gap-2 min-w-0"><i class="fa-solid fa-users-gear shrink-0 text-clinical-500"></i><span class="truncate" data-en="Users & RBAC">Usuários &amp; Acessos</span></span></button>
             <button type="button" class="tab-btn" data-tab="systems" data-path="/sistemas"><span class="flex items-center gap-2 min-w-0"><i class="fa-solid fa-sitemap shrink-0"></i><span class="truncate" data-en="Systems (${SYSTEM_DEFINITIONS.length})">Sistemas (${SYSTEM_DEFINITIONS.length})</span></span></button>
@@ -473,6 +474,39 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
           <button id="btn-p0-open-inc" type="button" class="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold cursor-pointer" data-en="Open Incident">+ Abrir Incidente</button>
         </div>
         <div id="p0-incidents-list" class="space-y-2 max-h-[28rem] overflow-y-auto"></div>
+      </div>
+    </section>
+
+    <!-- ================= TAB: P1 AIOPS RCA, DORA & CNAPP ================= -->
+    <section id="tab-p1-intel" class="tab-panel hidden space-y-5">
+      <div class="glass-card rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-base font-bold text-foreground flex items-center gap-2"><i class="fa-solid fa-brain text-clinical-500"></i> <span data-en="AIOps Causal RCA, DORA Metrics & CNAPP Posture">AIOps Correlação Causal, Métricas DORA &amp; Postura CNAPP</span></h2>
+          <p class="text-xs text-muted-foreground mt-0.5" data-en="Automated root-cause correlation, engineering delivery scorecard (DORA), and Docker CIS Benchmark posture.">Análise causal automática de incidentes, scorecard de engenharia DORA e conformidade Docker CIS Benchmark.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="btn-p1-rca" type="button" class="px-3.5 py-1.5 rounded-xl bg-clinical-btn hover:bg-clinical-btn-hover text-white text-xs font-bold cursor-pointer inline-flex items-center gap-1.5"><i class="fa-solid fa-diagram-project"></i> <span data-en="Run Causal RCA">Executar RCA Causal</span></button>
+          <button id="btn-p1-cnapp" type="button" class="px-3.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold cursor-pointer inline-flex items-center gap-1.5"><i class="fa-solid fa-shield-virus"></i> <span data-en="Scan CIS Posture">Escanear Postura CIS</span></button>
+          <button id="btn-p1-reload" type="button" class="px-3 py-1.5 rounded-xl border border-border bg-card hover:bg-muted text-foreground text-xs font-bold cursor-pointer inline-flex items-center gap-1.5"><i class="fa-solid fa-rotate"></i> <span data-en="Refresh">Atualizar</span></button>
+        </div>
+      </div>
+      <div id="p1-kpis" class="grid grid-cols-2 md:grid-cols-5 gap-3.5"></div>
+      <div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
+        <div class="glass-card rounded-2xl p-4 space-y-3">
+          <h3 class="text-sm font-bold text-foreground flex items-center gap-2"><i class="fa-solid fa-chart-line text-emerald-500"></i> <span data-en="DORA Scorecard by System (30d)">Scorecard DORA por Sistema (30d)</span></h3>
+          <div id="p1-dora-table" class="overflow-x-auto max-h-80 overflow-y-auto"></div>
+        </div>
+        <div class="glass-card rounded-2xl p-4 space-y-3">
+          <h3 class="text-sm font-bold text-foreground flex items-center gap-2"><i class="fa-solid fa-wand-magic-sparkles text-clinical-500"></i> <span data-en="AIOps Causal Root-Cause Analyses">Análises Causais AIOps (RCA)</span></h3>
+          <div id="p1-rca-list" class="space-y-2 max-h-80 overflow-y-auto"></div>
+        </div>
+      </div>
+      <div class="glass-card rounded-2xl p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 class="text-sm font-bold text-foreground flex items-center gap-2"><i class="fa-solid fa-cubes-stacked text-amber-500"></i> <span data-en="CNAPP · Docker CIS Benchmark Findings">CNAPP · Achados Docker CIS Benchmark</span></h3>
+          <p id="p1-cnapp-meta" class="text-[11px] font-mono text-muted-foreground">—</p>
+        </div>
+        <div id="p1-cnapp-table" class="overflow-x-auto max-h-96 overflow-y-auto"></div>
       </div>
     </section>
 
@@ -1614,6 +1648,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       overview: ['Visão 360°', 'Resumo executivo em tempo real da nuvem EVEO, containers, backups R2 e defesa SOC', '360° Overview', 'Real-time executive summary of EVEO Cloud, containers, R2 backups, and SOC defense'],
       'governance-360': ['Governança Sistêmica 360°', 'Controle unificado em tempo real de CPU, Memória/Swap e Rede QoS por sistema, serviço e container', 'Systemic Governance 360°', 'Unified real-time control plane for CPU, Memory/Swap, and Network QoS across all systems and containers'],
       'slo-incidents': ['SLOs, Error Budgets & Incidentes', 'Objetivos de nível de serviço (SLOs), burn-rate, incidentes (MTTA/MTTR), On-Call e Runbooks', 'SLOs, Error Budgets & Incidents', 'Service Level Objectives, burn-rate tracking, incident lifecycle (MTTA/MTTR), On-Call, and Runbooks'],
+      'p1-intel': ['AIOps RCA, DORA & CNAPP', 'Correlação causal AIOps, scorecard DORA por sistema e postura Docker CIS Benchmark', 'AIOps RCA, DORA & CNAPP', 'AIOps causal root-cause correlation, per-system DORA scorecard, and Docker CIS Benchmark posture'],
       'team-ops': ['Tarefas & Radar 360°', 'Controle de tarefas Dev & Suporte (Kanban, SLA, WIP, Sistemas) + Radar Coolify, IDEs, terminais e agentes', 'Team Tasks & Activity Radar', 'Dev & Support task control (Kanban, SLA, WIP, Systems) + Coolify, IDE, terminal, and agent radar'],
       'users-rbac': ['Usuários & Acessos RBAC', 'Cadastro da equipe, papéis RBAC, permissões granulares, escopo por sistema e sessões', 'Users & RBAC Access', 'Team directory, RBAC roles, granular permissions, per-system scopes, and active sessions'],
       systems: ['Sistemas em Produção', 'Inventário unificado dos 12 projetos e stacks em operação na EVEO', 'Production Systems', 'Unified inventory of all 12 projects and active stacks running on EVEO'],
@@ -4753,6 +4788,97 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       }
     }
 
+    function renderP1Intel(data) {
+      if (!hasDomLists || !data) return;
+      const dora = data.dora || {};
+      const ov = dora.overall || {};
+      const bySys = dora.bySystem || [];
+      const rcas = data.rca || [];
+      const cnapp = data.cnapp || {};
+
+      byId('p1-kpis').replaceChildren(
+        kpiCard('DORA Tier', ov.tier || '—', (ov.deploysPerWeek ?? 0) + ' deploys/sem (30d)', ov.tier === 'Elite' || ov.tier === 'High' ? 'text-status-success' : 'text-amber-500'),
+        kpiCard(t('Lead Time Médio', 'Avg Lead Time'), fmtSecDuration(ov.avgLeadTimeSec), t('Build + Deploy Coolify', 'Coolify Build + Deploy'), 'text-clinical-500'),
+        kpiCard('Change Failure Rate', (ov.changeFailureRatePct ?? 0) + '%', (ov.failedDeployments30d ?? 0) + ' / ' + (ov.deployments30d ?? 0) + ' falhas', (ov.changeFailureRatePct ?? 0) <= 5 ? 'text-status-success' : 'text-amber-500'),
+        kpiCard(t('Score CNAPP CIS', 'CNAPP CIS Score'), (cnapp.overallScore ?? 0) + '%', (cnapp.containersChecked ?? 0) + ' containers auditados', (cnapp.overallScore ?? 0) >= 75 ? 'text-status-success' : 'text-amber-500'),
+        kpiCard(t('Análises RCA', 'RCA Analyses'), rcas.length, t('Incidentes correlacionados', 'Correlated incidents'), 'text-clinical-500')
+      );
+
+      if (!bySys.length) {
+        byId('p1-dora-table').replaceChildren(el('p', 'text-xs text-muted-foreground', t('Sem deploys registrados nos últimos 30 dias.', 'No deployments recorded in the last 30 days.')));
+      } else {
+        const tbl = el('table', 'w-full text-left border-collapse text-[11px]');
+        const thead = el('thead', 'sticky top-0 bg-card border-b border-border text-muted-foreground uppercase text-[10px]');
+        const hr = el('tr', '');
+        for (const h of [t('Sistema', 'System'), 'Deploys (30d)', 'Freq/sem', 'Lead Time', 'CFR %', 'MTTR', 'Tier']) hr.append(el('th', 'py-1.5 px-2 font-semibold', h));
+        thead.append(hr);
+        const tbody = el('tbody', 'divide-y divide-border/60');
+        for (const s of bySys) {
+          const tr = el('tr', 'hover:bg-muted/35');
+          const tierCls = s.tier === 'Elite' ? 'text-emerald-400' : s.tier === 'High' ? 'text-clinical-500' : s.tier === 'Medium' ? 'text-amber-400' : 'text-rose-400';
+          tr.append(
+            el('td', 'py-1.5 px-2 font-mono font-semibold text-foreground', s.systemSlug),
+            el('td', 'py-1.5 px-2 font-mono', String(s.deployments30d)),
+            el('td', 'py-1.5 px-2 font-mono', String(s.deploysPerWeek)),
+            el('td', 'py-1.5 px-2 font-mono', fmtSecDuration(s.avgLeadTimeSec)),
+            el('td', 'py-1.5 px-2 font-mono', s.changeFailureRatePct + '%'),
+            el('td', 'py-1.5 px-2 font-mono', fmtSecDuration(s.avgMttrSec)),
+            el('td', 'py-1.5 px-2 font-mono font-bold ' + tierCls, s.tier)
+          );
+          tbody.append(tr);
+        }
+        tbl.append(thead, tbody);
+        byId('p1-dora-table').replaceChildren(tbl);
+      }
+
+      byId('p1-rca-list').replaceChildren(...(rcas.length
+        ? rcas.map((r) => {
+            const box = el('div', 'p-2.5 rounded-xl bg-muted/35 border border-border/80 space-y-1 text-xs');
+            const top = el('div', 'flex items-center justify-between gap-2');
+            top.append(el('span', 'font-mono font-bold text-foreground', r.systemSlug + (r.incidentId ? ' (INC #' + r.incidentId + ')' : '')), el('span', 'px-1.5 py-0.5 rounded bg-clinical-500/15 text-clinical-500 font-mono text-[10px] font-bold', r.confidenceScore + '% confiança'));
+            box.append(top, el('p', 'font-semibold text-foreground', r.probableCause), el('p', 'text-[11px] text-muted-foreground', r.recommendation));
+            return box;
+          })
+        : [el('p', 'text-xs text-muted-foreground py-3 text-center', t('Clique em "Executar RCA Causal" para correlacionar incidentes ativos.', 'Click "Run Causal RCA" to correlate active incidents.'))]));
+
+      byId('p1-cnapp-meta').textContent = (cnapp.passedChecks ?? 0) + ' checks OK · ' + (cnapp.failedChecks ?? 0) + ' falhas · Score ' + (cnapp.overallScore ?? 0) + '%';
+      const findings = Array.isArray(cnapp.findings) ? cnapp.findings : [];
+      if (!findings.length) {
+        byId('p1-cnapp-table').replaceChildren(el('p', 'text-xs text-status-success py-3 text-center', t('Nenhuma falha CIS Benchmark detectada.', 'No CIS Benchmark failures detected.')));
+      } else {
+        const tbl = el('table', 'w-full text-left border-collapse text-[11px]');
+        const thead = el('thead', 'sticky top-0 bg-card border-b border-border text-muted-foreground uppercase text-[10px]');
+        const hr = el('tr', '');
+        for (const h of [t('Severidade', 'Severity'), 'CIS Control', t('Sistema / Container', 'System / Container'), t('Achado', 'Finding'), t('Remediação', 'Remediation')]) hr.append(el('th', 'py-1.5 px-2 font-semibold', h));
+        thead.append(hr);
+        const tbody = el('tbody', 'divide-y divide-border/60');
+        for (const f of findings.slice(0, 120)) {
+          const tr = el('tr', 'hover:bg-muted/35');
+          const sevCls = f.severity === 'CRITICAL' ? 'text-rose-400' : f.severity === 'HIGH' ? 'text-amber-400' : 'text-muted-foreground';
+          tr.append(
+            el('td', 'py-1.5 px-2 font-mono font-bold ' + sevCls, f.severity),
+            el('td', 'py-1.5 px-2 font-mono text-foreground', f.controlId),
+            el('td', 'py-1.5 px-2 font-mono', f.systemSlug + ' · ' + f.containerName),
+            el('td', 'py-1.5 px-2 text-foreground', f.title),
+            el('td', 'py-1.5 px-2 text-muted-foreground', f.remediation)
+          );
+          tbody.append(tr);
+        }
+        tbl.append(thead, tbody);
+        byId('p1-cnapp-table').replaceChildren(tbl);
+      }
+    }
+
+    async function loadP1Intel() {
+      if (!hasDomLists) return;
+      try {
+        const res = await getJson('/api/v1/p1/overview');
+        renderP1Intel(res);
+      } catch {
+        // ignore
+      }
+    }
+
     async function loadUsersRbac() {
       if (!hasDomLists) return;
       try {
@@ -5237,6 +5363,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       else if (tab === 'cpu-server') loadCpuGuard(null);
       else if (tab === 'governance-360') loadSystemicGovernance();
       else if (tab === 'slo-incidents') loadSloIncidents();
+      else if (tab === 'p1-intel') loadP1Intel();
       else if (tab === 'team-ops') loadTeamOps();
       else if (tab === 'users-rbac') loadUsersRbac();
       else if (tab === 'overview') {
@@ -5413,6 +5540,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
         else if (currentTab === 'cpu-server') tasks.push(loadCpuGuard(null));
         else if (currentTab === 'governance-360') tasks.push(loadSystemicGovernance());
         else if (currentTab === 'slo-incidents') tasks.push(loadSloIncidents());
+        else if (currentTab === 'p1-intel') tasks.push(loadP1Intel());
         else if (currentTab === 'team-ops') tasks.push(loadTeamOps());
         else if (currentTab === 'users-rbac') tasks.push(loadUsersRbac());
         else if (currentTab === 'system' && currentSystemSlug) tasks.push(loadSystemDetail(currentSystemSlug));
@@ -5609,6 +5737,17 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       byId('btn-reload-sec')?.addEventListener('click', loadSecurityLive);
       byId('btn-reload-ops')?.addEventListener('click', loadOpsLive);
       byId('btn-p0-reload')?.addEventListener('click', loadSloIncidents);
+      byId('btn-p1-reload')?.addEventListener('click', loadP1Intel);
+      byId('btn-p1-rca')?.addEventListener('click', async () => {
+        const btn = byId('btn-p1-rca');
+        if (btn) btn.disabled = true;
+        try { await postJson('/api/v1/p1/rca/run', {}); await loadP1Intel(); } finally { if (btn) btn.disabled = false; }
+      });
+      byId('btn-p1-cnapp')?.addEventListener('click', async () => {
+        const btn = byId('btn-p1-cnapp');
+        if (btn) btn.disabled = true;
+        try { await postJson('/api/v1/p1/cnapp/scan', {}); await loadP1Intel(); } finally { if (btn) btn.disabled = false; }
+      });
       byId('btn-p0-eval-slos')?.addEventListener('click', async () => {
         const btn = byId('btn-p0-eval-slos');
         if (btn) btn.disabled = true;
