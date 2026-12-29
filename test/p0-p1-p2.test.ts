@@ -4,7 +4,7 @@ import { assertValidIncidentTransition } from "../dist/services/p0-governance.js
 import { isAllowedSyntheticUrl } from "../dist/services/p2-observability.js";
 import { evaluatePortAnomaly } from "../dist/services/anomaly-triage.js";
 import { renderReportBuffer } from "../dist/services/report-generator.js";
-import { isSafeExternalWebhookUrl } from "../dist/services/omnichannel-finops.js";
+import { isSafeExternalWebhookUrl, resolveOmnichannelRequest } from "../dist/services/omnichannel-finops.js";
 import { renderPublicStatusPageHtml } from "../dist/views/status-page.js";
 
 test("P0 incident state machine enforces valid lifecycle transitions", () => {
@@ -88,4 +88,29 @@ test("Public status page escapes untrusted content and uses CSP nonce", () => {
   assert.ok(html.includes('nonce="test-nonce-123"'));
   assert.ok(!html.includes("<script>alert(1)</script>"));
   assert.ok(html.includes("&lt;script&gt;alert(1)&lt;/script&gt;"));
+});
+
+test("Omnichannel Telegram resolver formats Bot API payload and escapes HTML", () => {
+  const reqFromUrl = resolveOmnichannelRequest(
+    "telegram",
+    "https://api.telegram.org/bot123:ABC/sendMessage?chat_id=-1005715877407",
+    "",
+    { eventCategory: "incident_sev1", title: "OOM <crit>", message: "Container & host" }
+  );
+  assert.ok(reqFromUrl);
+  assert.equal(reqFromUrl.url, "https://api.telegram.org/bot123:ABC/sendMessage");
+  assert.equal(reqFromUrl.body.chat_id, "-1005715877407");
+  assert.equal(reqFromUrl.body.parse_mode, "HTML");
+  assert.ok(String(reqFromUrl.body.text).includes("OOM &lt;crit&gt;"));
+  assert.ok(String(reqFromUrl.body.text).includes("Container &amp; host"));
+
+  const reqFromChatId = resolveOmnichannelRequest(
+    "telegram",
+    "-1005715877407",
+    "999:XYZ",
+    { eventCategory: "slo_burn", title: "Burn", message: "Test" }
+  );
+  assert.ok(reqFromChatId);
+  assert.equal(reqFromChatId.url, "https://api.telegram.org/bot999:XYZ/sendMessage");
+  assert.equal(reqFromChatId.body.chat_id, "-1005715877407");
 });

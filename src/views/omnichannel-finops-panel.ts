@@ -29,7 +29,7 @@ export function renderOmniFinopsSectionHtml(): string {
               <option value="webhook">Webhook</option>
               <option value="email">E-mail</option>
             </select>
-            <input id="omni-ch-url" type="text" placeholder="https://... (público HTTPS)" class="px-2.5 py-1.5 rounded-lg bg-background border border-border text-foreground font-mono">
+            <input id="omni-ch-url" type="text" placeholder="https://... ou chat_id (-100...)" class="px-2.5 py-1.5 rounded-lg bg-background border border-border text-foreground font-mono">
             <button id="btn-omni-add-ch" type="button" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer">+ Canal</button>
           </div>
           <div id="omni-channels-list" class="space-y-1.5 max-h-44 overflow-y-auto text-xs"></div>

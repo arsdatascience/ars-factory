@@ -187,6 +187,66 @@ export async function createOmnichannelRule(input: {
   return Number(res.rows[0].id);
 }
 
+function escapeTelegramHtml(text: string): string {
+  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+/**
+ * Monta URL, cabeçalhos e payload de entrega para cada tipo de canal omnichannel.
+ */
+export function resolveOmnichannelRequest(
+  chType: string,
+  target: string,
+  secretToken: string,
+  input: { eventCategory: EventCategory; title: string; message: string }
+): { url: string; headers: Record<string, string>; body: Record<string, unknown> } | null {
+  const trimmedTarget = target.trim();
+  const trimmedToken = secretToken.trim();
+
+  if (chType === "telegram") {
+    const htmlText = `<b>[${escapeTelegramHtml(input.eventCategory.toUpperCase())}] ${escapeTelegramHtml(input.title)}</b>\n${escapeTelegramHtml(input.message)}`;
+    if (/^https:\/\/api\.telegram\.org\//i.test(trimmedTarget)) {
+      const parsed = new URL(trimmedTarget);
+      const chatId = parsed.searchParams.get("chat_id") || trimmedToken;
+      parsed.searchParams.delete("chat_id");
+      if (!chatId) return null;
+      return {
+        url: parsed.toString(),
+        headers: { "Content-Type": "application/json" },
+        body: { chat_id: chatId, text: htmlText, parse_mode: "HTML", disable_web_page_preview: true }
+      };
+    }
+    const botToken = trimmedToken || (process.env.TELEGRAM_BOT_TOKEN || "").trim();
+    if (/^(-?\d+|@[A-Za-z0-9_]{5,})$/.test(trimmedTarget) && botToken) {
+      return {
+        url: `https://api.telegram.org/bot${botToken}/sendMessage`,
+        headers: { "Content-Type": "application/json" },
+        body: { chat_id: trimmedTarget, text: htmlText, parse_mode: "HTML", disable_web_page_preview: true }
+      };
+    }
+  }
+
+  if (!trimmedTarget.startsWith("https://")) return null;
+
+  let body: Record<string, unknown> = {
+    source: "ars-factory",
+    eventCategory: input.eventCategory,
+    title: input.title,
+    message: input.message
+  };
+  if (chType === "discord") body = { content: `**[${input.eventCategory.toUpperCase()}] ${input.title}**\n${input.message}` };
+  else if (chType === "slack") body = { text: `*[${input.eventCategory.toUpperCase()}] ${input.title}*\n${input.message}` };
+
+  return {
+    url: trimmedTarget,
+    headers: {
+      "Content-Type": "application/json",
+      ...(trimmedToken ? { Authorization: `Bearer ${trimmedToken}` } : {})
+    },
+    body
+  };
+}
+
 export async function dispatchOmnichannelAlert(input: {
   eventCategory: EventCategory;
   title: string;
@@ -212,27 +272,17 @@ export async function dispatchOmnichannelAlert(input: {
     let status: "sent" | "failed" | "dry_run" = input.dryRun ? "dry_run" : "sent";
     let detail = input.dryRun ? "Simulação dry-run registrada" : "Entregue";
 
-    if (!input.dryRun && target.startsWith("https://")) {
-      if (!isSafeExternalWebhookUrl(target)) {
+    const reqSpec = !input.dryRun ? resolveOmnichannelRequest(chType, target, tok, input) : null;
+    if (!input.dryRun && reqSpec) {
+      if (!isSafeExternalWebhookUrl(reqSpec.url)) {
         status = "failed";
         detail = "Bloqueado por guarda SSRF (destino interno/privado)";
       } else {
         try {
-          let bodyObj: Record<string, unknown> = {
-            source: "ars-factory",
-            eventCategory: input.eventCategory,
-            title: input.title,
-            message: input.message
-          };
-          if (chType === "discord") bodyObj = { content: `**[${input.eventCategory.toUpperCase()}] ${input.title}**\n${input.message}` };
-          else if (chType === "slack") bodyObj = { text: `*[${input.eventCategory.toUpperCase()}] ${input.title}*\n${input.message}` };
-          const resp = await fetch(target, {
+          const resp = await fetch(reqSpec.url, {
             method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              ...(tok ? { Authorization: `Bearer ${tok}` } : {})
-            },
-            body: JSON.stringify(bodyObj),
+            headers: reqSpec.headers,
+            body: JSON.stringify(reqSpec.body),
             redirect: "error",
             signal: AbortSignal.timeout(5000)
           });
