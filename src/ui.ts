@@ -3,6 +3,7 @@ import { SYSTEM_DEFINITIONS, VIEW_DEFINITIONS } from "./services/observability.j
 import { dashboardCss, PALETTES, renderPalettePickerMarkup, renderPrePaintScript, SIDEBAR_WATERMARK_SVG } from "./theme.js";
 import { P2_CLIENT_SCRIPT, renderP2SectionHtml } from "./views/p2-panel.js";
 import { renderStackGuardianSectionHtml, STACK_GUARDIAN_CLIENT_SCRIPT } from "./views/stack-guardian-panel.js";
+import { GIT_TEAM_CLIENT_SCRIPT } from "./views/git-team-panel.js";
 
 export interface InitialRouteState {
   tab: string;
@@ -316,6 +317,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
             <button type="button" class="tops-sub-btn px-3 py-1.5 rounded-lg font-semibold bg-muted text-foreground hover:bg-muted/80 cursor-pointer" data-tops-sub="systems">Por Sistema</button>
             <button type="button" class="tops-sub-btn px-3 py-1.5 rounded-lg font-semibold bg-muted text-foreground hover:bg-muted/80 cursor-pointer" data-tops-sub="radar">Radar Coolify, IDEs &amp; Terminais</button>
             <button type="button" class="tops-sub-btn px-3 py-1.5 rounded-lg font-semibold bg-muted text-foreground hover:bg-muted/80 cursor-pointer" data-tops-sub="audit">Auditoria &amp; Entregas</button>
+            <button type="button" class="tops-sub-btn px-3 py-1.5 rounded-lg font-semibold bg-muted text-foreground hover:bg-muted/80 cursor-pointer" data-tops-sub="git">Git &amp; Versões da Equipe</button>
           </div>
           <div class="flex flex-wrap items-center gap-2 text-xs">
             <input id="tops-filter" type="text" placeholder="Filtrar tarefa ou responsável…" class="px-2.5 py-1.5 rounded-lg bg-background border border-border text-foreground w-48">
@@ -340,6 +342,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
         <div id="tops-view-systems" class="tops-sub-pane hidden space-y-4"></div>
         <div id="tops-view-radar" class="tops-sub-pane hidden space-y-4"></div>
         <div id="tops-view-audit" class="tops-sub-pane hidden space-y-4"></div>
+        <div id="tops-view-git" class="tops-sub-pane hidden space-y-4"></div>
       </div>
     </section>
 
@@ -4399,7 +4402,7 @@ ${renderStackGuardianSectionHtml()}
         const active = btn.dataset.topsSub === sub;
         btn.className = 'tops-sub-btn px-3 py-1.5 rounded-lg font-semibold cursor-pointer ' + (active ? 'bg-clinical-btn text-white' : 'bg-muted text-foreground hover:bg-muted/80');
       });
-      ['kanban', 'sla', 'workload', 'systems', 'radar', 'audit'].forEach((k) => {
+      ['kanban', 'sla', 'workload', 'systems', 'radar', 'audit', 'git'].forEach((k) => {
         const pane = byId('tops-view-' + k);
         if (pane) pane.classList.toggle('hidden', k !== sub);
       });
@@ -4886,6 +4889,7 @@ ${renderStackGuardianSectionHtml()}
     }
 ${P2_CLIENT_SCRIPT}
 ${STACK_GUARDIAN_CLIENT_SCRIPT}
+${GIT_TEAM_CLIENT_SCRIPT}
 
     async function loadUsersRbac() {
       if (!hasDomLists) return;
@@ -4905,9 +4909,10 @@ ${STACK_GUARDIAN_CLIENT_SCRIPT}
     async function loadTeamOps() {
       if (!hasDomLists) return;
       try {
-        const [tasksRes, radarRes] = await Promise.all([
+        const [tasksRes, radarRes, gitRes] = await Promise.all([
           getJson('/api/v1/ops/team-tasks'),
-          getJson('/api/v1/ops/activity-radar').catch(() => null)
+          getJson('/api/v1/ops/activity-radar').catch(() => null),
+          getJson('/api/v1/ops/git-team').catch(() => null)
         ]);
         if (tasksRes) {
           topsState.tasks = tasksRes.items || [];
@@ -4916,6 +4921,7 @@ ${STACK_GUARDIAN_CLIENT_SCRIPT}
         if (radarRes) topsState.radar = radarRes;
         if (byId('tops-updated-at')) byId('tops-updated-at').textContent = 'Atualizado: ' + new Date().toLocaleTimeString(localeCode());
         renderTeamOpsAll();
+        if (gitRes) renderGitTeamView(gitRes);
       } catch {
         // ignore
       }
