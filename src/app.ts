@@ -31,6 +31,7 @@ import { p2Routes } from "./routes/p2.js";
 import { stackGuardianRoutes } from "./routes/stack-guardian.js";
 import { gitSyncRoutes } from "./routes/git-sync.js";
 import { reportRoutes } from "./routes/reports.js";
+import { omnichannelFinopsRoutes } from "./routes/omnichannel-finops.js";
 import { taskRoutes } from "./routes/tasks.js";
 import { getSystemDefinition, getViewDefinition } from "./services/observability.js";
 import { runWithHttpTrace } from "./services/otel.js";
@@ -190,6 +191,7 @@ app.route("/", p2Routes);
 app.route("/", stackGuardianRoutes);
 app.route("/", gitSyncRoutes);
 app.route("/", reportRoutes);
+app.route("/", omnichannelFinopsRoutes);
 
 app.notFound((c) => c.json({ error: "Not Found" }, 404));
 app.onError((err, c) => {

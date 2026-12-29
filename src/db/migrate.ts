@@ -38,7 +38,8 @@ try {
       "016-system-slug-remap.sql",
       "017-remove-false-slo-data.sql",
       "018-consolidate-slos-and-dependencies.sql",
-      "019-anomaly-autotriage.sql"
+      "019-anomaly-autotriage.sql",
+      "020-omnichannel-finops.sql"
     ]) {
       const existing = await client.query("SELECT 1 FROM factory_schema_migrations WHERE version = $1", [version]);
       if (existing.rowCount) continue;

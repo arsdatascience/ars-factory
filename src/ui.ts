@@ -6,6 +6,7 @@ import { renderStackGuardianSectionHtml, STACK_GUARDIAN_CLIENT_SCRIPT } from "./
 import { GIT_TEAM_CLIENT_SCRIPT } from "./views/git-team-panel.js";
 import { CONTAINER_INSPECTOR_CLIENT_SCRIPT, renderContainerInspectorModalHtml } from "./views/container-inspector-modal.js";
 import { renderReportModalHtml, REPORT_MODAL_CLIENT_SCRIPT } from "./views/report-modal.js";
+import { OMNI_FINOPS_CLIENT_SCRIPT, renderOmniFinopsSectionHtml } from "./views/omnichannel-finops-panel.js";
 
 export interface InitialRouteState {
   tab: string;
@@ -93,6 +94,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
         <button type="button" class="tab-btn" data-tab="slo-incidents" data-path="/visoes/slo-incidentes"><span class="flex items-center gap-2 min-w-0"><i class="fa-solid fa-heart-pulse shrink-0 text-rose-500"></i><span class="truncate" data-en="SLOs & Incidents">SLOs &amp; Incidentes</span></span></button>
         <button type="button" class="tab-btn" data-tab="p1-intel" data-path="/visoes/inteligencia-p1"><span class="flex items-center gap-2 min-w-0"><i class="fa-solid fa-brain shrink-0 text-clinical-500"></i><span class="truncate" data-en="AIOps, DORA & CNAPP">AIOps, DORA &amp; CNAPP</span></span></button>
         <button type="button" class="tab-btn" data-tab="p2-synthetics" data-path="/visoes/synthetics-servicemap"><span class="flex items-center gap-2 min-w-0"><i class="fa-solid fa-route shrink-0 text-clinical-500"></i><span class="truncate" data-en="Synthetics & Service Map">Synthetics &amp; Service Map</span></span></button>
+        <button type="button" class="tab-btn" data-tab="omni-finops" data-path="/visoes/omnichannel-finops"><span class="flex items-center gap-2 min-w-0"><i class="fa-solid fa-tower-broadcast shrink-0 text-emerald-500"></i><span class="truncate" data-en="Omnichannel & FinOps">Omnichannel &amp; FinOps</span></span></button>
             <button type="button" class="tab-btn" data-tab="team-ops" data-path="/visoes/operacao-equipe"><span class="flex items-center gap-2 min-w-0"><i class="fa-solid fa-list-check shrink-0 text-clinical-500"></i><span class="truncate" data-en="Tasks & Activity Radar">Tarefas &amp; Radar 360°</span></span></button>
             <button type="button" class="tab-btn" data-tab="users-rbac" data-path="/visoes/usuarios-acessos"><span class="flex items-center gap-2 min-w-0"><i class="fa-solid fa-users-gear shrink-0 text-clinical-500"></i><span class="truncate" data-en="Users & RBAC">Usuários &amp; Acessos</span></span></button>
             <button type="button" class="tab-btn" data-tab="systems" data-path="/sistemas"><span class="flex items-center gap-2 min-w-0"><i class="fa-solid fa-sitemap shrink-0"></i><span class="truncate" data-en="Systems (${SYSTEM_DEFINITIONS.length})">Sistemas (${SYSTEM_DEFINITIONS.length})</span></span></button>
@@ -521,6 +523,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       </div>
     </section>
 ${renderP2SectionHtml()}
+${renderOmniFinopsSectionHtml()}
 ${renderContainerInspectorModalHtml()}
 ${renderReportModalHtml(systemOptionsHtml)}
 
@@ -1667,6 +1670,7 @@ ${renderStackGuardianSectionHtml()}
       'slo-incidents': ['SLOs, Error Budgets & Incidentes', 'Objetivos de nível de serviço (SLOs), burn-rate, incidentes (MTTA/MTTR), On-Call e Runbooks', 'SLOs, Error Budgets & Incidents', 'Service Level Objectives, burn-rate tracking, incident lifecycle (MTTA/MTTR), On-Call, and Runbooks'],
       'p1-intel': ['AIOps RCA, DORA & CNAPP', 'Correlação causal AIOps, scorecard DORA por sistema e postura Docker CIS Benchmark', 'AIOps RCA, DORA & CNAPP', 'AIOps causal root-cause correlation, per-system DORA scorecard, and Docker CIS Benchmark posture'],
       'p2-synthetics': ['Synthetics & Service Map', 'Jornadas sintéticas HTTP/JSON e topologia de dependências Tempo/OTel', 'Synthetics & Service Map', 'HTTP/JSON synthetic journeys and Tempo/OTel dependency topology'],
+      'omni-finops': ['Omnichannel & FinOps 360°', 'Roteador omnichannel de alertas e rateio de custos FinOps por sistema', 'Omnichannel & FinOps 360°', 'Omnichannel alert router and per-system FinOps cost allocation'],
       'team-ops': ['Tarefas & Radar 360°', 'Controle de tarefas Dev & Suporte (Kanban, SLA, WIP, Sistemas) + Radar Coolify, IDEs, terminais e agentes', 'Team Tasks & Activity Radar', 'Dev & Support task control (Kanban, SLA, WIP, Systems) + Coolify, IDE, terminal, and agent radar'],
       'users-rbac': ['Usuários & Acessos RBAC', 'Cadastro da equipe, papéis RBAC, permissões granulares, escopo por sistema e sessões', 'Users & RBAC Access', 'Team directory, RBAC roles, granular permissions, per-system scopes, and active sessions'],
       systems: ['Sistemas em Produção', 'Inventário unificado dos 12 projetos e stacks em operação na EVEO', 'Production Systems', 'Unified inventory of all 12 projects and active stacks running on EVEO'],
@@ -4933,6 +4937,7 @@ ${STACK_GUARDIAN_CLIENT_SCRIPT}
 ${GIT_TEAM_CLIENT_SCRIPT}
 ${CONTAINER_INSPECTOR_CLIENT_SCRIPT}
 ${REPORT_MODAL_CLIENT_SCRIPT}
+${OMNI_FINOPS_CLIENT_SCRIPT}
 
     async function loadUsersRbac() {
       if (!hasDomLists) return;
@@ -5430,6 +5435,7 @@ ${REPORT_MODAL_CLIENT_SCRIPT}
       else if (tab === 'slo-incidents') loadSloIncidents();
       else if (tab === 'p1-intel') loadP1Intel();
       else if (tab === 'p2-synthetics') loadP2Synthetics();
+      else if (tab === 'omni-finops') loadOmniFinops();
       else if (tab === 'team-ops') loadTeamOps();
       else if (tab === 'users-rbac') loadUsersRbac();
       else if (tab === 'overview') {
@@ -5608,6 +5614,7 @@ ${REPORT_MODAL_CLIENT_SCRIPT}
         else if (currentTab === 'slo-incidents') tasks.push(loadSloIncidents());
         else if (currentTab === 'p1-intel') tasks.push(loadP1Intel());
         else if (currentTab === 'p2-synthetics') tasks.push(loadP2Synthetics());
+        else if (currentTab === 'omni-finops') tasks.push(loadOmniFinops());
         else if (currentTab === 'team-ops') tasks.push(loadTeamOps());
         else if (currentTab === 'users-rbac') tasks.push(loadUsersRbac());
         else if (currentTab === 'system' && currentSystemSlug) tasks.push(loadSystemDetail(currentSystemSlug));
@@ -5815,6 +5822,23 @@ ${REPORT_MODAL_CLIENT_SCRIPT}
       byId('btn-rep-all')?.addEventListener('click', () => document.querySelectorAll('.rep-ds-chk').forEach((c) => { c.checked = true; }));
       byId('btn-rep-none')?.addEventListener('click', () => document.querySelectorAll('.rep-ds-chk').forEach((c) => { c.checked = false; }));
       byId('btn-rep-download')?.addEventListener('click', downloadCustomReport);
+      byId('btn-omni-reload')?.addEventListener('click', loadOmniFinops);
+      byId('btn-omni-test')?.addEventListener('click', async () => {
+        await postJson('/api/v1/omnichannel/test-dispatch', { eventCategory: 'all', dryRun: true });
+        await loadOmniFinops();
+      });
+      byId('btn-omni-add-ch')?.addEventListener('click', async () => {
+        const name = (byId('omni-ch-name')?.value || '').trim();
+        const channelType = byId('omni-ch-type')?.value || 'webhook';
+        const endpointTarget = (byId('omni-ch-url')?.value || '').trim();
+        if (!name) return;
+        const chRes = await postJson('/api/v1/omnichannel/channels', { name, channelType, endpointTarget });
+        if (chRes?.id) {
+          await postJson('/api/v1/omnichannel/rules', { name: 'Rota ' + name, eventCategory: 'all', minSeverity: 'warn', channelId: chRes.id, allowBidirectionalAck: true });
+        }
+        if (byId('omni-ch-name')) byId('omni-ch-name').value = '';
+        await loadOmniFinops();
+      });
       byId('btn-sys-stack-refresh')?.addEventListener('click', () => { if (currentSystemSlug) loadStackGuardian(currentSystemSlug); });
       byId('btn-sys-rel-preflight')?.addEventListener('click', async () => {
         if (!currentSystemSlug) return;
