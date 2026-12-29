@@ -1130,6 +1130,35 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
             <div id="sec-global-summary" class="overflow-x-auto"></div>
           </div>
         </div>
+        <div class="glass-card rounded-2xl p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-bold text-foreground flex items-center gap-2"><i class="fa-solid fa-bug-slash text-rose-500"></i> <span data-en="Real-Time CVE Tracker (OSV.dev · All Systems)">Rastreador de CVEs em Tempo Real (OSV.dev · Todos os Sistemas)</span></h3>
+              <p id="sec-cve-meta" class="text-[11px] text-muted-foreground font-mono mt-0.5">—</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <select id="sec-cve-sev-filter" class="px-2.5 py-1.5 rounded-xl bg-muted/60 border border-border text-xs font-semibold text-foreground cursor-pointer">
+                <option value="ALL" data-en="All Severities">Todas Severidades</option>
+                <option value="CRITICAL" data-en="Critical">Crítica (CRITICAL)</option>
+                <option value="HIGH" data-en="High">Alta (HIGH)</option>
+                <option value="MEDIUM" data-en="Medium">Média (MEDIUM)</option>
+                <option value="LOW" data-en="Low">Baixa (LOW)</option>
+              </select>
+              <button id="btn-sec-cve-scan" type="button" class="px-3 py-1.5 rounded-xl bg-clinical-btn hover:bg-clinical-btn-hover text-white text-xs font-bold cursor-pointer inline-flex items-center gap-1.5"><i class="fa-solid fa-radar"></i> <span data-en="Rescan CVEs">Reescanear CVEs</span></button>
+            </div>
+          </div>
+          <div id="sec-cve-kpis" class="grid grid-cols-2 md:grid-cols-5 gap-3"></div>
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            <div class="rounded-xl bg-muted/25 border border-border/80 p-3 space-y-2">
+              <h4 class="text-xs font-bold text-foreground" data-en="CVEs by System">CVEs por Sistema</h4>
+              <div id="sec-cve-systems" class="space-y-1.5 text-xs max-h-80 overflow-y-auto"></div>
+            </div>
+            <div class="rounded-xl bg-muted/25 border border-border/80 p-3 space-y-2 lg:col-span-2">
+              <h4 class="text-xs font-bold text-foreground" data-en="Detected Vulnerabilities (Filtered)">Vulnerabilidades Detectadas (Filtradas)</h4>
+              <div id="sec-cve-findings" class="overflow-x-auto max-h-80 overflow-y-auto"></div>
+            </div>
+          </div>
+        </div>
       </div>
 
       <!-- SUBPANEL 2: AMEAÇAS, BLOQUEIOS & EVENTOS -->
@@ -3141,6 +3170,144 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       renderSecSystemFocusCard();
     }
 
+    function renderCveTracker(cveData) {
+      if (!hasDomLists) return;
+      const kpisEl = byId('sec-cve-kpis');
+      const sysEl = byId('sec-cve-systems');
+      const findEl = byId('sec-cve-findings');
+      const metaEl = byId('sec-cve-meta');
+      if (!kpisEl || !sysEl || !findEl || !metaEl) return;
+
+      if (!cveData || !cveData.available) {
+        metaEl.textContent = t('Scanner OSV.dev indisponível ou aguardando primeira coleta.', 'OSV.dev scanner unavailable or awaiting initial scan.');
+        kpisEl.replaceChildren();
+        sysEl.replaceChildren(el('p', 'text-muted-foreground', '—'));
+        findEl.replaceChildren(el('p', 'text-xs text-muted-foreground', t('Nenhum dado de CVE disponível no momento.', 'No CVE data available yet.')));
+        return;
+      }
+
+      const loc = localeCode();
+      const sysFilter = getSecSystemFilter();
+      const sevFilter = byId('sec-cve-sev-filter')?.value || 'ALL';
+      const allFindings = Array.isArray(cveData.findings) ? cveData.findings : [];
+      const sysFiltered = sysFilter === 'all' ? allFindings : allFindings.filter((f) => f.systemSlug === sysFilter);
+      const filtered = sevFilter === 'ALL' ? sysFiltered : sysFiltered.filter((f) => String(f.severity || '').toUpperCase() === sevFilter);
+
+      let crit = 0, high = 0, med = 0, low = 0;
+      if (sysFilter === 'all' && cveData.summary) {
+        crit = Number(cveData.summary.critical || 0);
+        high = Number(cveData.summary.high || 0);
+        med = Number(cveData.summary.medium || 0);
+        low = Number(cveData.summary.low || 0);
+      } else {
+        for (const f of sysFiltered) {
+          const s = String(f.severity || '').toUpperCase();
+          if (s === 'CRITICAL') crit++;
+          else if (s === 'HIGH') high++;
+          else if (s === 'MEDIUM') med++;
+          else low++;
+        }
+      }
+      const totalCount = sysFilter === 'all' && cveData.summary ? Number(cveData.summary.total || (crit + high + med + low)) : sysFiltered.length;
+      const scannedStr = cveData.scannedAt ? new Date(cveData.scannedAt).toLocaleString(loc) : '—';
+      metaEl.textContent = t('Última varredura: ', 'Last scan: ') + scannedStr +
+        ' · ' + (cveData.containersScanned ?? 0) + ' containers · ' +
+        (cveData.uniquePackagesScanned ?? 0) + t(' pacotes únicos · ', ' unique packages · ') +
+        Math.round((cveData.durationMs ?? 0) / 1000) + 's';
+
+      kpisEl.replaceChildren(
+        kpiCard(t('Total CVEs', 'Total CVEs'), totalCount, sysFilter === 'all' ? ((cveData.summary?.affectedSystems ?? 0) + t(' sistemas afetados', ' affected systems')) : sysFilter, totalCount > 0 ? 'text-foreground' : 'text-status-success'),
+        kpiCard(t('Críticas (CRITICAL)', 'Critical'), crit, 'CVSS >= 9.0', crit > 0 ? 'text-rose-500' : 'text-status-success'),
+        kpiCard(t('Altas (HIGH)', 'High'), high, 'CVSS 7.0 - 8.9', high > 0 ? 'text-amber-500' : 'text-status-success'),
+        kpiCard(t('Médias (MEDIUM)', 'Medium'), med, 'CVSS 4.0 - 6.9', med > 0 ? 'text-yellow-500' : 'text-muted-foreground'),
+        kpiCard(t('Baixas (LOW)', 'Low'), low, 'CVSS < 4.0', 'text-muted-foreground')
+      );
+
+      const bySystem = Array.isArray(cveData.bySystem) ? cveData.bySystem : [];
+      const sysNodes = bySystem.map((s) => {
+        const active = sysFilter === s.systemSlug;
+        const row = el('button', 'w-full text-left flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border transition-colors cursor-pointer ' + (active ? 'bg-clinical-500/15 border-clinical-500 text-foreground' : 'bg-card/60 border-border/70 hover:bg-muted/60 text-foreground'));
+        row.type = 'button';
+        row.addEventListener('click', () => {
+          const sel = byId('sec-sys-filter');
+          if (sel) {
+            sel.value = active ? 'all' : s.systemSlug;
+            sel.dispatchEvent(new Event('change'));
+          }
+        });
+        const left = el('span', 'font-mono font-semibold truncate', s.systemSlug);
+        const right = el('span', 'flex items-center gap-1 shrink-0 font-mono text-[10px]');
+        if (s.critical > 0) right.append(el('span', 'px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-400 font-bold', s.critical + 'C'));
+        if (s.high > 0) right.append(el('span', 'px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-400 font-bold', s.high + 'H'));
+        right.append(el('span', 'text-muted-foreground', String(s.total)));
+        row.append(left, right);
+        return row;
+      });
+      sysEl.replaceChildren(...(sysNodes.length ? sysNodes : [el('p', 'text-muted-foreground', t('Nenhum sistema com CVEs detectadas.', 'No systems with CVEs detected.'))]));
+
+      const sevBadgeCls = (sev) => {
+        const u = String(sev || '').toUpperCase();
+        if (u === 'CRITICAL') return 'bg-rose-500/20 text-rose-400 border-rose-500/40';
+        if (u === 'HIGH') return 'bg-amber-500/20 text-amber-400 border-amber-500/40';
+        if (u === 'MEDIUM') return 'bg-yellow-500/20 text-yellow-400 border-yellow-500/40';
+        return 'bg-muted text-muted-foreground border-border';
+      };
+
+      const shown = filtered.slice(0, 120);
+      if (!shown.length) {
+        findEl.replaceChildren(el('p', 'text-xs text-status-success py-4 text-center', t('Nenhuma CVE encontrada para o filtro selecionado.', 'No CVEs found for the selected filter.')));
+        return;
+      }
+
+      const tbl = el('table', 'w-full text-left border-collapse text-[11px]');
+      const thead = el('thead', 'sticky top-0 bg-card border-b border-border text-muted-foreground uppercase text-[10px]');
+      const hdrRow = el('tr', '');
+      for (const h of [t('Severidade', 'Severity'), 'CVE / OSV', t('Sistema / Container', 'System / Container'), t('Pacote (Instalado → Fix)', 'Package (Installed → Fix)'), t('Resumo', 'Summary')]) {
+        hdrRow.append(el('th', 'py-1.5 px-2 font-semibold', h));
+      }
+      thead.append(hdrRow);
+      const tbody = el('tbody', 'divide-y divide-border/60');
+      for (const f of shown) {
+        const tr = el('tr', 'hover:bg-muted/35');
+        const tdSev = el('td', 'py-1.5 px-2 whitespace-nowrap');
+        const sevLabel = String(f.severity || 'LOW').toUpperCase() + (f.cvssScore ? ' (' + Number(f.cvssScore).toFixed(1) + ')' : '');
+        tdSev.append(el('span', 'px-1.5 py-0.5 rounded border font-mono text-[10px] font-bold ' + sevBadgeCls(f.severity), sevLabel));
+
+        const tdId = el('td', 'py-1.5 px-2 whitespace-nowrap font-mono');
+        const cveTxt = f.cveId || f.osvId || '—';
+        if (f.referenceUrl) {
+          const a = el('a', 'text-clinical-500 hover:underline font-semibold', cveTxt);
+          a.href = f.referenceUrl;
+          a.target = '_blank';
+          a.rel = 'noopener noreferrer';
+          tdId.append(a);
+        } else {
+          tdId.textContent = cveTxt;
+        }
+
+        const tdSys = el('td', 'py-1.5 px-2 font-mono');
+        tdSys.append(el('div', 'font-semibold text-foreground', f.systemSlug || '—'), el('div', 'text-[10px] text-muted-foreground truncate max-w-[170px]', f.containerName || '—'));
+
+        const tdPkg = el('td', 'py-1.5 px-2 font-mono');
+        const pkgLine = (f.packageName || '—') + '@' + (f.installedVersion || '?');
+        const fixLine = f.fixedVersion ? ('→ ' + f.fixedVersion) : t('sem fix upstream', 'no upstream fix');
+        tdPkg.append(el('div', 'text-foreground', pkgLine), el('div', 'text-[10px] ' + (f.fixedVersion ? 'text-status-success' : 'text-muted-foreground'), '[' + (f.ecosystem || '?') + '] ' + fixLine));
+
+        const tdSum = el('td', 'py-1.5 px-2 text-muted-foreground max-w-[260px] truncate', f.summary || '—');
+        tdSum.title = f.summary || '';
+
+        tr.append(tdSev, tdId, tdSys, tdPkg, tdSum);
+        tbody.append(tr);
+      }
+      tbl.append(thead, tbody);
+      const wrap = el('div', 'space-y-1.5');
+      wrap.append(tbl);
+      if (filtered.length > shown.length) {
+        wrap.append(el('p', 'text-[10px] text-muted-foreground text-right font-mono', t('Exibindo ', 'Showing ') + shown.length + ' / ' + filtered.length + t(' CVEs (filtre por sistema ou severidade para refinar).', ' CVEs (filter by system or severity to refine).')));
+      }
+      findEl.replaceChildren(wrap);
+    }
+
     function renderSecurityLive(res) {
       if (!hasDomLists || !res) return;
       if (res.pqcStatus) renderPqcAndWireGuard(res.pqcStatus);
@@ -3219,6 +3386,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
         return row;
       });
       byId('sec-loki-logs').replaceChildren(...(secLogNodes.length ? secLogNodes : [el('p', 'text-muted-foreground', t('Sem eventos SSH/HTTP de ameaça recentes no Loki.', 'No recent SSH/HTTP threat events in Loki.'))]));
+      renderCveTracker(res.cveTracker);
       renderSecurityEvents();
     }
 
@@ -5246,6 +5414,27 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
         renderSecSystemFocusCard();
         if (lastSecLive) renderSecurityLive(lastSecLive);
         else renderSecurityEvents();
+      });
+      byId('sec-cve-sev-filter')?.addEventListener('change', () => {
+        renderCveTracker(lastSecLive?.cveTracker);
+      });
+      byId('btn-sec-cve-scan')?.addEventListener('click', async () => {
+        const btn = byId('btn-sec-cve-scan');
+        const metaEl = byId('sec-cve-meta');
+        if (btn) btn.disabled = true;
+        if (metaEl) metaEl.textContent = t('Executando varredura OSV.dev ao vivo em todos os containers...', 'Running live OSV.dev scan across all containers...');
+        try {
+          const scanRes = await postJson('/api/v1/security/cve-scan', {});
+          if (scanRes?.cveTracker) {
+            if (!lastSecLive) lastSecLive = {};
+            lastSecLive.cveTracker = scanRes.cveTracker;
+            renderCveTracker(scanRes.cveTracker);
+          }
+        } catch (err) {
+          if (metaEl) metaEl.textContent = t('Erro ao reescanear CVEs: ', 'CVE rescan error: ') + (err?.message || 'failed');
+        } finally {
+          if (btn) btn.disabled = false;
+        }
       });
       byId('btn-sec-subtab-threats')?.addEventListener('click', () => setSecSubtab('threats'));
       byId('btn-sec-subtab-pqc')?.addEventListener('click', () => setSecSubtab('pqc'));

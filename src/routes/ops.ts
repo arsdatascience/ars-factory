@@ -26,6 +26,7 @@ import {
   listUserActivityEvents,
   parseDurationToExpiresAt,
   persistActivityRadarSnapshot,
+  persistCveScanFindings,
   recordMonitoringLog,
   recordSecurityThreatEvent,
   saveWorkspacePreferences,
@@ -187,9 +188,10 @@ opsRoutes.get("/api/v1/observability/persistence", async (c) => {
 });
 
 opsRoutes.get("/api/v1/security/live", async (c) => {
-  const [agentRes, pqcRes, securityLogs, audit, persistedEvents, blacklistedIps] = await Promise.all([
+  const [agentRes, pqcRes, cveRes, securityLogs, audit, persistedEvents, blacklistedIps] = await Promise.all([
     callOpsAgent("/v1/security/status", { timeoutMs: 12000 }),
     callOpsAgent("/v1/ops/pqc-status", { timeoutMs: 8000 }),
+    callOpsAgent<{ findings?: Parameters<typeof persistCveScanFindings>[0] }>("/v1/ops/cve-tracker", { timeoutMs: 8000 }),
     getSecurityLogs(30),
     listOpsAudit(25),
     listRecentSecurityEvents(45),
@@ -200,11 +202,38 @@ opsRoutes.get("/api/v1/security/live", async (c) => {
     error: agentRes.error,
     live: agentRes.data ?? null,
     pqcStatus: pqcRes.available ? pqcRes.data : null,
+    cveTracker: cveRes.available ? cveRes.data : null,
     logs: securityLogs,
     audit: audit.filter((a) => a.category === "security"),
     persistedEvents,
     blacklistedIps
   });
+});
+
+opsRoutes.post("/api/v1/security/cve-scan", async (c) => {
+  const actorIp = clientIpFromHeaders((name) => c.req.header(name));
+  const res = await callOpsAgent<{
+    available?: boolean;
+    summary?: { total?: number; critical?: number; high?: number };
+    findings?: Parameters<typeof persistCveScanFindings>[0];
+  }>("/v1/ops/cve-scan", { method: "POST", body: {}, timeoutMs: 90000 });
+  if (res.available && res.data?.findings) {
+    await persistCveScanFindings(res.data.findings);
+  }
+  await recordOpsAudit({
+    category: "security",
+    action: "cve_scan",
+    target: "all-systems",
+    actorIp,
+    confirmProvided: true,
+    ok: res.available && res.status === 200,
+    statusCode: res.status,
+    durationMs: 0,
+    params: {},
+    outputExcerpt: `CVE scan: total=${res.data?.summary?.total ?? 0} critical=${res.data?.summary?.critical ?? 0} high=${res.data?.summary?.high ?? 0}`
+  });
+  if (!res.available) return c.json({ available: false, error: res.error || "Ops agent unavailable" }, 503);
+  return c.json(res.data ?? { available: true });
 });
 
 opsRoutes.post("/api/v1/security/actions", async (c) => {

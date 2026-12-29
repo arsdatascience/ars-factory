@@ -1200,3 +1200,58 @@ export async function listUserActivityEvents(limit = 100): Promise<UserActivityE
     return [];
   }
 }
+
+export async function persistCveScanFindings(findings: Array<{
+  systemSlug: string;
+  containerName: string;
+  ecosystem: string;
+  packageName: string;
+  installedVersion: string;
+  fixedVersion: string;
+  cveId: string;
+  osvId: string;
+  severity: string;
+  cvssScore: number;
+  summary: string;
+  referenceUrl: string;
+}>): Promise<number> {
+  if (!pool || !Array.isArray(findings) || !findings.length) return 0;
+  let saved = 0;
+  for (const f of findings.slice(0, 400)) {
+    try {
+      await pool.query(
+        `INSERT INTO cve_findings
+         (system_slug, container_name, ecosystem, package_name, installed_version, fixed_version,
+          cve_id, osv_id, severity, cvss_score, summary, reference_url, status, last_seen_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'open', NOW())
+         ON CONFLICT (system_slug, container_name, package_name, osv_id) DO UPDATE SET
+           installed_version = EXCLUDED.installed_version,
+           fixed_version = EXCLUDED.fixed_version,
+           cve_id = EXCLUDED.cve_id,
+           severity = EXCLUDED.severity,
+           cvss_score = EXCLUDED.cvss_score,
+           summary = EXCLUDED.summary,
+           status = 'open',
+           last_seen_at = NOW()`,
+        [
+          clip(f.systemSlug, 64, "coolify-core"),
+          clip(f.containerName, 128, "unknown"),
+          clip(f.ecosystem, 32, "unknown"),
+          clip(f.packageName, 160, "pkg"),
+          clip(f.installedVersion, 96, "0"),
+          clip(f.fixedVersion, 96, "—"),
+          clip(f.cveId, 64, f.osvId),
+          clip(f.osvId, 64, "unknown"),
+          clip(f.severity, 16, "MEDIUM"),
+          Number(f.cvssScore || 0),
+          clip(f.summary, 400, ""),
+          clip(f.referenceUrl, 300, "")
+        ]
+      );
+      saved += 1;
+    } catch {
+      // ignore single row failure
+    }
+  }
+  return saved;
+}
