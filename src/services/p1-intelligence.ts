@@ -91,7 +91,12 @@ export async function syncAndGetDoraScorecard(): Promise<{
       await pool.query(
         `INSERT INTO dora_deployment_events (system_slug, environment, commit_sha, deployment_uuid, status, lead_time_seconds, deployed_at)
          VALUES ($1, $2, $3, $4, $5, $6, $7)
-         ON CONFLICT (deployment_uuid) DO UPDATE SET status = EXCLUDED.status, lead_time_seconds = EXCLUDED.lead_time_seconds`,
+         ON CONFLICT (deployment_uuid) DO UPDATE SET
+           system_slug = EXCLUDED.system_slug,
+           environment = EXCLUDED.environment,
+           commit_sha = EXCLUDED.commit_sha,
+           status = EXCLUDED.status,
+           lead_time_seconds = EXCLUDED.lead_time_seconds`,
         [d.systemSlug, d.environment === "staging" ? "staging" : "production", d.commitSha, d.deploymentUuid, d.status, leadSec, deployedIso]
       );
     }
