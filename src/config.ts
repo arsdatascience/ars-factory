@@ -14,6 +14,8 @@ export const config = {
   databaseUrl: process.env.DATABASE_URL,
   demoMode: process.env.FACTORY_DEMO_MODE === "true",
   isProduction: (process.env.NODE_ENV || "production") === "production",
+  cfAccessTeamDomain: (process.env.CF_ACCESS_TEAM_DOMAIN || "blue-haze-418e.cloudflareaccess.com").replace(/^https?:\/\//, "").replace(/\/+$/, ""),
+  cfAccessAud: process.env.CF_ACCESS_AUD || "d2d7effb565bb3193b5fcd1ddb7e9eb9067f7b309820838afc92f3130ec52fb7",
   observability: {
     prometheusUrl: (process.env.PROMETHEUS_URL || "http://prometheus-uenauovgxblihpw9qyn2juln:9090").replace(/\/+$/, ""),
     lokiUrl: (process.env.LOKI_URL || "http://loki-uenauovgxblihpw9qyn2juln:3100").replace(/\/+$/, ""),

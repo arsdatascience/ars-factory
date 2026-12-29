@@ -1,7 +1,8 @@
-import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, createPublicKey, timingSafeEqual, verify as cryptoVerify, type JsonWebKey } from "node:crypto";
 import type { Context } from "hono";
 import { createMiddleware } from "hono/factory";
 import { config, operatorConfigured } from "./config.js";
+import { pool } from "./db/index.js";
 import { renderLoginHtml } from "./views/login.js";
 
 export const SESSION_COOKIE_NAME = "ars_factory_session";
@@ -108,6 +109,78 @@ export function verifySessionCookieValue(raw: string | undefined, nowSec = Math.
   return actualSig.length === expectedSig.length && timingSafeEqual(expectedSig, actualSig);
 }
 
+let cfJwksCache: { expiresAt: number; keys: Map<string, ReturnType<typeof createPublicKey>> } = {
+  expiresAt: 0,
+  keys: new Map()
+};
+
+async function getCfAccessPublicKey(kid: string): Promise<ReturnType<typeof createPublicKey> | null> {
+  if (!config.cfAccessTeamDomain || !config.cfAccessAud) return null;
+  if (Date.now() < cfJwksCache.expiresAt && cfJwksCache.keys.has(kid)) {
+    return cfJwksCache.keys.get(kid) ?? null;
+  }
+  try {
+    const res = await fetch(`https://${config.cfAccessTeamDomain}/cdn-cgi/access/certs`, {
+      signal: AbortSignal.timeout(3500)
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { keys?: Array<JsonWebKey & { kid?: string }> };
+    const map = new Map<string, ReturnType<typeof createPublicKey>>();
+    for (const jwk of data.keys || []) {
+      if (jwk.kid) {
+        map.set(jwk.kid, createPublicKey({ key: jwk, format: "jwk" }));
+      }
+    }
+    cfJwksCache = { expiresAt: Date.now() + 10 * 60_000, keys: map };
+    return map.get(kid) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+async function verifyCfAccessJwt(jwt: string | undefined): Promise<string | null> {
+  if (!jwt || !config.cfAccessTeamDomain || !config.cfAccessAud) return null;
+  const parts = jwt.split(".");
+  if (parts.length !== 3) return null;
+  try {
+    const header = JSON.parse(Buffer.from(parts[0], "base64url").toString("utf8")) as { kid?: string; alg?: string };
+    const payload = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8")) as {
+      aud?: string[] | string;
+      iss?: string;
+      exp?: number;
+      email?: string;
+    };
+    if (!header.kid || header.alg !== "RS256") return null;
+    const expectedIss = `https://${config.cfAccessTeamDomain}`;
+    if (payload.iss !== expectedIss) return null;
+    const audList = Array.isArray(payload.aud) ? payload.aud : [payload.aud];
+    if (!audList.includes(config.cfAccessAud)) return null;
+    const nowSec = Math.floor(Date.now() / 1000);
+    if (!payload.exp || payload.exp <= nowSec || !payload.email) return null;
+
+    const pubKey = await getCfAccessPublicKey(header.kid);
+    if (!pubKey) return null;
+    const validSig = cryptoVerify(
+      "RSA-SHA256",
+      Buffer.from(`${parts[0]}.${parts[1]}`),
+      pubKey,
+      Buffer.from(parts[2], "base64url")
+    );
+    if (!validSig) return null;
+
+    if (pool) {
+      const r = await pool.query<{ id: number }>(
+        `UPDATE team_users SET last_login_at = NOW() WHERE LOWER(email) = LOWER($1) AND status = 'active' RETURNING id`,
+        [payload.email]
+      );
+      if (!r.rowCount) return null;
+    }
+    return payload.email.toLowerCase();
+  } catch {
+    return null;
+  }
+}
+
 export function parseCookie(cookieHeader: string | undefined, name: string): string | undefined {
   if (!cookieHeader) return undefined;
   for (const part of cookieHeader.split(";")) {
@@ -174,8 +247,11 @@ export const requireOperator = createMiddleware(async (c, next) => {
     ? parseCookie(c.req.header("Cookie"), SESSION_COOKIE_NAME)
     : undefined;
   const isValidCookie = verifySessionCookieValue(sessionCookie);
+  const cfEmail = (!isMetricsReader && !isValidHeaderToken && !isValidCookie && c.req.path !== "/metrics")
+    ? await verifyCfAccessJwt(c.req.header("Cf-Access-Jwt-Assertion"))
+    : null;
 
-  if (!isMetricsReader && !isValidHeaderToken && !isValidCookie) {
+  if (!isMetricsReader && !isValidHeaderToken && !isValidCookie && !cfEmail) {
     noteAuthFailure(c);
     const accept = (c.req.header("Accept") || "").toLowerCase();
     const isBrowserPage = c.req.method === "GET"
