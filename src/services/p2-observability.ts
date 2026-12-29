@@ -1,3 +1,4 @@
+import { config } from "../config.js";
 import { pool } from "../db/index.js";
 import { getObservabilityOverview, getTempoTraces } from "./observability.js";
 
@@ -133,7 +134,8 @@ export async function runSyntheticMonitors(): Promise<{ ran: number; passed: num
     let ok = false;
     let errMsg = "";
     try {
-      const resp = await fetch(String(m.url), {
+      const targetUrl = String(m.url).replace("http://127.0.0.1:3000/", `http://127.0.0.1:${config.port}/`);
+      const resp = await fetch(targetUrl, {
         method: String(m.method || "GET"),
         redirect: "manual",
         signal: AbortSignal.timeout(Math.min(15000, Number(m.max_latency_ms) + 2000))

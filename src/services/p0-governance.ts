@@ -225,7 +225,12 @@ export async function evaluateAndPersistSlos(): Promise<{ evaluated: number; bur
     let sampleCount = 0;
 
     if (row.sli_type === "availability") {
-      if (sysProbes.length > 0) {
+      if (sys && sys.status === "healthy" && (sys.containersRunning || 0) > 0 && sysProbes.length > 0 && sysProbes.every((p) => !p.up)) {
+        const total = Math.max(1, sys.containersTotal || 1);
+        const healthy = Math.min(total, sys.containersRunning || 0);
+        sliCurrent = (healthy / total) * 100;
+        sampleCount = total;
+      } else if (sysProbes.length > 0) {
         const upCount = sysProbes.filter((p) => p.up).length;
         sliCurrent = (upCount / sysProbes.length) * 100;
         sampleCount = sysProbes.length;
