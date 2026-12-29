@@ -1,6 +1,7 @@
 import { config } from "../config.js";
 import { pool } from "../db/index.js";
 import { getObservabilityOverview, getTempoTraces } from "./observability.js";
+import { callOpsAgent } from "./ops.js";
 
 export interface SyntheticMonitorRecord {
   id: number;
@@ -180,14 +181,35 @@ export async function getServiceMapTopology(): Promise<{
   edges: ServiceMapEdge[];
   tracesSampled: number;
 }> {
-  const [overview, tracesRes] = await Promise.all([
+  const [overview, tracesRes, depAgentRes] = await Promise.all([
     getObservabilityOverview() as Promise<{
       systems?: Array<{ slug: string; name: string }>;
       platforms?: { probes?: Array<{ system?: string | null; up: boolean }> };
       traefik?: { rps?: number; p95Ms?: number; statusRps?: { c5xx?: number } };
     }>,
-    getTempoTraces(40)
+    getTempoTraces(40),
+    callOpsAgent<{
+      available?: boolean;
+      edges?: Array<{ source: string; target: string; kind: string; networks?: string[] }>;
+    }>("/v1/ops/dependency-graph", { timeoutMs: 8000 })
   ]);
+
+  if (pool && depAgentRes.available && depAgentRes.data?.edges) {
+    for (const de of depAgentRes.data.edges) {
+      const detail = (de.networks || []).join(", ").slice(0, 300);
+      await pool.query(
+        `INSERT INTO system_dependencies (source_system, target_system, dependency_type, detail, discovered_at)
+         VALUES ($1, $2, 'docker_network', $3, NOW())
+         ON CONFLICT (source_system, target_system, dependency_type) DO UPDATE SET
+           detail = EXCLUDED.detail, discovered_at = NOW()`,
+        [de.source, de.target, detail]
+      );
+    }
+  }
+
+  const dbDeps = pool
+    ? await pool.query(`SELECT source_system, target_system, dependency_type FROM system_dependencies`)
+    : { rows: [] as Array<{ source_system: string; target_system: string; dependency_type: string }> };
 
   const traces = tracesRes.traces || [];
   const tfk = overview.traefik || {};
@@ -232,6 +254,17 @@ export async function getServiceMapTopology(): Promise<{
       avgDurationMs: tc ? Math.round(tc.totalMs / Math.max(1, tc.calls)) : 0,
       observed: Boolean(tc)
     });
+  }
+
+  const edgeKeys = new Set(edges.map((e) => `${e.source}->${e.target}`));
+  for (const row of dbDeps.rows) {
+    const src = String(row.source_system);
+    const tgt = String(row.target_system);
+    const k = `${src}->${tgt}`;
+    if (!edgeKeys.has(k)) {
+      edgeKeys.add(k);
+      edges.push({ source: src, target: tgt, calls: 0, avgDurationMs: 0, observed: true });
+    }
   }
 
   return { nodes, edges, tracesSampled: traces.length };
