@@ -4,6 +4,7 @@ import { dashboardCss, PALETTES, renderPalettePickerMarkup, renderPrePaintScript
 import { P2_CLIENT_SCRIPT, renderP2SectionHtml } from "./views/p2-panel.js";
 import { renderStackGuardianSectionHtml, STACK_GUARDIAN_CLIENT_SCRIPT } from "./views/stack-guardian-panel.js";
 import { GIT_TEAM_CLIENT_SCRIPT } from "./views/git-team-panel.js";
+import { CONTAINER_INSPECTOR_CLIENT_SCRIPT, renderContainerInspectorModalHtml } from "./views/container-inspector-modal.js";
 
 export interface InitialRouteState {
   tab: string;
@@ -516,6 +517,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
       </div>
     </section>
 ${renderP2SectionHtml()}
+${renderContainerInspectorModalHtml()}
 
     <!-- ================= TAB: OVERVIEW 360 ================= -->
     <section id="tab-overview" class="tab-panel space-y-5">
@@ -4924,6 +4926,7 @@ ${renderStackGuardianSectionHtml()}
 ${P2_CLIENT_SCRIPT}
 ${STACK_GUARDIAN_CLIENT_SCRIPT}
 ${GIT_TEAM_CLIENT_SCRIPT}
+${CONTAINER_INSPECTOR_CLIENT_SCRIPT}
 
     async function loadUsersRbac() {
       if (!hasDomLists) return;
@@ -5033,9 +5036,11 @@ ${GIT_TEAM_CLIENT_SCRIPT}
       if (byId('gov-count-label')) byId('gov-count-label').textContent = filtered.length + ' / ' + (containers || []).length + ' containers';
 
       const rows = filtered.map((c) => {
-        const nameCol = el('div', 'space-y-0.5');
-        nameCol.append(el('div', 'font-mono text-foreground font-semibold text-[11px] break-all', c.name));
+        const nameCol = el('div', 'space-y-0.5 cursor-pointer group');
+        const nameTitle = el('div', 'font-mono text-foreground group-hover:text-clinical-500 font-semibold text-[11px] break-all underline-offset-2 group-hover:underline', c.name);
+        nameCol.append(nameTitle);
         nameCol.append(el('div', 'text-[10px] text-muted-foreground', c.systemSlug + ' · ' + c.role + ' · ' + c.environment));
+        nameCol.addEventListener('click', () => openContainerInspector(c.name));
 
         const cpuUnlim = !c.cpuLimitCpus || c.cpuLimitCpus === 0;
         const cpuCell = el('div', 'space-y-0.5 font-mono text-[11px]');
@@ -5061,6 +5066,11 @@ ${GIT_TEAM_CLIENT_SCRIPT}
         }
 
         const acts = el('div', 'flex flex-wrap gap-1');
+        acts.append(
+          actionButton(t('Inspecionar', 'Inspect'), 'px-2 py-0.5 rounded bg-muted hover:bg-muted/80 border border-border text-foreground text-[10px] font-semibold cursor-pointer', () => {
+            openContainerInspector(c.name);
+          })
+        );
         if (!c.transient) {
           acts.append(
             actionButton('CPU', 'px-2 py-0.5 rounded bg-clinical-btn hover:bg-clinical-btn-hover text-white text-[10px] font-semibold cursor-pointer', () => {
@@ -5790,6 +5800,9 @@ ${GIT_TEAM_CLIENT_SCRIPT}
       byId('btn-p0-reload')?.addEventListener('click', loadSloIncidents);
       byId('btn-p1-reload')?.addEventListener('click', loadP1Intel);
       byId('btn-p2-reload')?.addEventListener('click', loadP2Synthetics);
+      byId('btn-ci-close')?.addEventListener('click', closeContainerInspector);
+      byId('btn-ci-refresh')?.addEventListener('click', () => { if (ciState.name) loadContainerInspector(ciState.name); });
+      byId('container-inspect-modal')?.addEventListener('click', (e) => { if (e.target && e.target.id === 'container-inspect-modal') closeContainerInspector(); });
       byId('btn-sys-stack-refresh')?.addEventListener('click', () => { if (currentSystemSlug) loadStackGuardian(currentSystemSlug); });
       byId('btn-sys-rel-preflight')?.addEventListener('click', async () => {
         if (!currentSystemSlug) return;

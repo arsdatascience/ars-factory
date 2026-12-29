@@ -406,6 +406,16 @@ opsRoutes.get("/api/v1/ops/anomalies/triage", async (c) => {
   return c.json({ items: await listAnomalyTriageRecords(40) });
 });
 
+opsRoutes.get("/api/v1/ops/container-inspect", async (c) => {
+  const name = String(c.req.query("name") || "").trim();
+  if (!/^[A-Za-z0-9][A-Za-z0-9_.-]{1,120}$/.test(name)) {
+    return c.json({ error: "Invalid container name" }, 400);
+  }
+  const res = await callOpsAgent(`/v1/ops/container-inspect?name=${encodeURIComponent(name)}`, { timeoutMs: 12000 });
+  if (!res.available) return c.json({ available: false, error: res.error || "ops-agent unavailable" }, 502);
+  return c.json(res.data ?? { available: false });
+});
+
 opsRoutes.post("/api/v1/ops/anomalies/:id/triage", async (c) => {
   const id = Number(c.req.param("id"));
   if (!Number.isInteger(id) || id <= 0) return c.json({ error: "Invalid anomaly id" }, 400);
