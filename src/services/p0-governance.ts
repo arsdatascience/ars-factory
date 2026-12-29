@@ -192,12 +192,11 @@ export async function createServiceSlo(input: {
   return Number(res.rows[0].id);
 }
 
-export async function evaluateAndPersistSlos(): Promise<{ evaluated: number; burningFast: number; autoOpenedIncidents: number }> {
+export async function evaluateAndPersistSlos(): Promise<{ evaluated: number; skippedNoData: number; burningFast: number; autoOpenedIncidents: number }> {
   if (!pool) throw new Error("Database unavailable");
 
   const overview = (await getObservabilityOverview()) as {
-    systems?: Array<{ slug: string; status?: string; containersTotal?: number; containersRunning?: number; httpErrorRatePercent?: number; httpReqPerSec?: number }>;
-    probes?: Array<{ systemSlug: string; up: boolean; durationSec: number }>;
+    platforms?: { probes?: Array<{ system?: string | null; up: boolean; latencyMs: number | null }> };
   };
   const slosRes = await pool.query(
     `SELECT id, system_slug, name, sli_type, target_percent, latency_threshold_ms, window_days,
@@ -206,10 +205,10 @@ export async function evaluateAndPersistSlos(): Promise<{ evaluated: number; bur
   );
 
   let evaluated = 0;
+  let skippedNoData = 0;
   let burningFast = 0;
   let autoOpenedIncidents = 0;
-  const sysBySlug = new Map((overview.systems || []).map((s) => [s.slug, s]));
-  const probes = overview.probes || [];
+  const probes = overview.platforms?.probes || [];
   const todayKey = new Date().toISOString().slice(0, 10).replace(/-/g, "");
 
   for (const row of slosRes.rows) {
@@ -218,57 +217,57 @@ export async function evaluateAndPersistSlos(): Promise<{ evaluated: number; bur
     const target = Number(row.target_percent);
     const fastThresh = Number(row.burn_rate_fast_threshold);
     const slowThresh = Number(row.burn_rate_slow_threshold);
-    const sys = sysBySlug.get(slug);
-    const sysProbes = probes.filter((p) => p.systemSlug === slug);
+    const sysProbes = probes.filter((p) => p.system === slug);
 
-    let sliCurrent = 100.0;
-    let sampleCount = 0;
-
-    if (row.sli_type === "availability") {
-      if (sys && sys.status === "healthy" && (sys.containersRunning || 0) > 0 && sysProbes.length > 0 && sysProbes.every((p) => !p.up)) {
-        const total = Math.max(1, sys.containersTotal || 1);
-        const healthy = Math.min(total, sys.containersRunning || 0);
-        sliCurrent = (healthy / total) * 100;
-        sampleCount = total;
-      } else if (sysProbes.length > 0) {
-        const upCount = sysProbes.filter((p) => p.up).length;
-        sliCurrent = (upCount / sysProbes.length) * 100;
-        sampleCount = sysProbes.length;
-      } else if (sys) {
-        const total = Math.max(1, sys.containersTotal || 1);
-        const healthy = Math.min(total, sys.containersRunning || 0);
-        sliCurrent = sys.status === "down" ? 0 : (healthy / total) * 100;
-        sampleCount = total;
+    // SLI comes only from real Blackbox probes of the system. No probes (or an unsupported SLI type)
+    // means there is no data: skip instead of inventing a value.
+    let sliCurrent: number | null = null;
+    const sampleCount = sysProbes.length;
+    if (sysProbes.length > 0) {
+      if (row.sli_type === "availability") {
+        sliCurrent = (sysProbes.filter((p) => p.up).length / sysProbes.length) * 100;
+      } else if (row.sli_type === "latency_p95") {
+        const threshMs = row.latency_threshold_ms ? Number(row.latency_threshold_ms) : 1000;
+        sliCurrent = (sysProbes.filter((p) => p.up && p.latencyMs !== null && p.latencyMs <= threshMs).length / sysProbes.length) * 100;
       }
-    } else if (row.sli_type === "latency_p95") {
-      const threshSec = ((row.latency_threshold_ms ? Number(row.latency_threshold_ms) : 1000) / 1000);
-      if (sysProbes.length > 0) {
-        const within = sysProbes.filter((p) => p.up && p.durationSec <= threshSec).length;
-        sliCurrent = (within / sysProbes.length) * 100;
-        sampleCount = sysProbes.length;
-      }
-    } else if (row.sli_type === "error_rate") {
-      const errPct = sys?.httpErrorRatePercent ?? 0;
-      sliCurrent = Math.max(0, Math.min(100, 100 - errPct));
-      sampleCount = Math.max(1, Math.round(sys?.httpReqPerSec ?? 1));
     }
+    if (sliCurrent === null) {
+      skippedNoData++;
+      continue;
+    }
+    const sli: number = sliCurrent;
 
+    // Burn rates and remaining budget come from the stored evaluation history plus the current sample.
+    const hist = await pool.query(
+      `SELECT
+         COUNT(*) FILTER (WHERE evaluated_at > NOW() - INTERVAL '1 hour') AS n1,
+         COALESCE(AVG(sli_current_percent) FILTER (WHERE evaluated_at > NOW() - INTERVAL '1 hour'), 0) AS a1,
+         COUNT(*) FILTER (WHERE evaluated_at > NOW() - INTERVAL '6 hours') AS n6,
+         COALESCE(AVG(sli_current_percent) FILTER (WHERE evaluated_at > NOW() - INTERVAL '6 hours'), 0) AS a6,
+         COUNT(*) AS nw,
+         COALESCE(AVG(sli_current_percent), 0) AS aw
+       FROM slo_evaluations
+       WHERE slo_id = $1 AND evaluated_at > NOW() - make_interval(days => $2::int)`,
+      [sloId, Number(row.window_days)]
+    );
+    const h = hist.rows[0] || {};
+    const avgWith = (n: unknown, a: unknown) => (Number(a) * Number(n) + sli) / (Number(n) + 1);
     const errorBudgetAllowed = Math.max(0.001, 100 - target);
-    const actualError = Math.max(0, 100 - sliCurrent);
-    const burnRate1h = Number((actualError / errorBudgetAllowed).toFixed(3));
-    const burnRate6h = Number((burnRate1h * 0.85).toFixed(3));
-    const budgetRemaining = Number(Math.max(-100, ((errorBudgetAllowed - actualError) / errorBudgetAllowed) * 100).toFixed(4));
+    const burnRate1h = Number(((100 - avgWith(h.n1, h.a1)) / errorBudgetAllowed).toFixed(3));
+    const burnRate6h = Number(((100 - avgWith(h.n6, h.a6)) / errorBudgetAllowed).toFixed(3));
+    const windowError = 100 - avgWith(h.nw, h.aw);
+    const budgetRemaining = Number(Math.max(-100, ((errorBudgetAllowed - windowError) / errorBudgetAllowed) * 100).toFixed(4));
 
     let status: SloStatus = "healthy";
     if (budgetRemaining <= 0) status = "exhausted";
-    else if (burnRate1h >= fastThresh) status = "burning_fast";
+    else if (burnRate1h >= fastThresh && burnRate6h >= slowThresh) status = "burning_fast";
     else if (burnRate1h >= slowThresh || budgetRemaining < 50) status = "warning";
 
     await pool.query(
       `INSERT INTO slo_evaluations
         (slo_id, sli_current_percent, error_budget_remaining_percent, burn_rate_1h, burn_rate_6h, status, sample_count)
        VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-      [sloId, Number(sliCurrent.toFixed(4)), budgetRemaining, burnRate1h, burnRate6h, status, sampleCount]
+      [sloId, Number(sli.toFixed(4)), budgetRemaining, burnRate1h, burnRate6h, status, sampleCount]
     );
     evaluated++;
 
@@ -279,7 +278,7 @@ export async function evaluateAndPersistSlos(): Promise<{ evaluated: number; bur
       if (!existing.rowCount) {
         await createIncident({
           incidentKey: dedupKey,
-          title: `[SLO Burn] ${slug}: ${row.name} (${sliCurrent.toFixed(2)}% vs meta ${target}%)`,
+          title: `[SLO Burn] ${slug}: ${row.name} (${sli.toFixed(2)}% vs meta ${target}%)`,
           description: `Burn rate 1h=${burnRate1h}x, Error Budget restante=${budgetRemaining.toFixed(2)}%.`,
           systemSlug: slug,
           severity: status === "exhausted" ? "sev1" : "sev2",
@@ -292,7 +291,7 @@ export async function evaluateAndPersistSlos(): Promise<{ evaluated: number; bur
     }
   }
 
-  return { evaluated, burningFast, autoOpenedIncidents };
+  return { evaluated, skippedNoData, burningFast, autoOpenedIncidents };
 }
 
 export async function listIncidents(limit = 80): Promise<{

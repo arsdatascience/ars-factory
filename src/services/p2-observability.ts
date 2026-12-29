@@ -35,6 +35,7 @@ export interface ServiceMapEdge {
   target: string;
   calls: number;
   avgDurationMs: number;
+  observed: boolean;
 }
 
 export function isAllowedSyntheticUrl(rawUrl: string): boolean {
@@ -181,18 +182,24 @@ export async function getServiceMapTopology(): Promise<{
 }> {
   const [overview, tracesRes] = await Promise.all([
     getObservabilityOverview() as Promise<{
-      systems?: Array<{ slug: string; name: string; status?: string; httpReqPerSec?: number; httpErrorRatePercent?: number }>;
+      systems?: Array<{ slug: string; name: string }>;
+      platforms?: { probes?: Array<{ system?: string | null; up: boolean }> };
+      traefik?: { rps?: number; p95Ms?: number; statusRps?: { c5xx?: number } };
     }>,
     getTempoTraces(40)
   ]);
 
   const traces = tracesRes.traces || [];
+  const tfk = overview.traefik || {};
+  const tfkRps = Number(tfk.rps || 0);
+  const tfk5xxPct = tfkRps > 0 ? Number((((tfk.statusRps?.c5xx || 0) / tfkRps) * 100).toFixed(2)) : 0;
   const nodes: ServiceMapNode[] = [
-    { id: "cloudflare-edge", label: "Cloudflare PQC Edge", kind: "edge", status: "healthy", reqPerSec: 0, errorRatePct: 0 },
-    { id: "traefik-proxy", label: "Traefik Proxy", kind: "edge", status: "healthy", reqPerSec: 0, errorRatePct: 0 }
+    { id: "cloudflare-edge", label: "Cloudflare PQC Edge", kind: "edge", status: "healthy", reqPerSec: tfkRps, errorRatePct: 0 },
+    { id: "traefik-proxy", label: "Traefik Proxy", kind: "edge", status: "healthy", reqPerSec: tfkRps, errorRatePct: tfk5xxPct }
   ];
+  // Structural edge: all public traffic enters through Cloudflare then Traefik (latency = real Traefik p95)
   const edges: ServiceMapEdge[] = [
-    { source: "cloudflare-edge", target: "traefik-proxy", calls: Math.max(1, traces.length), avgDurationMs: 12 }
+    { source: "cloudflare-edge", target: "traefik-proxy", calls: 0, avgDurationMs: Number(tfk.p95Ms || 0), observed: false }
   ];
 
   const traceCounts = new Map<string, { calls: number; totalMs: number }>();
@@ -204,35 +211,28 @@ export async function getServiceMapTopology(): Promise<{
     traceCounts.set(svc, cur);
   }
 
+  const probes = overview.platforms?.probes || [];
   for (const s of overview.systems || []) {
-    const kind: "edge" | "service" | "datastore" =
-      s.slug === "databases" ? "datastore" : s.slug === "coolify-edge" ? "edge" : "service";
+    const sp = probes.filter((p) => p.system === s.slug);
+    const down = sp.filter((p) => !p.up).length;
+    const status = !sp.length ? "unknown" : down === 0 ? "healthy" : down === sp.length ? "down" : "degraded";
     nodes.push({
       id: s.slug,
       label: s.name || s.slug,
-      kind,
-      status: s.status || "healthy",
-      reqPerSec: Number(s.httpReqPerSec || 0),
-      errorRatePct: Number(s.httpErrorRatePercent || 0)
+      kind: s.slug === "coolify-core" ? "edge" : "service",
+      status,
+      reqPerSec: 0,
+      errorRatePct: 0
     });
-    if (s.slug !== "coolify-edge" && s.slug !== "databases") {
-      const tc = traceCounts.get(s.slug) || { calls: Math.max(1, Math.round((s.httpReqPerSec || 0) * 10)), totalMs: 45 };
-      edges.push({
-        source: "traefik-proxy",
-        target: s.slug,
-        calls: tc.calls,
-        avgDurationMs: Math.round(tc.totalMs / Math.max(1, tc.calls))
-      });
-    }
-    if (["ars-factory", "insight-clinico", "cont-digital", "legalpro"].includes(s.slug)) {
-      edges.push({
-        source: s.slug,
-        target: "databases",
-        calls: Math.max(1, Math.round((s.httpReqPerSec || 1) * 5)),
-        avgDurationMs: 8
-      });
-    }
+    const tc = traceCounts.get(s.slug);
+    edges.push({
+      source: "traefik-proxy",
+      target: s.slug,
+      calls: tc?.calls ?? 0,
+      avgDurationMs: tc ? Math.round(tc.totalMs / Math.max(1, tc.calls)) : 0,
+      observed: Boolean(tc)
+    });
   }
 
-  return { nodes, edges, tracesSampled: (traces || []).length };
+  return { nodes, edges, tracesSampled: traces.length };
 }

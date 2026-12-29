@@ -97,8 +97,8 @@ export const P2_CLIENT_SCRIPT = `
         tr.append(
           el('td', 'py-1.5 px-2 font-mono text-foreground', e.source),
           el('td', 'py-1.5 px-2 font-mono font-semibold text-clinical-500', e.target),
-          el('td', 'py-1.5 px-2 font-mono', String(e.calls)),
-          el('td', 'py-1.5 px-2 font-mono', e.avgDurationMs + 'ms')
+          el('td', 'py-1.5 px-2 font-mono', e.observed ? String(e.calls) : t('estrutural', 'structural')),
+          el('td', 'py-1.5 px-2 font-mono', e.avgDurationMs > 0 ? e.avgDurationMs + 'ms' : '—')
         );
         eBody.append(tr);
       }

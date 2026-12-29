@@ -179,10 +179,10 @@ export async function runCausalRca(): Promise<RcaAnalysisRecord[]> {
   const [incRes, depRes, overview] = await Promise.all([
     pool.query(`SELECT id, system_slug, title, severity, source, opened_at FROM incidents WHERE status <> 'resolved' ORDER BY opened_at DESC LIMIT 20`),
     pool.query(`SELECT system_slug, commit_sha, status, deployed_at FROM dora_deployment_events WHERE deployed_at >= NOW() - INTERVAL '24 hours' ORDER BY deployed_at DESC`),
-    getObservabilityOverview() as Promise<{ systems?: Array<{ slug: string; status?: string; cpuPct?: number; memPct?: number; httpErrorRatePercent?: number; unhealthyContainers?: number }> }>
+    getObservabilityOverview() as Promise<{ platforms?: { probes?: Array<{ system?: string | null; up: boolean; instance: string; httpStatus: number | null }> } }>
   ]);
 
-  const sysMap = new Map((overview.systems || []).map((s) => [s.slug, s]));
+  const allProbes = overview.platforms?.probes || [];
   const recentDeploysBySys = new Map<string, { commitSha: string; status: string; deployedAt: string }>();
   for (const d of depRes.rows) {
     const slug = String(d.system_slug);
@@ -198,7 +198,7 @@ export async function runCausalRca(): Promise<RcaAnalysisRecord[]> {
   for (const inc of incRes.rows) {
     const incId = Number(inc.id);
     const slug = String(inc.system_slug);
-    const sys = sysMap.get(slug);
+    const downProbes = allProbes.filter((p) => p.system === slug && !p.up);
     const dep = recentDeploysBySys.get(slug);
     const signals: Array<{ signalType: string; summary: string; severity: string }> = [];
     let score = 45;
@@ -211,19 +211,13 @@ export async function runCausalRca(): Promise<RcaAnalysisRecord[]> {
       cause = "Regressão ou falha pós-deploy recente no Coolify";
       rec = `Comparar diff do commit ${dep.commitSha} e avaliar rollback imediato no Coolify.`;
     }
-    if (sys && (sys.memPct ?? 0) >= 85) {
-      signals.push({ signalType: "memory_pressure", summary: `Uso elevado de memória (${(sys.memPct ?? 0).toFixed(1)}%)`, severity: "high" });
-      score += 20;
-      cause = "Pressão de memória / Risco de OOM Kill";
-      rec = "Ajustar teto cgroup em Memoria Server 1 e verificar vazamento de heap.";
-    }
-    if (sys && (sys.httpErrorRatePercent ?? 0) >= 2) {
-      signals.push({ signalType: "http_5xx", summary: `Taxa de erro HTTP ${(sys.httpErrorRatePercent ?? 0).toFixed(2)}%`, severity: "high" });
-      score += 15;
-    }
-    if (sys && (sys.unhealthyContainers ?? 0) > 0) {
-      signals.push({ signalType: "container_unhealthy", summary: `${sys.unhealthyContainers} container(s) unhealthy`, severity: "high" });
-      score += 15;
+    if (downProbes.length > 0) {
+      signals.push({ signalType: "probe_down", summary: `${downProbes.length} sonda(s) Blackbox fora: ${downProbes.slice(0, 3).map((p) => p.instance).join(", ")}`, severity: "high" });
+      score += 25;
+      if (!dep) {
+        cause = "Indisponibilidade de endpoint detectada por sonda Blackbox";
+        rec = "Verificar logs no Loki e o estado dos containers do sistema; executar o runbook de triagem.";
+      }
     }
 
     const finalScore = Math.min(99, score);

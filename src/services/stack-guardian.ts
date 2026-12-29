@@ -206,26 +206,31 @@ export async function runCrossWatchCheck(releaseId: number): Promise<SafeRelease
   const allToWatch = Array.from(new Set([String(rel.system_slug), ...impacted]));
 
   const overview = (await getObservabilityOverview()) as {
-    systems?: Array<{ slug: string; status?: string; unhealthyContainers?: number; httpErrorRatePercent?: number }>;
+    platforms?: { probes?: Array<{ system?: string | null; up: boolean; instance: string; httpStatus: number | null; latencyMs: number | null }> };
   };
-  const sysMap = new Map((overview.systems || []).map((s) => [s.slug, s]));
+  const allProbes = overview.platforms?.probes || [];
 
   const results: Array<{ systemSlug: string; healthy: boolean; detail: string }> = [];
   const conflicts: string[] = [];
 
+  let verifiedSystems = 0;
   for (const slug of allToWatch) {
-    const s = sysMap.get(slug);
-    if (!s) {
-      results.push({ systemSlug: slug, healthy: true, detail: "Sem telemetria ativa (OK)" });
+    const sp = allProbes.filter((p) => p.system === slug);
+    if (!sp.length) {
+      results.push({ systemSlug: slug, healthy: true, detail: "Sem sondas Blackbox - não verificado" });
       continue;
     }
-    const isBad = s.status === "down" || (s.unhealthyContainers ?? 0) > 0 || (s.httpErrorRatePercent ?? 0) >= 5;
-    const detail = `status=${s.status || "ok"}, unhealthy=${s.unhealthyContainers ?? 0}, 5xx=${(s.httpErrorRatePercent ?? 0).toFixed(1)}%`;
-    results.push({ systemSlug: slug, healthy: !isBad, detail });
-    if (isBad) conflicts.push(`Degradação cruzada em ${slug}: ${detail}`);
+    verifiedSystems++;
+    const down = sp.filter((p) => !p.up);
+    const detail = `${sp.length - down.length}/${sp.length} sondas OK` + (down.length ? ` (fora: ${down.slice(0, 3).map((p) => p.instance).join(", ")})` : "");
+    results.push({ systemSlug: slug, healthy: down.length === 0, detail });
+    if (down.length) conflicts.push(`Degradação cruzada em ${slug}: ${detail}`);
   }
 
-  const nextStatus: ReleaseGuardStatus = conflicts.length ? "conflict_detected" : "approved";
+  // Never approve when nothing could actually be verified
+  const unverifiable = verifiedSystems === 0;
+  const nextStatus: ReleaseGuardStatus = conflicts.length ? "conflict_detected" : unverifiable ? "watching" : "approved";
+  if (unverifiable) conflicts.push("Nenhum dos sistemas monitorados possui sondas Blackbox para validar a atualização");
   await pool.query(
     `UPDATE safe_release_guards SET status = $2, cross_check_results = $3::jsonb, conflict_reason = $4, updated_at = NOW() WHERE id = $1`,
     [releaseId, nextStatus, JSON.stringify(results), conflicts.join(" | ")]

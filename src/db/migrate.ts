@@ -35,7 +35,8 @@ try {
       "013-stack-release-guardian.sql",
       "014-git-team-sync.sql",
       "015-git-repos-eveo-11.sql",
-      "016-system-slug-remap.sql"
+      "016-system-slug-remap.sql",
+      "017-remove-false-slo-data.sql"
     ]) {
       const existing = await client.query("SELECT 1 FROM factory_schema_migrations WHERE version = $1", [version]);
       if (existing.rowCount) continue;
