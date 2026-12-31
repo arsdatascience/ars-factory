@@ -3,7 +3,8 @@ import { setTimeout as delay } from "node:timers/promises";
 import { config } from "../config.js";
 import { databaseReady, pool } from "../db/index.js";
 import { logger } from "../logger.js";
-import { getObservabilityOverview } from "./observability.js";
+import { tryAcquireLeaderLease } from "./leader-election.js";
+import { getObservabilityOverview, normalizeCanonicalSystemSlug } from "./observability.js";
 import { callOpsAgent } from "./ops.js";
 
 export interface WorkspacePreferences {
@@ -244,7 +245,7 @@ export async function upsertMemoryPolicy(entry: {
         clip(entry.containerName, 128),
         clip(entry.composeProject, 128),
         clip(entry.composeService, 128),
-        clip(entry.systemSlug, 64, "coolify-core"),
+        normalizeCanonicalSystemSlug(entry.systemSlug),
         entry.coolifyKind ? clip(entry.coolifyKind, 32) : null,
         entry.coolifyUuid ? clip(entry.coolifyUuid, 64) : null,
         Math.round(entry.memoryMb),
@@ -317,7 +318,7 @@ export async function upsertCpuPolicy(entry: {
          updated_at = NOW()`,
       [
         clip(entry.containerName, 128),
-        clip(entry.systemSlug, 64, "coolify-core"),
+        normalizeCanonicalSystemSlug(entry.systemSlug),
         entry.coolifyKind ? clip(entry.coolifyKind, 32) : null,
         entry.coolifyUuid ? clip(entry.coolifyUuid, 64) : null,
         Number(entry.cpus.toFixed(2)),
@@ -924,7 +925,10 @@ export async function startPersistenceCollector(signal: AbortSignal): Promise<vo
   await delay(12_000, undefined, { signal }).catch(() => {});
   while (!signal.aborted) {
     try {
-      await runPersistenceCycle();
+      const lease = await tryAcquireLeaderLease("persistence-collector", 330_000);
+      if (lease.acquired) {
+        await runPersistenceCycle();
+      }
     } catch (err) {
       logger.warn({ err }, "Persistence collector cycle error");
     }
@@ -1234,7 +1238,7 @@ export async function persistCveScanFindings(findings: Array<{
            status = 'open',
            last_seen_at = NOW()`,
         [
-          clip(f.systemSlug, 64, "coolify-core"),
+          normalizeCanonicalSystemSlug(f.systemSlug),
           clip(f.containerName, 128, "unknown"),
           clip(f.ecosystem, 32, "unknown"),
           clip(f.packageName, 160, "pkg"),

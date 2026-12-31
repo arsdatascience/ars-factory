@@ -428,6 +428,30 @@ function matchSystemForContainer(name: string, project: string): string {
   return "coolify-core";
 }
 
+const CANONICAL_SLUG_SET = new Set(SYSTEM_DEFINITIONS.map((s) => s.slug));
+const LEGACY_SLUG_ALIASES: Record<string, string> = {
+  host: "coolify-core",
+  "coolify-edge": "coolify-core",
+  "security-edge": "coolify-core",
+  databases: "coolify-core",
+  observability: "ars-factory",
+  "insight-clinico": "sistema-insight",
+  "cont-digital": "contdigital",
+  legalpro: "legalpro-360",
+  arsclaw: "tempo-agro",
+  hermes: "aios-ars-matraix"
+};
+
+/**
+ * Normalizes any collector or legacy system slug into one of the 12 canonical `systems(slug)` keys.
+ */
+export function normalizeCanonicalSystemSlug(rawSlug: string | null | undefined): string {
+  const cleaned = String(rawSlug || "").trim().toLowerCase();
+  if (!cleaned) return "coolify-core";
+  if (CANONICAL_SLUG_SET.has(cleaned)) return cleaned;
+  return LEGACY_SLUG_ALIASES[cleaned] || "coolify-core";
+}
+
 function getSystemMeta(slug: string): { slug: string; name: string; nameEn: string } {
   const sys = SYSTEM_DEFINITIONS.find((s) => s.slug === slug);
   return {

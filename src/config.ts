@@ -11,7 +11,14 @@ export const config = {
   serviceVersion: process.env.SERVICE_VERSION || "1.0.0",
   apiSecretToken: process.env.API_SECRET_TOKEN || "",
   metricsSecretToken: process.env.METRICS_SECRET_TOKEN || "",
+  encryptionKey: process.env.FACTORY_ENCRYPTION_KEY || "",
   databaseUrl: process.env.DATABASE_URL,
+  databasePoolUrl: process.env.DATABASE_POOL_URL || process.env.DATABASE_URL,
+  dbPoolMax: Math.max(2, Math.min(50, Number(process.env.DB_POOL_MAX || 10))),
+  factoryRole: (["all", "web", "worker"].includes(String(process.env.FACTORY_ROLE || "all").toLowerCase())
+    ? String(process.env.FACTORY_ROLE || "all").toLowerCase()
+    : "all") as "all" | "web" | "worker",
+  enforceRls: process.env.FACTORY_ENFORCE_RLS === "true",
   demoMode: process.env.FACTORY_DEMO_MODE === "true",
   isProduction: (process.env.NODE_ENV || "production") === "production",
   cfAccessTeamDomain: (process.env.CF_ACCESS_TEAM_DOMAIN || "blue-haze-418e.cloudflareaccess.com").replace(/^https?:\/\//, "").replace(/\/+$/, ""),

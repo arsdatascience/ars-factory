@@ -17,7 +17,46 @@ const expectedMetrics = /^[A-Za-z0-9._~-]{32,}$/.test(config.metricsSecretToken)
 const AUTH_FAIL_WINDOW_MS = 5 * 60_000;
 const AUTH_FAIL_LIMIT = 40;
 const MAX_TRACKED_IPS = 4096;
-const failedAuthByIp = new Map<string, { count: number; resetAt: number }>();
+
+export class SharedMemoryRateLimitStore {
+  private readonly entries = new Map<string, { count: number; resetAt: number }>();
+  constructor(
+    private readonly limit: number = AUTH_FAIL_LIMIT,
+    private readonly windowMs: number = AUTH_FAIL_WINDOW_MS,
+    private readonly maxTracked: number = MAX_TRACKED_IPS
+  ) {}
+
+  isLimited(ip: string, now: number): boolean {
+    const entry = this.entries.get(ip);
+    if (!entry) return false;
+    if (entry.resetAt <= now) {
+      this.entries.delete(ip);
+      return false;
+    }
+    return entry.count >= this.limit;
+  }
+
+  recordFailure(ip: string, now: number): void {
+    if (this.entries.size >= this.maxTracked) this.entries.clear();
+    const prev = this.entries.get(ip);
+    if (!prev || prev.resetAt <= now) {
+      this.entries.set(ip, { count: 1, resetAt: now + this.windowMs });
+    } else {
+      prev.count += 1;
+    }
+  }
+
+  syncCount(ip: string, count: number, resetAt: number): void {
+    if (this.entries.size >= this.maxTracked) this.entries.clear();
+    this.entries.set(ip, { count, resetAt });
+  }
+
+  clear(ip: string): void {
+    this.entries.delete(ip);
+  }
+}
+
+const localAuthRateStore = new SharedMemoryRateLimitStore();
 
 export function clientIpFromHeaders(headerFn: (name: string) => string | undefined): string {
   const cf = headerFn("CF-Connecting-IP")?.trim();
@@ -25,26 +64,6 @@ export function clientIpFromHeaders(headerFn: (name: string) => string | undefin
   const xff = headerFn("X-Forwarded-For")?.split(",")[0]?.trim();
   if (xff) return xff.slice(0, 64);
   return "direct";
-}
-
-function isRateLimited(ip: string, now: number): boolean {
-  const entry = failedAuthByIp.get(ip);
-  if (!entry) return false;
-  if (entry.resetAt <= now) {
-    failedAuthByIp.delete(ip);
-    return false;
-  }
-  return entry.count >= AUTH_FAIL_LIMIT;
-}
-
-function recordAuthFailure(ip: string, now: number) {
-  if (failedAuthByIp.size >= MAX_TRACKED_IPS) failedAuthByIp.clear();
-  const prev = failedAuthByIp.get(ip);
-  if (!prev || prev.resetAt <= now) {
-    failedAuthByIp.set(ip, { count: 1, resetAt: now + AUTH_FAIL_WINDOW_MS });
-  } else {
-    prev.count += 1;
-  }
 }
 
 export interface AuthUser {
@@ -121,21 +140,67 @@ export function requirePermission(code: string) {
   });
 }
 
-export function checkAuthRateLimit(c: Context): Response | null {
+export async function checkAuthRateLimit(c: Context): Promise<Response | null> {
   const clientIp = clientIpFromHeaders((name) => c.req.header(name));
-  if (isRateLimited(clientIp, Date.now())) {
+  const now = Date.now();
+  let limited = localAuthRateStore.isLimited(clientIp, now);
+
+  if (!limited && pool) {
+    try {
+      const res = await pool.query<{ fail_count: number; reset_at: string }>(
+        `SELECT fail_count, reset_at FROM auth_rate_limits WHERE ip_key = $1 AND reset_at > NOW() LIMIT 1`,
+        [clientIp]
+      );
+      if (res.rowCount && Number(res.rows[0].fail_count) >= AUTH_FAIL_LIMIT) {
+        const resetMs = Date.parse(String(res.rows[0].reset_at)) || now + AUTH_FAIL_WINDOW_MS;
+        localAuthRateStore.syncCount(clientIp, Number(res.rows[0].fail_count), resetMs);
+        limited = true;
+      }
+    } catch {
+      // Fallback gracefully to in-process rate limiter when DB/table is unavailable
+    }
+  }
+
+  if (limited) {
     c.header("Retry-After", "300");
     return c.json({ error: "Too many authentication failures; try again later" }, 429);
   }
   return null;
 }
 
-export function noteAuthFailure(c: Context) {
-  recordAuthFailure(clientIpFromHeaders((name) => c.req.header(name)), Date.now());
+export async function noteAuthFailure(c: Context): Promise<void> {
+  const ip = clientIpFromHeaders((name) => c.req.header(name));
+  const now = Date.now();
+  localAuthRateStore.recordFailure(ip, now);
+  if (!pool) return;
+  try {
+    const res = await pool.query<{ fail_count: number; reset_at: string }>(
+      `INSERT INTO auth_rate_limits (ip_key, fail_count, reset_at, updated_at)
+       VALUES ($1, 1, NOW() + ($2::bigint * INTERVAL '1 millisecond'), NOW())
+       ON CONFLICT (ip_key) DO UPDATE SET
+         fail_count = CASE WHEN auth_rate_limits.reset_at <= NOW() THEN 1 ELSE auth_rate_limits.fail_count + 1 END,
+         reset_at = CASE WHEN auth_rate_limits.reset_at <= NOW() THEN EXCLUDED.reset_at ELSE auth_rate_limits.reset_at END,
+         updated_at = NOW()
+       RETURNING fail_count, reset_at`,
+      [ip, AUTH_FAIL_WINDOW_MS]
+    );
+    if (res.rowCount) {
+      localAuthRateStore.syncCount(ip, Number(res.rows[0].fail_count), Date.parse(String(res.rows[0].reset_at)) || now + AUTH_FAIL_WINDOW_MS);
+    }
+  } catch {
+    // Keep in-memory protection active even on DB outage
+  }
 }
 
-export function clearAuthFailures(c: Context) {
-  failedAuthByIp.delete(clientIpFromHeaders((name) => c.req.header(name)));
+export async function clearAuthFailures(c: Context): Promise<void> {
+  const ip = clientIpFromHeaders((name) => c.req.header(name));
+  localAuthRateStore.clear(ip);
+  if (!pool) return;
+  try {
+    await pool.query(`DELETE FROM auth_rate_limits WHERE ip_key = $1`, [ip]);
+  } catch {
+    // Non-fatal
+  }
 }
 
 export function verifyOperatorToken(token: string): boolean {
@@ -300,7 +365,7 @@ export const requireOperator = createMiddleware(async (c, next) => {
   c.header("Cache-Control", "no-store");
   if (!operatorConfigured) return c.json({ error: "Operator access is not configured" }, 503);
 
-  const limited = checkAuthRateLimit(c);
+  const limited = await checkAuthRateLimit(c);
   if (limited) return limited;
 
   const authorization = c.req.header("Authorization") ?? "";
@@ -326,7 +391,7 @@ export const requireOperator = createMiddleware(async (c, next) => {
     : null;
 
   if (!isMetricsReader && !isValidHeaderToken && !isValidCookie && !cfEmail) {
-    noteAuthFailure(c);
+    await noteAuthFailure(c);
     const accept = (c.req.header("Accept") || "").toLowerCase();
     const isBrowserPage = c.req.method === "GET"
       && accept.includes("text/html")
@@ -339,7 +404,7 @@ export const requireOperator = createMiddleware(async (c, next) => {
     c.header("WWW-Authenticate", c.req.path === "/" ? 'Basic realm="Ars Factory", charset="UTF-8"' : "Bearer");
     return c.json({ error: "Authentication required" }, 401);
   }
-  clearAuthFailures(c);
+  await clearAuthFailures(c);
   const cookieUserId = isValidCookie ? parseSessionUserId(sessionCookie) : null;
   const isRootToken = isValidHeaderToken || (isValidCookie && cookieUserId === null);
   const authUser = isMetricsReader

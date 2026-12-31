@@ -112,7 +112,7 @@ app.use("/api/v1/auth/*", apiBodyLimit);
 app.post("/api/v1/auth/login", async (c) => {
   c.header("Cache-Control", "no-store");
   if (!operatorConfigured) return c.json({ error: "Operator access is not configured" }, 503);
-  const limited = checkAuthRateLimit(c);
+  const limited = await checkAuthRateLimit(c);
   if (limited) return limited;
 
   const body = await c.req.json().catch(() => {
@@ -133,11 +133,11 @@ app.post("/api/v1/auth/login", async (c) => {
   }
 
   if (!sessionValue) {
-    noteAuthFailure(c);
+    await noteAuthFailure(c);
     return c.json({ error: "Invalid credentials" }, 401);
   }
 
-  clearAuthFailures(c);
+  await clearAuthFailures(c);
   const cookie = serializeSessionCookie(sessionValue, SESSION_TTL_SECONDS, isHttpsRequest(c));
   c.header("Set-Cookie", cookie);
   return c.json({ ok: true, redirectTo: "/" });

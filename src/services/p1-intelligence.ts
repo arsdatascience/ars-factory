@@ -1,5 +1,5 @@
 import { pool } from "../db/index.js";
-import { getObservabilityOverview } from "./observability.js";
+import { getObservabilityOverview, normalizeCanonicalSystemSlug } from "./observability.js";
 import { callOpsAgent } from "./ops.js";
 
 export type DoraTier = "Elite" | "High" | "Medium" | "Low";
@@ -97,7 +97,7 @@ export async function syncAndGetDoraScorecard(): Promise<{
            commit_sha = EXCLUDED.commit_sha,
            status = EXCLUDED.status,
            lead_time_seconds = EXCLUDED.lead_time_seconds`,
-        [d.systemSlug, d.environment === "staging" ? "staging" : "production", d.commitSha, d.deploymentUuid, d.status, leadSec, deployedIso]
+        [normalizeCanonicalSystemSlug(d.systemSlug), d.environment === "staging" ? "staging" : "production", d.commitSha, d.deploymentUuid, d.status, leadSec, deployedIso]
       );
     }
   }
@@ -281,7 +281,7 @@ export async function runCnappPostureScan(): Promise<CnappScanSummary> {
       await pool.query(
         `INSERT INTO cnapp_posture_findings (scan_id, system_slug, container_name, control_id, severity, title, remediation, passed)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-        [scanId, f.systemSlug, f.containerName, f.controlId, f.severity, f.title, f.remediation, f.passed]
+        [scanId, normalizeCanonicalSystemSlug(f.systemSlug), f.containerName, f.controlId, f.severity, f.title, f.remediation, f.passed]
       );
     }
   }

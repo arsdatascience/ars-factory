@@ -1,5 +1,5 @@
 import { pool } from "../db/index.js";
-import { getObservabilityOverview } from "./observability.js";
+import { getObservabilityOverview, normalizeCanonicalSystemSlug } from "./observability.js";
 import { dispatchOmnichannelAlert } from "./omnichannel-finops.js";
 
 export type SloSliType = "availability" | "latency_p95" | "error_rate";
@@ -588,7 +588,7 @@ export async function persistEbpfEvents(events: EbpfRuntimeEventRecord[]): Promi
         e.priority.slice(0, 24),
         e.mitreTactic.slice(0, 64),
         e.mitreTechnique.slice(0, 32),
-        e.systemSlug.slice(0, 64),
+        normalizeCanonicalSystemSlug(e.systemSlug),
         e.containerName.slice(0, 160),
         e.processName.slice(0, 160),
         e.userName.slice(0, 64),

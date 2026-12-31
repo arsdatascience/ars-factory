@@ -1,5 +1,5 @@
 import { pool } from "../db/index.js";
-import { getObservabilityOverview } from "./observability.js";
+import { getObservabilityOverview, normalizeCanonicalSystemSlug } from "./observability.js";
 import { callOpsAgent } from "./ops.js";
 import { listIncidents, listServiceSlos } from "./p0-governance.js";
 
@@ -169,7 +169,7 @@ export async function recordRumBeacon(input: {
     `INSERT INTO rum_telemetry_events (system_slug, route_path, lcp_ms, inp_ms, cls_score, js_errors, user_agent)
      VALUES ($1, $2, $3, $4, $5, $6, $7)`,
     [
-      input.systemSlug.slice(0, 64),
+      normalizeCanonicalSystemSlug(input.systemSlug),
       input.routePath.slice(0, 160),
       input.lcpMs ?? null,
       input.inpMs ?? null,

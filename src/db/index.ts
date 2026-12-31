@@ -2,9 +2,9 @@ import pg from "pg";
 import { config } from "../config.js";
 import { logger } from "../logger.js";
 
-export const pool = config.databaseUrl ? new pg.Pool({
-  connectionString: config.databaseUrl,
-  max: 10,
+export const pool = config.databasePoolUrl ? new pg.Pool({
+  connectionString: config.databasePoolUrl,
+  max: config.dbPoolMax,
   connectionTimeoutMillis: 2000,
   statement_timeout: 5000
 }) : undefined;
@@ -12,6 +12,46 @@ export const pool = config.databaseUrl ? new pg.Pool({
 pool?.on("error", (err) => logger.error({ err }, "Idle PostgreSQL connection failed"));
 
 export class DatabaseUnavailable extends Error {}
+
+export interface ScopedTransactionContext {
+  userId?: number | null;
+  systemScopes: string[];
+  enforceRls?: boolean;
+}
+
+/**
+ * Runs a callback inside an explicit PostgreSQL transaction with transaction-local (`is_local = true`)
+ * RLS session variables. Safe for PgBouncer transaction pooling (zero state leaks after COMMIT/ROLLBACK).
+ */
+export async function withScopedTransaction<T>(
+  ctx: ScopedTransactionContext,
+  fn: (client: pg.PoolClient) => Promise<T>
+): Promise<T> {
+  if (!pool) throw new DatabaseUnavailable("DATABASE_URL is required");
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const scopesCsv = ctx.systemScopes
+      .map((s) => s.trim())
+      .filter((s) => s === "*" || /^[a-z0-9-]{2,64}$/.test(s))
+      .join(",");
+    const enforce = (ctx.enforceRls ?? config.enforceRls) ? "on" : "off";
+    await client.query(
+      `SELECT set_config('app.user_id', $1, true),
+              set_config('app.system_scopes', $2, true),
+              set_config('app.enforce_rls', $3, true)`,
+      [ctx.userId ? String(ctx.userId) : "", scopesCsv, enforce]
+    );
+    const result = await fn(client);
+    await client.query("COMMIT");
+    return result;
+  } catch (err) {
+    await client.query("ROLLBACK").catch(() => undefined);
+    throw err;
+  } finally {
+    client.release();
+  }
+}
 
 export async function query<Row extends pg.QueryResultRow>(sql: string, params: unknown[] = []) {
   if (!pool) throw new DatabaseUnavailable("DATABASE_URL is required");

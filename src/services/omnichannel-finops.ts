@@ -1,4 +1,5 @@
 import { pool } from "../db/index.js";
+import { decryptSecret, encryptSecret, isEncryptedSecret } from "./crypto-vault.js";
 import { getObservabilityOverview } from "./observability.js";
 import { transitionIncidentStatus } from "./p0-governance.js";
 
@@ -151,6 +152,7 @@ export async function createOmnichannelChannel(input: {
   if (input.endpointTarget && /^https?:\/\//i.test(input.endpointTarget) && !isSafeExternalWebhookUrl(input.endpointTarget)) {
     throw new Error("URL de webhook insegura (SSRF bloqueado): use HTTPS público.");
   }
+  const encryptedToken = input.secretToken ? encryptSecret(input.secretToken) : "";
   const res = await pool.query(
     `INSERT INTO omnichannel_channels (name, channel_type, endpoint_target, secret_token)
      VALUES ($1, $2, $3, $4)
@@ -160,9 +162,30 @@ export async function createOmnichannelChannel(input: {
        secret_token = CASE WHEN EXCLUDED.secret_token <> '' THEN EXCLUDED.secret_token ELSE omnichannel_channels.secret_token END,
        updated_at = NOW()
      RETURNING id`,
-    [input.name, input.channelType, input.endpointTarget, input.secretToken || ""]
+    [input.name, input.channelType, input.endpointTarget, encryptedToken]
   );
   return Number(res.rows[0].id);
+}
+
+/**
+ * Encrypts any legacy plaintext `secret_token` rows in-place using AES-256-GCM (`crypto-vault.ts`).
+ */
+export async function migratePlaintextChannelSecrets(): Promise<number> {
+  if (!pool) return 0;
+  const res = await pool.query<{ id: number; secret_token: string }>(
+    `SELECT id, secret_token FROM omnichannel_channels WHERE secret_token <> ''`
+  );
+  let migrated = 0;
+  for (const row of res.rows) {
+    if (!isEncryptedSecret(row.secret_token)) {
+      await pool.query(
+        `UPDATE omnichannel_channels SET secret_token = $2, updated_at = NOW() WHERE id = $1`,
+        [row.id, encryptSecret(row.secret_token)]
+      );
+      migrated++;
+    }
+  }
+  return migrated;
 }
 
 export async function createOmnichannelRule(input: {
@@ -268,7 +291,12 @@ export async function dispatchOmnichannelAlert(input: {
   for (const row of rulesRes.rows) {
     const chType = String(row.channel_type);
     const target = String(row.endpoint_target || "");
-    const tok = String(row.secret_token || "");
+    let tok = "";
+    try {
+      tok = decryptSecret(String(row.secret_token || ""));
+    } catch {
+      tok = "";
+    }
     let status: "sent" | "failed" | "dry_run" = input.dryRun ? "dry_run" : "sent";
     let detail = input.dryRun ? "Simulação dry-run registrada" : "Entregue";
 
