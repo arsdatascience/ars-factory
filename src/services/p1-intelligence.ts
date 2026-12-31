@@ -1,6 +1,8 @@
 import { pool } from "../db/index.js";
+import type { BubbleUpRankedItem } from "./bubbleup.js";
 import { getObservabilityOverview, normalizeCanonicalSystemSlug } from "./observability.js";
 import { callOpsAgent } from "./ops.js";
+import { executeIncidentRcaDag, type EvidenceArtifact, type RcaVerdictStatus } from "./rca-dag.js";
 
 export type DoraTier = "Elite" | "High" | "Medium" | "Low";
 
@@ -19,9 +21,14 @@ export interface RcaAnalysisRecord {
   id: number;
   incidentId: number | null;
   systemSlug: string;
+  verdictStatus: RcaVerdictStatus;
   confidenceScore: number;
   probableCause: string;
   correlatedSignals: Array<{ signalType: string; summary: string; severity: string }>;
+  citedEvidenceIds: string[];
+  independentSourcesCount: number;
+  bubbleupRanking: BubbleUpRankedItem[];
+  hypotheses: Array<{ statement: string; confidencePercent: number; verdictStatus: RcaVerdictStatus; citedEvidenceIds: string[] }>;
   recommendation: string;
   analyzedAt: string;
 }
@@ -176,66 +183,82 @@ export async function syncAndGetDoraScorecard(): Promise<{
 
 export async function runCausalRca(): Promise<RcaAnalysisRecord[]> {
   if (!pool) return [];
-  const [incRes, depRes, overview] = await Promise.all([
+  const [incRes, overview] = await Promise.all([
     pool.query(`SELECT id, system_slug, title, severity, source, opened_at FROM incidents WHERE status <> 'resolved' ORDER BY opened_at DESC LIMIT 20`),
-    pool.query(`SELECT system_slug, commit_sha, status, deployed_at FROM dora_deployment_events WHERE deployed_at >= NOW() - INTERVAL '24 hours' ORDER BY deployed_at DESC`),
-    getObservabilityOverview() as Promise<{ platforms?: { probes?: Array<{ system?: string | null; up: boolean; instance: string; httpStatus: number | null }> } }>
+    getObservabilityOverview() as Promise<{ platforms?: { probes?: Array<{ system?: string | null; up: boolean; instance: string; httpStatus: number | null; latencyMs?: number | null }> } }>
   ]);
 
   const allProbes = overview.platforms?.probes || [];
-  const recentDeploysBySys = new Map<string, { commitSha: string; status: string; deployedAt: string }>();
-  for (const d of depRes.rows) {
-    const slug = String(d.system_slug);
-    if (!recentDeploysBySys.has(slug)) {
-      recentDeploysBySys.set(slug, {
-        commitSha: String(d.commit_sha || "").slice(0, 8),
-        status: String(d.status),
-        deployedAt: new Date(String(d.deployed_at)).toISOString()
-      });
-    }
-  }
 
   for (const inc of incRes.rows) {
     const incId = Number(inc.id);
-    const slug = String(inc.system_slug);
-    const downProbes = allProbes.filter((p) => p.system === slug && !p.up);
-    const dep = recentDeploysBySys.get(slug);
-    const signals: Array<{ signalType: string; summary: string; severity: string }> = [];
-    let score = 45;
-    let cause = "Degradação operacional / Indisponibilidade de endpoint";
-    let rec = "Inspecionar logs no Loki e executar runbook padrão de triagem.";
+    const slug = normalizeCanonicalSystemSlug(String(inc.system_slug));
+    const dagOut = await executeIncidentRcaDag({
+      incident: {
+        id: incId,
+        systemSlug: slug,
+        title: String(inc.title || ""),
+        severity: String(inc.severity || "sev2"),
+        source: String(inc.source || "manual"),
+        openedAt: new Date(String(inc.opened_at)).toISOString()
+      },
+      probes: allProbes
+    });
 
-    if (dep) {
-      signals.push({ signalType: "deploy_coolify", summary: `Deploy recente (${dep.commitSha}, status=${dep.status}) em ${dep.deployedAt.slice(0, 16)}`, severity: dep.status === "failed" ? "high" : "medium" });
-      score += dep.status === "failed" ? 30 : 20;
-      cause = "Regressão ou falha pós-deploy recente no Coolify";
-      rec = `Comparar diff do commit ${dep.commitSha} e avaliar rollback imediato no Coolify.`;
-    }
-    if (downProbes.length > 0) {
-      signals.push({ signalType: "probe_down", summary: `${downProbes.length} sonda(s) Blackbox fora: ${downProbes.slice(0, 3).map((p) => p.instance).join(", ")}`, severity: "high" });
-      score += 25;
-      if (!dep) {
-        cause = "Indisponibilidade de endpoint detectada por sonda Blackbox";
-        rec = "Verificar logs no Loki e o estado dos containers do sistema; executar o runbook de triagem.";
-      }
-    }
-
-    const finalScore = Math.min(99, score);
+    const syn = dagOut.synthesis;
     await pool.query(
-      `INSERT INTO aiops_rca_analyses (incident_id, system_slug, confidence_score, probable_cause, correlated_signals, recommendation)
-       VALUES ($1, $2, $3, $4, $5::jsonb, $6)`,
-      [incId, slug, finalScore, cause, JSON.stringify(signals), rec]
+      `INSERT INTO aiops_rca_analyses
+         (incident_id, system_slug, verdict_status, confidence_score, probable_cause, correlated_signals,
+          cited_evidence_ids, independent_sources_count, bubbleup_ranking, hypotheses, recommendation)
+       VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, $8, $9::jsonb, $10::jsonb, $11)`,
+      [
+        incId,
+        slug,
+        syn.verdictStatus,
+        syn.confidencePercent,
+        syn.probableCause.slice(0, 160),
+        JSON.stringify(dagOut.correlatedSignals),
+        JSON.stringify(syn.citedEvidenceIds),
+        syn.independentSourcesCount,
+        JSON.stringify(dagOut.bubbleupRanking),
+        JSON.stringify(syn.hypotheses),
+        syn.recommendation
+      ]
     );
   }
 
   return listRecentRca();
 }
 
+export async function getIncidentEvidenceArtifacts(incidentId: number): Promise<EvidenceArtifact[]> {
+  if (!pool) return [];
+  const res = await pool.query(
+    `SELECT evidence_id, incident_id, system_slug, kind, source_agent, origin_key, summary, payload_hash, raw_reference
+     FROM incident_evidence_artifacts
+     WHERE incident_id = $1
+     ORDER BY created_at ASC`,
+    [incidentId]
+  );
+  return res.rows.map((r: Record<string, unknown>) => ({
+    evidenceId: String(r.evidence_id),
+    incidentId: Number(r.incident_id),
+    systemSlug: String(r.system_slug),
+    kind: r.kind as EvidenceArtifact["kind"],
+    sourceAgent: String(r.source_agent),
+    originKey: String(r.origin_key),
+    summary: String(r.summary),
+    payloadHash: String(r.payload_hash),
+    rawReference: (r.raw_reference as Record<string, unknown>) || {}
+  }));
+}
+
 export async function listRecentRca(limit = 20): Promise<RcaAnalysisRecord[]> {
   if (!pool) return [];
   const res = await pool.query(
     `SELECT DISTINCT ON (COALESCE(incident_id::text, system_slug))
-            id, incident_id, system_slug, confidence_score, probable_cause, correlated_signals, recommendation, analyzed_at
+            id, incident_id, system_slug, verdict_status, confidence_score, probable_cause,
+            correlated_signals, cited_evidence_ids, independent_sources_count, bubbleup_ranking, hypotheses,
+            recommendation, analyzed_at
      FROM aiops_rca_analyses
      ORDER BY COALESCE(incident_id::text, system_slug), analyzed_at DESC
      LIMIT $1`,
@@ -245,9 +268,14 @@ export async function listRecentRca(limit = 20): Promise<RcaAnalysisRecord[]> {
     id: Number(r.id),
     incidentId: r.incident_id !== null ? Number(r.incident_id) : null,
     systemSlug: String(r.system_slug),
+    verdictStatus: (r.verdict_status as RcaVerdictStatus) || "probable",
     confidenceScore: Number(r.confidence_score),
     probableCause: String(r.probable_cause),
     correlatedSignals: Array.isArray(r.correlated_signals) ? r.correlated_signals : [],
+    citedEvidenceIds: Array.isArray(r.cited_evidence_ids) ? (r.cited_evidence_ids as string[]) : [],
+    independentSourcesCount: Number(r.independent_sources_count || 0),
+    bubbleupRanking: Array.isArray(r.bubbleup_ranking) ? (r.bubbleup_ranking as BubbleUpRankedItem[]) : [],
+    hypotheses: Array.isArray(r.hypotheses) ? r.hypotheses : [],
     recommendation: String(r.recommendation),
     analyzedAt: new Date(String(r.analyzed_at)).toISOString()
   }));

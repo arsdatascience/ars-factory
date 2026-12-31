@@ -31,6 +31,16 @@ export function renderP1IntelSectionHtml(): string {
         </div>
         <div id="p1-cnapp-table" class="overflow-x-auto max-h-96 overflow-y-auto"></div>
       </div>
+      <div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
+        <div class="glass-card rounded-2xl p-4 space-y-3">
+          <h3 class="text-sm font-bold text-foreground flex items-center gap-2"><i class="fa-solid fa-coins text-emerald-500"></i> <span data-en="LLM Token Budget Ledger (Egress + Scrubber Active)">Ledger de Orçamento LLM (Egress + Scrubber Ativo)</span></h3>
+          <div id="p1-llm-budgets" class="overflow-x-auto max-h-72 overflow-y-auto"></div>
+        </div>
+        <div class="glass-card rounded-2xl p-4 space-y-3">
+          <h3 class="text-sm font-bold text-foreground flex items-center gap-2"><i class="fa-solid fa-vector-square text-clinical-500"></i> <span data-en="GenAI Quality & Qdrant Semantic Drift">Qualidade GenAI &amp; Drift Semântico Qdrant</span></h3>
+          <div id="p1-genai-drift" class="space-y-2 max-h-72 overflow-y-auto"></div>
+        </div>
+      </div>
     </section>`;
 }
 
@@ -80,10 +90,40 @@ export const P1_INTEL_CLIENT_SCRIPT = `
 
       byId('p1-rca-list').replaceChildren(...(rcas.length
         ? rcas.map((r) => {
-            const box = el('div', 'p-2.5 rounded-xl bg-muted/35 border border-border/80 space-y-1 text-xs');
-            const top = el('div', 'flex items-center justify-between gap-2');
-            top.append(el('span', 'font-mono font-bold text-foreground', r.systemSlug + (r.incidentId ? ' (INC #' + r.incidentId + ')' : '')), el('span', 'px-1.5 py-0.5 rounded bg-clinical-500/15 text-clinical-500 font-mono text-[10px] font-bold', r.confidenceScore + '% confiança'));
+            const box = el('div', 'p-2.5 rounded-xl bg-muted/35 border border-border/80 space-y-1.5 text-xs');
+            const top = el('div', 'flex flex-wrap items-center justify-between gap-2');
+            const vStatus = r.verdictStatus || (r.confidenceScore >= 85 ? 'confirmed' : r.confidenceScore > 0 ? 'probable' : 'inconclusive');
+            const vBadgeCls = vStatus === 'confirmed'
+              ? 'bg-emerald-500/15 text-emerald-400'
+              : vStatus === 'inconclusive'
+              ? 'bg-amber-500/15 text-amber-400'
+              : 'bg-clinical-500/15 text-clinical-500';
+            const vLabel = vStatus === 'confirmed'
+              ? t('CONFIRMADO · ', 'CONFIRMED · ') + r.confidenceScore + '%'
+              : vStatus === 'inconclusive'
+              ? t('INCONCLUSIVO (0 provas ativas)', 'INCONCLUSIVE (0 active proofs)')
+              : t('PROVÁVEL · ', 'PROBABLE · ') + r.confidenceScore + '%';
+            top.append(
+              el('span', 'font-mono font-bold text-foreground', r.systemSlug + (r.incidentId ? ' (INC #' + r.incidentId + ')' : '')),
+              el('span', 'px-1.5 py-0.5 rounded font-mono text-[10px] font-bold ' + vBadgeCls, vLabel)
+            );
             box.append(top, el('p', 'font-semibold text-foreground', r.probableCause), el('p', 'text-[11px] text-muted-foreground', r.recommendation));
+
+            const cited = Array.isArray(r.citedEvidenceIds) ? r.citedEvidenceIds : [];
+            if (cited.length) {
+              const evLine = el('div', 'text-[10px] font-mono text-muted-foreground flex flex-wrap items-center gap-1 pt-0.5');
+              evLine.append(el('span', 'font-semibold text-foreground', (r.independentSourcesCount || cited.length) + t(' fonte(s) independente(s):', ' independent source(s):')));
+              for (const cid of cited.slice(0, 4)) {
+                evLine.append(el('span', 'px-1 py-0.5 rounded bg-background border border-border', String(cid).slice(0, 8)));
+              }
+              box.append(evLine);
+            }
+
+            const bup = Array.isArray(r.bubbleupRanking) ? r.bubbleupRanking : [];
+            if (bup.length) {
+              const b0 = bup[0];
+              box.append(el('div', 'text-[10px] font-mono text-emerald-400', 'BubbleUp: ' + b0.dimension + '=' + b0.value + ' · lift ' + b0.lift + 'x (q=' + b0.qValue + ')'));
+            }
             return box;
           })
         : [el('p', 'text-xs text-muted-foreground py-3 text-center', t('Clique em "Executar RCA Causal" para correlacionar incidentes ativos.', 'Click "Run Causal RCA" to correlate active incidents.'))]));
@@ -113,6 +153,56 @@ export const P1_INTEL_CLIENT_SCRIPT = `
         }
         tbl.append(thead, tbody);
         byId('p1-cnapp-table').replaceChildren(tbl);
+      }
+
+      const genai = data.genaiGovernance || {};
+      const budgets = Array.isArray(genai.budgets) ? genai.budgets : [];
+      const drifts = Array.isArray(genai.driftEvaluations) ? genai.driftEvaluations : [];
+
+      if (byId('p1-llm-budgets')) {
+        if (!budgets.length) {
+          byId('p1-llm-budgets').replaceChildren(el('p', 'text-xs text-muted-foreground py-2', t('Ledger de orçamento inicializado (0 consumos registrados).', 'Budget ledger initialized (0 consumptions recorded).')));
+        } else {
+          const bTbl = el('table', 'w-full text-left border-collapse text-[11px]');
+          const bHead = el('thead', 'sticky top-0 bg-card border-b border-border text-muted-foreground uppercase text-[10px]');
+          const bHr = el('tr', '');
+          for (const h of [t('Sistema', 'System'), t('Reservado', 'Reserved'), t('Consumido', 'Consumed'), t('Teto Tokens', 'Token Limit'), 'USD']) bHr.append(el('th', 'py-1.5 px-2 font-semibold', h));
+          bHead.append(bHr);
+          const bBody = el('tbody', 'divide-y divide-border/60');
+          for (const b of budgets.slice(0, 15)) {
+            const tr = el('tr', 'hover:bg-muted/35');
+            tr.append(
+              el('td', 'py-1.5 px-2 font-mono font-semibold text-foreground', b.systemSlug),
+              el('td', 'py-1.5 px-2 font-mono text-amber-400', String(b.tokensReserved)),
+              el('td', 'py-1.5 px-2 font-mono text-foreground', String(b.tokensConsumed)),
+              el('td', 'py-1.5 px-2 font-mono text-muted-foreground', String(b.tokenLimit)),
+              el('td', 'py-1.5 px-2 font-mono', '$' + Number(b.usdConsumed || 0).toFixed(4) + ' / $' + Number(b.usdLimit || 0).toFixed(2))
+            );
+            bBody.append(tr);
+          }
+          bTbl.append(bHead, bBody);
+          byId('p1-llm-budgets').replaceChildren(bTbl);
+        }
+      }
+
+      if (byId('p1-genai-drift')) {
+        byId('p1-genai-drift').replaceChildren(...(drifts.length
+          ? drifts.map((d) => {
+              const box = el('div', 'p-2.5 rounded-xl bg-muted/35 border border-border/80 space-y-1 text-xs');
+              const top = el('div', 'flex items-center justify-between gap-2');
+              const clsColor = d.classification === 'healthy'
+                ? 'bg-emerald-500/15 text-emerald-400'
+                : d.classification === 'incompatible_baseline' || d.classification === 'insufficient_samples'
+                ? 'bg-amber-500/15 text-amber-400'
+                : 'bg-rose-500/15 text-rose-400';
+              top.append(
+                el('span', 'font-mono font-bold text-foreground', d.systemSlug + ' · ' + d.collectionName + ' (' + d.vectorDim + 'd)'),
+                el('span', 'px-1.5 py-0.5 rounded font-mono text-[10px] font-bold ' + clsColor, d.classification.toUpperCase())
+              );
+              box.append(top, el('p', 'text-[11px] font-mono text-muted-foreground', d.embeddingModel + ' · ' + d.detail));
+              return box;
+            })
+          : [el('p', 'text-xs text-muted-foreground py-3 text-center', t('Nenhuma anomalia de drift vetorial Qdrant ou queda de eval registrada.', 'No Qdrant vector drift anomaly or eval drop recorded.'))]));
       }
     }
 
