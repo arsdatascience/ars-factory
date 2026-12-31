@@ -31,8 +31,9 @@ ENV NODE_ENV=production \
     PORT=4001 \
     HOST=0.0.0.0
 
-# Upgrade Debian Bookworm security packages and install curl for Coolify/Docker healthcheck
-RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
+# Upgrade Debian Bookworm security packages, install curl for Coolify healthcheck, and strip unused npm/corepack CLI from production runtime
+RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends curl \
+    && rm -rf /var/lib/apt/lists/* /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
 
 # Copy production node_modules and compiled code
 COPY --from=builder /app/package.json ./
@@ -47,5 +48,5 @@ EXPOSE 4001
 HEALTHCHECK --interval=5s --timeout=5s --start-period=5s --retries=10 \
   CMD curl -f http://localhost:4001/health || exit 1
 
-CMD ["sh", "-c", "if [ \"$FACTORY_RUN_MIGRATIONS\" = true ]; then npm run migrate || exit $?; fi; exec node dist/index.js"]
+CMD ["sh", "-c", "if [ \"$FACTORY_RUN_MIGRATIONS\" = true ]; then node dist/db/migrate.js || exit $?; fi; exec node dist/index.js"]
 
