@@ -27,7 +27,7 @@ export function encryptSecret(plaintext: string, overrideKeyMaterial?: string): 
 
   const key = resolveVaultKey(overrideKeyMaterial);
   const iv = randomBytes(12);
-  const cipher = createCipheriv("aes-256-gcm", key, iv);
+  const cipher = createCipheriv("aes-256-gcm", key, iv, { authTagLength: 16 });
   const encrypted = Buffer.concat([cipher.update(plaintext, "utf8"), cipher.final()]);
   const tag = cipher.getAuthTag();
 
@@ -56,7 +56,7 @@ export function decryptSecret(stored: string, overrideKeyMaterial?: string): str
   }
 
   const key = resolveVaultKey(overrideKeyMaterial);
-  const decipher = createDecipheriv("aes-256-gcm", key, iv);
+  const decipher = createDecipheriv("aes-256-gcm", key, iv, { authTagLength: 16 });
   decipher.setAuthTag(tag);
   const decrypted = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
   return decrypted.toString("utf8");
