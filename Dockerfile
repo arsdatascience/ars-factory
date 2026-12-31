@@ -31,8 +31,8 @@ ENV NODE_ENV=production \
     PORT=4001 \
     HOST=0.0.0.0
 
-# Install curl for Docker healthcheck
-RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
+# Upgrade Debian Bookworm security packages and install curl for Coolify/Docker healthcheck
+RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
 
 # Copy production node_modules and compiled code
 COPY --from=builder /app/package.json ./

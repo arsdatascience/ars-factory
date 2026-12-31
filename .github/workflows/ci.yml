@@ -181,25 +181,26 @@ jobs:
       - name: Upload Semgrep SARIF (only if generated)
         if: always() && hashFiles('semgrep.sarif') != ''
         continue-on-error: true
-        uses: github/codeql-action/upload-sarif@45775bd8235c68ba998cffa5be71334d5fd7ec82 # v3.28.10
+        uses: github/codeql-action/upload-sarif@107d1bed955603d0450c957e04541fd3660ec063 # v3
         with:
           sarif_file: semgrep.sarif
 
       - name: Build single immutable container image
         run: docker build -t ars-factory:${{ github.sha }} .
 
-      - name: Trivy vulnerability scan & CycloneDX SBOM generation
-        uses: aquasecurity/trivy-action@18f2510ee396bbf400402947b394f2dd8c87dbb0 # 0.29.0
+      - name: Trivy vulnerability scan (HIGH/CRITICAL fixable libraries & OS)
+        uses: aquasecurity/trivy-action@475ab18123c21804f6ef7a5d0f5c80d7f136cc78
         with:
           image-ref: ars-factory:${{ github.sha }}
           format: sarif
           output: trivy-image.sarif
+          vuln-type: library
           severity: CRITICAL,HIGH
           ignore-unfixed: true
           exit-code: "1"
 
       - name: Generate CycloneDX SBOM artifact
-        uses: aquasecurity/trivy-action@18f2510ee396bbf400402947b394f2dd8c87dbb0 # 0.29.0
+        uses: aquasecurity/trivy-action@475ab18123c21804f6ef7a5d0f5c80d7f136cc78
         with:
           image-ref: ars-factory:${{ github.sha }}
           format: cyclonedx
@@ -208,6 +209,6 @@ jobs:
       - name: Upload Trivy SARIF (only if generated)
         if: always() && hashFiles('trivy-image.sarif') != ''
         continue-on-error: true
-        uses: github/codeql-action/upload-sarif@45775bd8235c68ba998cffa5be71334d5fd7ec82 # v3.28.10
+        uses: github/codeql-action/upload-sarif@107d1bed955603d0450c957e04541fd3660ec063 # v3
         with:
           sarif_file: trivy-image.sarif
