@@ -1,6 +1,11 @@
 import { Hono } from "hono";
-import { requirePermission } from "../auth.js";
+import { requirePermission, type AuthUser } from "../auth.js";
+import { pool, withScopedTransaction } from "../db/index.js";
 import { computeBubbleUpRanking, type DimensionObservation } from "../services/bubbleup.js";
+import {
+  listColdArchiveManifests,
+  runAutomatedColdArchivalCycle
+} from "../services/cold-archiver.js";
 import {
   evaluateRagCohortDrift,
   listRecentGenAiDriftAndBudgets,
@@ -15,6 +20,7 @@ import {
   runCnappPostureScan,
   syncAndGetDoraScorecard
 } from "../services/p1-intelligence.js";
+import { compileTelemetryQueryPlan, type TelemetryQueryPlanInput } from "../services/query-guard.js";
 
 export const p1Routes = new Hono();
 
@@ -96,4 +102,62 @@ p1Routes.post("/api/v1/p1/bubbleup/analyze", requirePermission("aiops:read"), as
 p1Routes.post("/api/v1/p1/cnapp/scan", requirePermission("cnapp:manage"), async (c) => {
   const scan = await runCnappPostureScan();
   return c.json({ ok: true, scan });
+});
+
+p1Routes.post("/api/v1/p1/query-plan/compile", requirePermission("aiops:read"), async (c) => {
+  const body = (await c.req.json().catch(() => null)) as Partial<TelemetryQueryPlanInput> | null;
+  if (!body) return c.json({ error: "Invalid JSON body" }, 400);
+  try {
+    const plan = compileTelemetryQueryPlan({
+      systemSlug: String(body.systemSlug || ""),
+      environment: body.environment === "staging" ? "staging" : "production",
+      metric: String(body.metric || ""),
+      dimensions: Array.isArray(body.dimensions) ? body.dimensions.map(String) : [],
+      windowStartIso: String(body.windowStartIso || ""),
+      windowEndIso: String(body.windowEndIso || ""),
+      maxRows: typeof body.maxRows === "number" ? body.maxRows : undefined,
+      maxBytes: typeof body.maxBytes === "number" ? body.maxBytes : undefined,
+      timeoutMs: typeof body.timeoutMs === "number" ? body.timeoutMs : undefined
+    });
+    return c.json({ ok: true, plan });
+  } catch (err) {
+    return c.json({ error: err instanceof Error ? err.message : "Invalid query plan" }, 400);
+  }
+});
+
+p1Routes.get("/api/v1/p1/cold-archive/manifests", requirePermission("aiops:read"), async (c) => {
+  const manifests = await listColdArchiveManifests(30);
+  return c.json({ count: manifests.length, manifests });
+});
+
+p1Routes.post("/api/v1/p1/cold-archive/run", requirePermission("disk:prune"), async (c) => {
+  const result = await runAutomatedColdArchivalCycle();
+  return c.json({ ok: true, ...result });
+});
+
+p1Routes.get("/api/v1/p1/scoped-incidents", requirePermission("aiops:read"), async (c) => {
+  if (!pool) return c.json({ available: false, incidents: [] });
+  const user = c.get("authUser" as never) as AuthUser | undefined;
+  let scopes: string[] = [];
+  if (user?.isRootToken || user?.permissions.has("*")) {
+    scopes = ["*"];
+  } else if (user?.id) {
+    const sRes = await pool.query<{ system_slug: string }>(
+      `SELECT system_slug FROM user_system_scopes WHERE user_id = $1`,
+      [user.id]
+    );
+    scopes = sRes.rows.map((r) => r.system_slug);
+  }
+  const rows = await withScopedTransaction(
+    { userId: user?.id ?? null, systemScopes: scopes, enforceRls: true },
+    async (client) => {
+      const r = await client.query(
+        `SELECT id, incident_key, system_slug, severity, status, title, opened_at
+         FROM incidents
+         ORDER BY opened_at DESC LIMIT 40`
+      );
+      return r.rows;
+    }
+  );
+  return c.json({ available: true, scopes, incidents: rows });
 });

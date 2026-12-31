@@ -1,9 +1,19 @@
 import { createHash } from "node:crypto";
+import { z } from "zod";
 import { pool } from "../db/index.js";
 import { computeBubbleUpRanking, type BubbleUpRankedItem, type DimensionObservation } from "./bubbleup.js";
+import { getSystemEgressPolicy, ReadOnlyMcpRegistry } from "./egress-mcp-guard.js";
+import { MultiProviderModelRouter } from "./model-router.js";
 import { normalizeCanonicalSystemSlug } from "./observability.js";
 import { scrubText } from "./privacy-scrubber.js";
 import { hashPayload } from "./query-guard.js";
+
+const LlmClaimSynthesisSchema = z.object({
+  statement: z.string().min(10).max(160),
+  confidence: z.number().min(0).max(1),
+  cited_evidence_ids: z.array(z.string().min(8)).min(1),
+  recommendation: z.string().min(10).max(400)
+});
 
 export type EvidenceKind =
   | "prometheus_probe"
@@ -418,6 +428,38 @@ export async function executeIncidentRcaDag(input: {
             rawReference: { commitSha: latestDep.commit_sha, changedFiles: changedFiles.slice(0, 25) }
           });
           stepArts.push(evDiff);
+        } else if (/^[0-9a-f]{7,40}$/i.test(String(latestDep.commit_sha || ""))) {
+          // Attempt read-only MCP GitHub diff lookup for authorized system repository (E12 / core_agents.py)
+          const repoRes = await pool.query<{ repo_full_name: string }>(
+            `SELECT repo_full_name FROM git_repositories WHERE system_slug = $1 ORDER BY id ASC LIMIT 1`,
+            [slug]
+          );
+          const repoFullName = repoRes.rows[0]?.repo_full_name;
+          if (repoFullName) {
+            try {
+              const mcp = new ReadOnlyMcpRegistry({ allowedRepos: [repoFullName] });
+              const diffRes = await mcp.invoke({
+                toolName: "github.get_commit_diff",
+                rawArgs: { repo_url: `https://github.com/${repoFullName}`, commit_sha: latestDep.commit_sha },
+                systemSlug: slug,
+                incidentId: String(incId)
+              });
+              const files = Array.isArray(diffRes.payload.files) ? diffRes.payload.files : [];
+              stepArts.push(
+                buildEvidenceArtifact({
+                  incidentId: incId,
+                  systemSlug: slug,
+                  kind: "git_diff",
+                  sourceAgent: "code_agent",
+                  originKey: `git:mcp_diff:${slug}:${shortSha}`,
+                  summary: `MCP GitHub diff read-only (${repoFullName}@${shortSha}): ${files.length} arquivo(s) inspecionado(s)`,
+                  rawReference: { repository: repoFullName, commitSha: latestDep.commit_sha, outputHash: diffRes.outputHash }
+                })
+              );
+            } catch {
+              // Offline / rate-limited / private repo without token: proceed deterministically without failing DAG
+            }
+          }
         }
 
         // Pre- vs Post-deploy SLO failure rate BubbleUp comparison
@@ -604,6 +646,68 @@ export async function executeIncidentRcaDag(input: {
       requiresDeployConfirmation: true,
       recommendation: "Conferir se a oscilação ocorreu apenas durante o rollover do container no deploy e encerrar incidente caso estável."
     });
+  }
+
+  // STEP 4: Optional Multi-Provider Model Router Synthesis (with Egress Guard + Privacy Scrubber + Transactional Budget Ledger)
+  if (artifacts.length > 0 && !completedSteps.has("llm_causal_synthesis")) {
+    try {
+      const egressPolicy = await getSystemEgressPolicy(slug);
+      const router = new MultiProviderModelRouter();
+      const llmResp = await router.completeStructured({
+        idempotencyPrefix: `rca-inc-${incId}-${artifacts.length}`,
+        scopeKey: `system:${slug}`,
+        systemSlug: slug,
+        incidentId: incId,
+        egressPolicy,
+        tier: artifacts.length >= 2 ? "tier_2_reasoning" : "tier_1_fast",
+        systemPrompt:
+          "Você é um engenheiro Staff SRE analisando a causa raiz de um incidente em produção. " +
+          "Sintetize a causa mais provável em português citando EXCLUSIVAMENTE IDs reais presentes em available_evidence_ids.",
+        untrustedUserPayload: {
+          incident_title: input.incident.title,
+          system_slug: slug,
+          available_evidence_ids: artifacts.map((a) => a.evidenceId),
+          evidence_facts: artifacts.map((a) => ({
+            evidence_id: a.evidenceId,
+            kind: a.kind,
+            summary: a.summary
+          }))
+        },
+        responseSchema: LlmClaimSynthesisSchema,
+        schemaDescriptionJson:
+          '{"type":"object","required":["statement","confidence","cited_evidence_ids","recommendation"],"properties":{"statement":{"type":"string"},"confidence":{"type":"number"},"cited_evidence_ids":{"type":"array","items":{"type":"string"}},"recommendation":{"type":"string"}}}',
+        maxOutputTokens: 450,
+        allowDegradedFallback: true
+      });
+
+      if (!llmResp.degradedMode && llmResp.parsed) {
+        const llmClaim: CandidateCausalClaim = {
+          statement: llmResp.parsed.statement,
+          rawConfidence: llmResp.parsed.confidence,
+          citedEvidenceIds: llmResp.parsed.cited_evidence_ids,
+          requiresDeployConfirmation: /deploy|commit|release|rollback/i.test(llmResp.parsed.statement),
+          recommendation: llmResp.parsed.recommendation
+        };
+        // Validate strictly against EvidenceValidator before accepting; any hallucinated ID is rejected cleanly!
+        validateAndCalibrateClaims(incId, artifacts, [llmClaim]);
+        candidateClaims.unshift(llmClaim);
+        if (pool) {
+          await pool.query(
+            `INSERT INTO incident_dag_checkpoints (incident_id, step_name, status, evidence_ids, output_hash, tokens_used)
+             VALUES ($1, 'llm_causal_synthesis', 'completed', $2::jsonb, $3, $4)
+             ON CONFLICT (incident_id, step_name) DO UPDATE SET tokens_used = EXCLUDED.tokens_used, completed_at = NOW()`,
+            [
+              incId,
+              JSON.stringify(llmClaim.citedEvidenceIds),
+              hashPayload(llmClaim),
+              llmResp.totalTokens
+            ]
+          );
+        }
+      }
+    } catch {
+      // Never block deterministic RCA if LLM budget is exhausted or model hallucinates an invalid citation
+    }
   }
 
   const synthesis = validateAndCalibrateClaims(

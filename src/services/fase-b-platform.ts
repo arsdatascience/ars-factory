@@ -2,6 +2,7 @@ import { pool } from "../db/index.js";
 import { getObservabilityOverview, normalizeCanonicalSystemSlug } from "./observability.js";
 import { callOpsAgent } from "./ops.js";
 import { listIncidents, listServiceSlos } from "./p0-governance.js";
+import { scrubText } from "./privacy-scrubber.js";
 
 export interface SelfHealingPolicyRecord {
   id: number;
@@ -170,12 +171,12 @@ export async function recordRumBeacon(input: {
      VALUES ($1, $2, $3, $4, $5, $6, $7)`,
     [
       normalizeCanonicalSystemSlug(input.systemSlug),
-      input.routePath.slice(0, 160),
+      scrubText(input.routePath).slice(0, 160),
       input.lcpMs ?? null,
       input.inpMs ?? null,
       input.clsScore ?? null,
       Math.max(0, Number(input.jsErrors || 0)),
-      (input.userAgent || "").slice(0, 160)
+      scrubText(input.userAgent || "").slice(0, 160)
     ]
   );
 }

@@ -4,6 +4,7 @@ import { app } from "./app.js";
 import { config, operatorConfigured } from "./config.js";
 import { databaseReady, pool } from "./db/index.js";
 import { logger } from "./logger.js";
+import { runAutomatedColdArchivalCycle } from "./services/cold-archiver.js";
 import { runSelfHealingCycle } from "./services/fase-b-platform.js";
 import { syncGitRepositoriesFromCoolifyAndGithub } from "./services/git-team-sync.js";
 import { simulateNextJob } from "./services/jobs.js";
@@ -83,6 +84,10 @@ async function runUnifiedScheduler() {
             await syncCachedCveFindingsToDb().catch((err) => logger.warn({ err }, "CVE DB sync failed"));
             await checkAndAlertFinOpsBudgets().catch((err) => logger.warn({ err }, "FinOps budget check failed"));
             await warmupAllStackInventories().catch((err) => logger.warn({ err }, "Stack inventory warmup failed"));
+          }
+          // Every 6 hours: verified Cold Archive cycle to Cloudflare R2
+          if (tick % 72 === 0) {
+            await runAutomatedColdArchivalCycle().catch((err) => logger.warn({ err }, "Cold archiver cycle failed"));
           }
           tick++;
         }

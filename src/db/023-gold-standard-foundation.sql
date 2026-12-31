@@ -127,7 +127,7 @@ BEGIN
       ('system_dependencies', 'target_system', 'fk_sys_dep_target_system')
     ) AS t(tbl, col, cname)
   LOOP
-    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = rec.cname) THEN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = rec.cname AND connamespace = current_schema()::regnamespace) THEN
       EXECUTE format(
         'ALTER TABLE %I ADD CONSTRAINT %I FOREIGN KEY (%I) REFERENCES systems(slug) ON UPDATE CASCADE ON DELETE RESTRICT',
         rec.tbl, rec.cname, rec.col
@@ -135,7 +135,7 @@ BEGIN
     END IF;
   END LOOP;
 
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_user_system_scopes_slug') THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_user_system_scopes_slug' AND connamespace = current_schema()::regnamespace) THEN
     ALTER TABLE user_system_scopes
       ADD CONSTRAINT chk_user_system_scopes_slug CHECK (system_slug = '*' OR system_slug ~ '^[a-z0-9-]{2,64}$');
   END IF;
@@ -233,7 +233,7 @@ BEGIN
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', tbl);
     EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', tbl);
     IF NOT EXISTS (
-      SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = tbl AND policyname = 'rls_system_scope_isolation'
+      SELECT 1 FROM pg_policies WHERE schemaname = current_schema() AND tablename = tbl AND policyname = 'rls_system_scope_isolation'
     ) THEN
       EXECUTE format(
         'CREATE POLICY rls_system_scope_isolation ON %I FOR ALL USING (app_scope_allows(system_slug)) WITH CHECK (app_scope_allows(system_slug))',
@@ -248,11 +248,11 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'factory_app') THEN
     CREATE ROLE factory_app NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
   END IF;
-  GRANT USAGE ON SCHEMA public TO factory_app;
-  GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO factory_app;
-  GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO factory_app;
-  ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO factory_app;
-  ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO factory_app;
+  EXECUTE format('GRANT USAGE ON SCHEMA %I TO factory_app', current_schema());
+  EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA %I TO factory_app', current_schema());
+  EXECUTE format('GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA %I TO factory_app', current_schema());
+  EXECUTE format('ALTER DEFAULT PRIVILEGES IN SCHEMA %I GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO factory_app', current_schema());
+  EXECUTE format('ALTER DEFAULT PRIVILEGES IN SCHEMA %I GRANT USAGE, SELECT ON SEQUENCES TO factory_app', current_schema());
 EXCEPTION
   WHEN insufficient_privilege OR duplicate_object THEN
     NULL;

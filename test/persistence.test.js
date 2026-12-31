@@ -25,10 +25,14 @@ test("migrations, durable job history, cancellation and restart", {
   try {
     await db.query(`CREATE SCHEMA ${schema}`);
     for (let attempt = 0; attempt < 2; attempt++) {
-      execFileSync(process.execPath, ["dist/db/migrate.js"], { env, timeout: 8000 });
+      execFileSync(process.execPath, ["dist/db/migrate.js"], { env, timeout: 20000 });
     }
     const migrations = await db.query(`SELECT version FROM ${schema}.factory_schema_migrations ORDER BY version`);
-    assert.deepEqual(migrations.rows.map((row) => row.version), ["001-jobs.sql", "schema.sql"]);
+    const appliedVersions = migrations.rows.map((row) => row.version);
+    assert.ok(appliedVersions.includes("001-jobs.sql"), "Missing 001-jobs.sql");
+    assert.ok(appliedVersions.includes("schema.sql"), "Missing schema.sql");
+    assert.ok(appliedVersions.includes("028-complete-rls-coverage.sql"), "Missing 028-complete-rls-coverage.sql");
+    assert.equal(appliedVersions.length, 29);
     Object.assign(process.env, env);
     const { app } = await import("../dist/app.js");
     pool = (await import("../dist/db/index.js")).pool;

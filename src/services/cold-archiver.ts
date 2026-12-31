@@ -450,3 +450,130 @@ export async function readVerifiedColdArchiveRows(input: {
     .map((line) => JSON.parse(line) as { id: string; system_slug: string; timestamp: string; payload: Record<string, unknown> })
     .filter((row) => row.system_slug === targetSlug);
 }
+
+export async function listColdArchiveManifests(limit = 30): Promise<ColdArchiveManifest[]> {
+  if (!pool) return [];
+  const res = await pool.query(
+    `SELECT manifest_key, source_table, system_slug, window_start, window_end, row_count, id_list_sha256,
+            raw_byte_size, gzip_byte_size, payload_sha256, storage_backend, object_key, status
+     FROM cold_archive_manifests
+     ORDER BY created_at DESC
+     LIMIT $1`,
+    [Math.max(1, Math.min(100, limit))]
+  );
+  return res.rows.map((r: Record<string, unknown>) => ({
+    manifestKey: String(r.manifest_key),
+    sourceTable: r.source_table as ArchivableTable,
+    systemSlug: String(r.system_slug),
+    windowStartIso: new Date(String(r.window_start)).toISOString(),
+    windowEndIso: new Date(String(r.window_end)).toISOString(),
+    rowCount: Number(r.row_count),
+    idListSha256: String(r.id_list_sha256),
+    rawByteSize: Number(r.raw_byte_size),
+    gzipByteSize: Number(r.gzip_byte_size),
+    payloadSha256: String(r.payload_sha256),
+    storageBackend: r.storage_backend as "r2_s3" | "memory_verified",
+    objectKey: String(r.object_key),
+    status: r.status as ColdArchiveManifest["status"]
+  }));
+}
+
+/**
+ * Automated retention & verified cold archival job for closed historical telemetry windows (> 30 days old).
+ * Uses Cloudflare R2 (`R2_ENDPOINT_URL`, `R2_COLD_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`) when configured,
+ * or executes a non-destructive `memory_verified` validation pass (`dryRun` = zero local deletes) when R2 env vars are absent.
+ */
+export async function runAutomatedColdArchivalCycle(opts?: {
+  retentionDays?: number;
+  allowPurge?: boolean;
+}): Promise<{ r2Configured: boolean; windowsChecked: number; rowsArchived: number; rowsPurged: number }> {
+  if (!pool) return { r2Configured: false, windowsChecked: 0, rowsArchived: 0, rowsPurged: 0 };
+
+  const r2Endpoint = (process.env.R2_ENDPOINT_URL || "").trim();
+  const r2Bucket = (process.env.R2_COLD_BUCKET || "").trim();
+  const r2Key = (process.env.R2_ACCESS_KEY_ID || "").trim();
+  const r2Secret = (process.env.R2_SECRET_ACCESS_KEY || "").trim();
+  const r2Configured = Boolean(r2Endpoint && r2Bucket && r2Key && r2Secret);
+
+  const storage: ColdStorageBackend = r2Configured
+    ? new CloudflareR2StorageBackend({
+        endpointUrl: r2Endpoint,
+        bucket: r2Bucket,
+        accessKeyId: r2Key,
+        secretAccessKey: r2Secret
+      })
+    : new InMemoryColdStorageBackend();
+
+  const retentionDays = Math.max(7, Math.min(365, opts?.retentionDays ?? 30));
+  const windowEndMs = Date.now() - retentionDays * 24 * 3600 * 1000;
+  const windowStartMs = windowEndMs - 7 * 24 * 3600 * 1000;
+  const windowStartIso = new Date(windowStartMs).toISOString();
+  const windowEndIso = new Date(windowEndMs).toISOString();
+
+  const oldRes = await pool.query<{
+    id: string;
+    system_slug: string;
+    recorded_at: string;
+    route_path: string;
+    lcp_ms: number | null;
+    js_errors: number;
+  }>(
+    `SELECT id::text, system_slug, recorded_at, route_path, lcp_ms, js_errors
+     FROM rum_telemetry_events
+     WHERE recorded_at >= $1::timestamptz AND recorded_at < $2::timestamptz
+     ORDER BY id ASC
+     LIMIT 2000`,
+    [windowStartIso, windowEndIso]
+  );
+
+  if (!oldRes.rowCount) {
+    return { r2Configured, windowsChecked: 1, rowsArchived: 0, rowsPurged: 0 };
+  }
+
+  const bySystem = new Map<string, ArchiveRecordRow[]>();
+  for (const r of oldRes.rows) {
+    const slug = normalizeCanonicalSystemSlug(r.system_slug);
+    const arr = bySystem.get(slug) || [];
+    arr.push({
+      id: r.id,
+      system_slug: slug,
+      timestampIso: new Date(String(r.recorded_at)).toISOString(),
+      payload: { routePath: r.route_path, lcpMs: r.lcp_ms, jsErrors: r.js_errors }
+    });
+    bySystem.set(slug, arr);
+  }
+
+  let rowsArchived = 0;
+  let rowsPurged = 0;
+  // Never purge local DB rows unless real R2 persistence is configured AND `allowPurge !== false`
+  const canPurge = r2Configured && opts?.allowPurge !== false;
+
+  for (const [slug, rows] of bySystem.entries()) {
+    const out = await archiveAndVerifyWindow({
+      sourceTable: "rum_telemetry_events",
+      systemSlug: slug,
+      windowStartIso,
+      windowEndIso,
+      rows,
+      storage,
+      purgeVerifiedIds: canPurge
+        ? async (verifiedIds) => {
+            const del = await pool!.query(
+              `DELETE FROM rum_telemetry_events WHERE system_slug = $1 AND id = ANY($2::bigint[])`,
+              [slug, verifiedIds]
+            );
+            return del.rowCount || 0;
+          }
+        : undefined
+    });
+    rowsArchived += out.manifest.rowCount;
+    rowsPurged += out.purgedCount;
+  }
+
+  return {
+    r2Configured,
+    windowsChecked: bySystem.size,
+    rowsArchived,
+    rowsPurged
+  };
+}

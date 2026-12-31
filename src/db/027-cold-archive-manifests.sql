@@ -37,7 +37,7 @@ BEGIN
   ALTER TABLE cold_archive_manifests FORCE ROW LEVEL SECURITY;
   IF NOT EXISTS (
     SELECT 1 FROM pg_policies
-    WHERE schemaname = 'public' AND tablename = 'cold_archive_manifests' AND policyname = 'rls_system_scope_isolation'
+    WHERE schemaname = current_schema() AND tablename = 'cold_archive_manifests' AND policyname = 'rls_system_scope_isolation'
   ) THEN
     CREATE POLICY rls_system_scope_isolation ON cold_archive_manifests
       FOR ALL USING (app_scope_allows(system_slug)) WITH CHECK (app_scope_allows(system_slug));

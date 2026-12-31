@@ -272,7 +272,11 @@ export async function evaluateAndPersistSlos(): Promise<{ evaluated: number; ski
     );
     evaluated++;
 
-    if (status === "burning_fast" || status === "exhausted") {
+    // Google SRE Multi-Window Burn Alerting: only auto-open a new incident when budget is actively burning now
+    // (never page at 100.00% availability / 0x burn rate solely due to already-exhausted historical window budget).
+    const isActivelyBurning =
+      status === "burning_fast" || (status === "exhausted" && (sli < target || burnRate1h >= 1.0));
+    if (isActivelyBurning) {
       burningFast++;
       const dedupKey = `SLO-${sloId}-${todayKey}`;
       const existing = await pool.query(`SELECT id FROM incidents WHERE incident_key = $1`, [dedupKey]);
