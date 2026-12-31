@@ -11,6 +11,7 @@
     "build:css": "tailwindcss --config tailwind.config.cjs --input src/ui.css --output dist/ui.css --minify",
     "start": "node dist/index.js",
     "migrate": "node dist/db/migrate.js",
+    "obs-cli": "node dist/cli/ars-obs-cli.js",
     "typecheck": "tsc --noEmit",
     "test": "npm run build && node --test"
   },

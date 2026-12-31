@@ -42,7 +42,8 @@ try {
       "020-omnichannel-finops.sql",
       "021-fase-b-selfhealing-rum-status.sql",
       "022-finops-llm-and-webhooks.sql",
-      "023-gold-standard-foundation.sql"
+      "023-gold-standard-foundation.sql",
+      "024-releases-sourcemaps-rum-errors.sql"
     ]) {
       const existing = await client.query("SELECT 1 FROM factory_schema_migrations WHERE version = $1", [version]);
       if (existing.rowCount) continue;

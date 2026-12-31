@@ -1,6 +1,7 @@
 import { pool } from "../db/index.js";
 import { decryptSecret, encryptSecret, isEncryptedSecret } from "./crypto-vault.js";
 import { getObservabilityOverview } from "./observability.js";
+import { scrubText } from "./privacy-scrubber.js";
 import { transitionIncidentStatus } from "./p0-governance.js";
 
 export type ChannelType = "telegram" | "whatsapp" | "slack" | "discord" | "webhook" | "email";
@@ -225,9 +226,11 @@ export function resolveOmnichannelRequest(
 ): { url: string; headers: Record<string, string>; body: Record<string, unknown> } | null {
   const trimmedTarget = target.trim();
   const trimmedToken = secretToken.trim();
+  const safeTitle = scrubText(input.title);
+  const safeMessage = scrubText(input.message);
 
   if (chType === "telegram") {
-    const htmlText = `<b>[${escapeTelegramHtml(input.eventCategory.toUpperCase())}] ${escapeTelegramHtml(input.title)}</b>\n${escapeTelegramHtml(input.message)}`;
+    const htmlText = `<b>[${escapeTelegramHtml(input.eventCategory.toUpperCase())}] ${escapeTelegramHtml(safeTitle)}</b>\n${escapeTelegramHtml(safeMessage)}`;
     if (/^https:\/\/api\.telegram\.org\//i.test(trimmedTarget)) {
       const parsed = new URL(trimmedTarget);
       const chatId = parsed.searchParams.get("chat_id") || trimmedToken;
@@ -254,11 +257,11 @@ export function resolveOmnichannelRequest(
   let body: Record<string, unknown> = {
     source: "ars-factory",
     eventCategory: input.eventCategory,
-    title: input.title,
-    message: input.message
+    title: safeTitle,
+    message: safeMessage
   };
-  if (chType === "discord") body = { content: `**[${input.eventCategory.toUpperCase()}] ${input.title}**\n${input.message}` };
-  else if (chType === "slack") body = { text: `*[${input.eventCategory.toUpperCase()}] ${input.title}*\n${input.message}` };
+  if (chType === "discord") body = { content: `**[${input.eventCategory.toUpperCase()}] ${safeTitle}**\n${safeMessage}` };
+  else if (chType === "slack") body = { text: `*[${input.eventCategory.toUpperCase()}] ${safeTitle}*\n${safeMessage}` };
 
   return {
     url: trimmedTarget,

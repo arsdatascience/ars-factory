@@ -35,6 +35,7 @@ import { p2Routes } from "./routes/p2.js";
 import { stackGuardianRoutes } from "./routes/stack-guardian.js";
 import { gitSyncRoutes } from "./routes/git-sync.js";
 import { reportRoutes } from "./routes/reports.js";
+import { releaseRoutes } from "./routes/releases.js";
 import { omnichannelFinopsRoutes } from "./routes/omnichannel-finops.js";
 import { faseBRoutes } from "./routes/fase-b.js";
 import { taskRoutes } from "./routes/tasks.js";
@@ -346,6 +347,7 @@ app.route("/", p2Routes);
 app.route("/", stackGuardianRoutes);
 app.route("/", gitSyncRoutes);
 app.route("/", reportRoutes);
+app.route("/api/v1/releases", releaseRoutes);
 app.route("/", omnichannelFinopsRoutes);
 app.route("/", faseBRoutes);
 
