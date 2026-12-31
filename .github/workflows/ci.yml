@@ -1,21 +1,32 @@
-name: CI
+name: CI — Gold-Standard Observability & Security Gate
 
 on:
   push:
+    branches: [main]
   pull_request:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
+  security-events: write
 
 jobs:
-  verify:
-    runs-on: ubuntu-latest
+  # ===========================================================================
+  # 1. TYPECHECK, UNIT + CHAOS-TO-EVAL + POSTGRES 16 MIGRATIONS & RLS ISOLATION
+  # ===========================================================================
+  verify-and-rls:
+    name: Typecheck, Tests, Migrations & RLS Gate
+    runs-on: ubuntu-24.04
     services:
       postgres:
         image: postgres:16-bookworm
         env:
           POSTGRES_USER: factory_test
-          POSTGRES_PASSWORD: factory_test
+          POSTGRES_PASSWORD: factory_test_ci_password
           POSTGRES_DB: factory_test
         ports:
           - 5432:5432
@@ -25,15 +36,167 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     env:
-      TEST_DATABASE_URL: postgres://factory_test:factory_test@127.0.0.1:5432/factory_test
+      DATABASE_URL: postgres://factory_test:factory_test_ci_password@127.0.0.1:5432/factory_test
+      TEST_DATABASE_URL: postgres://factory_test:factory_test_ci_password@127.0.0.1:5432/factory_test
+      API_SECRET_TOKEN: ci_test_operator_secret_token_32_chars_min_ok
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
           cache: npm
-      - run: npm ci
-      - run: npm run typecheck
-      - run: npm test
-      - run: npm audit --omit=dev --audit-level=high
-      - run: docker build -t ars-factory:ci .
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Strict TypeScript check
+        run: npm run typecheck
+
+      - name: Build & execute full unit + Chaos-to-Eval + CLI test suite
+        run: npm test
+
+      - name: Apply all incremental SQL migrations (001..027) and verify zero unindexed FKs & RLS fail-closed isolation
+        run: |
+          npm run migrate
+          node --input-type=module <<'EOF'
+          import assert from "node:assert/strict";
+          import pg from "pg";
+
+          const adminPool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+          try {
+            // 1. Verify 12 canonical systems and ZERO unindexed Foreign Keys in public schema
+            const sys = await adminPool.query("SELECT count(*)::int AS c FROM systems");
+            assert.equal(sys.rows[0].c, 12, "Expected 12 canonical systems");
+
+            const unidx = await adminPool.query(`
+              SELECT conrelid::regclass::text AS tbl, a.attname AS col
+              FROM pg_constraint c
+              JOIN pg_namespace n ON n.oid = c.connamespace
+              JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = ANY(c.conkey)
+              WHERE n.nspname = 'public' AND c.contype = 'f'
+                AND NOT EXISTS (
+                  SELECT 1 FROM pg_index i
+                  WHERE i.indrelid = c.conrelid AND i.indkey[0] = a.attnum
+                )
+            `);
+            assert.equal(unidx.rowCount, 0, `Unindexed FKs detected: ${JSON.stringify(unidx.rows)}`);
+
+            // 2. Provision non-superuser role `ci_rls_tester` inheriting `factory_app` (NOBYPASSRLS)
+            await adminPool.query(`
+              DO $$ BEGIN
+                IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ci_rls_tester') THEN
+                  CREATE ROLE ci_rls_tester LOGIN PASSWORD 'ci_rls_pw' NOSUPERUSER NOBYPASSRLS NOCREATEDB;
+                END IF;
+              END $$;
+              GRANT factory_app TO ci_rls_tester;
+            `);
+
+            await adminPool.query(`
+              INSERT INTO incidents (incident_key, title, description, system_slug, severity, status, source)
+              VALUES
+                ('CI-INC-A', 'ContDigital Test', 'Desc A', 'contdigital', 'sev2', 'open', 'manual'),
+                ('CI-INC-B', 'Insight Test', 'Desc B', 'sistema-insight', 'sev2', 'open', 'manual')
+              ON CONFLICT (incident_key) DO NOTHING;
+            `);
+          } finally {
+            await adminPool.end();
+          }
+
+          // 3. Test real RLS isolation on reused pool connection (COMMIT + ROLLBACK hygiene — E02)
+          const rlsPool = new pg.Pool({
+            connectionString: "postgres://ci_rls_tester:ci_rls_pw@127.0.0.1:5432/factory_test",
+            max: 1
+          });
+          try {
+            const client = await rlsPool.connect();
+            try {
+              // Fail-closed when RLS is enforced and no system_scopes are set
+              await client.query("BEGIN");
+              await client.query("SELECT set_config('app.enforce_rls', 'on', true), set_config('app.system_scopes', '', true)");
+              const zeroRows = await client.query("SELECT system_slug FROM incidents WHERE incident_key IN ('CI-INC-A','CI-INC-B')");
+              assert.equal(zeroRows.rowCount, 0, "Fail-open leak detected when app.system_scopes is empty");
+              await client.query("COMMIT");
+
+              // Scope 'contdigital': own CRUD allowed, cross-scope write blocked via SAVEPOINT
+              await client.query("BEGIN");
+              await client.query("SELECT set_config('app.enforce_rls', 'on', true), set_config('app.system_scopes', 'contdigital', true)");
+              const rowsA = await client.query("SELECT system_slug FROM incidents WHERE incident_key IN ('CI-INC-A','CI-INC-B')");
+              assert.deepEqual(rowsA.rows.map((r) => r.system_slug), ["contdigital"]);
+
+              await client.query("SAVEPOINT sp_cross_write");
+              let blocked = false;
+              try {
+                await client.query(`
+                  INSERT INTO incidents (incident_key, title, description, system_slug, severity, status, source)
+                  VALUES ('CI-INC-EVIL', 'Cross write', 'Evil', 'sistema-insight', 'sev1', 'open', 'manual')
+                `);
+              } catch {
+                blocked = true;
+                await client.query("ROLLBACK TO SAVEPOINT sp_cross_write");
+              }
+              assert.equal(blocked, true, "RLS WITH CHECK failed to block cross-system INSERT");
+              await client.query("COMMIT");
+            } finally {
+              client.release();
+            }
+            console.log("PostgreSQL RLS isolation & FK index verification passed.");
+          } finally {
+            await rlsPool.end();
+          }
+          EOF
+
+      - name: NPM production dependency vulnerability audit
+        run: npm audit --omit=dev --audit-level=high
+
+  # ===========================================================================
+  # 2. SEMGREP SAST, IMMUTABLE DOCKER BUILD, TRIVY SCAN & CYCLONEDX SBOM
+  # ===========================================================================
+  sast-container-sbom:
+    name: SAST, Container Trivy Scan & SBOM
+    runs-on: ubuntu-24.04
+    needs: [verify-and-rls]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Run Semgrep SAST (TypeScript, Dockerfile, OWASP Top 10)
+        run: |
+          python3 -m pip install --quiet semgrep
+          semgrep scan \
+            --config p/typescript \
+            --config p/dockerfile \
+            --config p/owasp-top-ten \
+            --sarif --output semgrep.sarif \
+            --error
+
+      - name: Upload Semgrep SARIF (only if generated)
+        if: always() && hashFiles('semgrep.sarif') != ''
+        uses: github/codeql-action/upload-sarif@45775bd8235c68ba998cffa5be71334d5fd7ec82 # v3.28.10
+        with:
+          sarif_file: semgrep.sarif
+
+      - name: Build single immutable container image
+        run: docker build -t ars-factory:${{ github.sha }} .
+
+      - name: Trivy vulnerability scan & CycloneDX SBOM generation
+        uses: aquasecurity/trivy-action@18f2510ee396bbf400402947b394f2dd8c87dbb0 # 0.29.0
+        with:
+          image-ref: ars-factory:${{ github.sha }}
+          format: sarif
+          output: trivy-image.sarif
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
+
+      - name: Generate CycloneDX SBOM artifact
+        uses: aquasecurity/trivy-action@18f2510ee396bbf400402947b394f2dd8c87dbb0 # 0.29.0
+        with:
+          image-ref: ars-factory:${{ github.sha }}
+          format: cyclonedx
+          output: sbom-cyclonedx.json
+
+      - name: Upload Trivy SARIF (only if generated)
+        if: always() && hashFiles('trivy-image.sarif') != ''
+        uses: github/codeql-action/upload-sarif@45775bd8235c68ba998cffa5be71334d5fd7ec82 # v3.28.10
+        with:
+          sarif_file: trivy-image.sarif

@@ -45,7 +45,8 @@ try {
       "023-gold-standard-foundation.sql",
       "024-releases-sourcemaps-rum-errors.sql",
       "025-bubbleup-and-evidence-dag.sql",
-      "026-llm-budget-ledger-and-genai-drift.sql"
+      "026-llm-budget-ledger-and-genai-drift.sql",
+      "027-cold-archive-manifests.sql"
     ]) {
       const existing = await client.query("SELECT 1 FROM factory_schema_migrations WHERE version = $1", [version]);
       if (existing.rowCount) continue;

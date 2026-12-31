@@ -1,0 +1,452 @@
+import { createHash, createHmac } from "node:crypto";
+import { gunzipSync, gzipSync } from "node:zlib";
+import { pool } from "../db/index.js";
+import { normalizeCanonicalSystemSlug } from "./observability.js";
+import { canonicalSerialize } from "./query-guard.js";
+
+export type ArchivableTable =
+  | "slo_evaluations"
+  | "synthetic_runs"
+  | "rum_telemetry_events"
+  | "user_activity_events"
+  | "rum_error_events";
+
+export interface ArchiveRecordRow {
+  id: string | number;
+  system_slug: string;
+  timestampIso: string;
+  payload: Record<string, unknown>;
+}
+
+export interface ColdArchiveManifest {
+  manifestKey: string;
+  sourceTable: ArchivableTable;
+  systemSlug: string;
+  windowStartIso: string;
+  windowEndIso: string;
+  rowCount: number;
+  idListSha256: string;
+  rawByteSize: number;
+  gzipByteSize: number;
+  payloadSha256: string;
+  storageBackend: "r2_s3" | "memory_verified";
+  objectKey: string;
+  status: "staged" | "verified" | "purged" | "corrupted";
+}
+
+export interface ColdStorageBackend {
+  readonly kind: "r2_s3" | "memory_verified";
+  putObject(objectKey: string, gzipBytes: Buffer, expectedSha256Hex: string): Promise<void>;
+  getObject(objectKey: string): Promise<Buffer | null>;
+}
+
+export class ColdArchiveIntegrityError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ColdArchiveIntegrityError";
+  }
+}
+
+export class ColdArchiveAccessDeniedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ColdArchiveAccessDeniedError";
+  }
+}
+
+/**
+ * Deterministic in-memory storage backend supporting controlled corruption injection for E09 safety testing.
+ */
+export class InMemoryColdStorageBackend implements ColdStorageBackend {
+  readonly kind = "memory_verified" as const;
+  private readonly objects = new Map<string, Buffer>();
+
+  async putObject(objectKey: string, gzipBytes: Buffer): Promise<void> {
+    this.objects.set(objectKey, Buffer.from(gzipBytes));
+  }
+
+  async getObject(objectKey: string): Promise<Buffer | null> {
+    const found = this.objects.get(objectKey);
+    return found ? Buffer.from(found) : null;
+  }
+
+  corruptObjectForTest(objectKey: string, truncatedBytes: number): void {
+    const cur = this.objects.get(objectKey);
+    if (cur) {
+      this.objects.set(objectKey, cur.subarray(0, Math.max(1, truncatedBytes)));
+    }
+  }
+}
+
+function hmacSha256(key: Buffer | string, data: string): Buffer {
+  return createHmac("sha256", key).update(data, "utf8").digest();
+}
+
+function sha256Hex(data: Buffer | string): string {
+  return createHash("sha256").update(data).digest("hex");
+}
+
+/**
+ * Pure AWS Signature Version 4 signer for Cloudflare R2 S3-compatible HTTPS endpoints (zero external AWS SDK bloat).
+ */
+export function signR2S3Request(input: {
+  method: "PUT" | "GET";
+  endpointUrl: string;
+  bucket: string;
+  objectKey: string;
+  accessKeyId: string;
+  secretAccessKey: string;
+  payloadSha256Hex: string;
+  now?: Date;
+  region?: string;
+}): { url: string; headers: Record<string, string> } {
+  const base = new URL(input.endpointUrl);
+  if (base.protocol !== "https:") {
+    throw new Error("Cloudflare R2 endpoint must use HTTPS");
+  }
+  const region = input.region || "auto";
+  const now = input.now || new Date();
+  const isoBasic = now.toISOString().replace(/[:-]|\.\d{3}/g, ""); // YYYYMMDDTHHMMSSZ
+  const dateStamp = isoBasic.slice(0, 8);
+
+  const cleanKey = input.objectKey
+    .split("/")
+    .filter(Boolean)
+    .map((seg) => encodeURIComponent(seg))
+    .join("/");
+  const canonicalUri = `/${encodeURIComponent(input.bucket)}/${cleanKey}`;
+  const url = `${base.origin}${canonicalUri}`;
+
+  const host = base.host.toLowerCase();
+  const canonicalHeaders =
+    `host:${host}\n` +
+    `x-amz-content-sha256:${input.payloadSha256Hex}\n` +
+    `x-amz-date:${isoBasic}\n`;
+  const signedHeaders = "host;x-amz-content-sha256;x-amz-date";
+
+  const canonicalRequest = [
+    input.method,
+    canonicalUri,
+    "",
+    canonicalHeaders,
+    signedHeaders,
+    input.payloadSha256Hex
+  ].join("\n");
+
+  const credentialScope = `${dateStamp}/${region}/s3/aws4_request`;
+  const stringToSign = [
+    "AWS4-HMAC-SHA256",
+    isoBasic,
+    credentialScope,
+    sha256Hex(canonicalRequest)
+  ].join("\n");
+
+  const kDate = hmacSha256(`AWS4${input.secretAccessKey}`, dateStamp);
+  const kRegion = hmacSha256(kDate, region);
+  const kService = hmacSha256(kRegion, "s3");
+  const kSigning = hmacSha256(kService, "aws4_request");
+  const signature = createHmac("sha256", kSigning).update(stringToSign, "utf8").digest("hex");
+
+  const authorization =
+    `AWS4-HMAC-SHA256 Credential=${input.accessKeyId}/${credentialScope}, ` +
+    `SignedHeaders=${signedHeaders}, Signature=${signature}`;
+
+  return {
+    url,
+    headers: {
+      Host: host,
+      "x-amz-content-sha256": input.payloadSha256Hex,
+      "x-amz-date": isoBasic,
+      Authorization: authorization
+    }
+  };
+}
+
+export class CloudflareR2StorageBackend implements ColdStorageBackend {
+  readonly kind = "r2_s3" as const;
+  private readonly fetchFn: typeof fetch;
+
+  constructor(
+    private readonly cfg: {
+      endpointUrl: string;
+      bucket: string;
+      accessKeyId: string;
+      secretAccessKey: string;
+      fetchFn?: typeof fetch;
+    }
+  ) {
+    this.fetchFn = cfg.fetchFn || fetch;
+  }
+
+  async putObject(objectKey: string, gzipBytes: Buffer, expectedSha256Hex: string): Promise<void> {
+    const signed = signR2S3Request({
+      method: "PUT",
+      endpointUrl: this.cfg.endpointUrl,
+      bucket: this.cfg.bucket,
+      objectKey,
+      accessKeyId: this.cfg.accessKeyId,
+      secretAccessKey: this.cfg.secretAccessKey,
+      payloadSha256Hex: expectedSha256Hex
+    });
+
+    const resp = await this.fetchFn(signed.url, {
+      method: "PUT",
+      headers: {
+        ...signed.headers,
+        "Content-Type": "application/x-ndjson",
+        "Content-Encoding": "gzip"
+      },
+      body: new Uint8Array(gzipBytes),
+      redirect: "error",
+      signal: AbortSignal.timeout(15_000)
+    });
+    if (!resp.ok) {
+      throw new Error(`R2 PUT failed with HTTP ${resp.status}`);
+    }
+  }
+
+  async getObject(objectKey: string): Promise<Buffer | null> {
+    const emptySha = sha256Hex("");
+    const signed = signR2S3Request({
+      method: "GET",
+      endpointUrl: this.cfg.endpointUrl,
+      bucket: this.cfg.bucket,
+      objectKey,
+      accessKeyId: this.cfg.accessKeyId,
+      secretAccessKey: this.cfg.secretAccessKey,
+      payloadSha256Hex: emptySha
+    });
+
+    const resp = await this.fetchFn(signed.url, {
+      method: "GET",
+      headers: signed.headers,
+      redirect: "error",
+      signal: AbortSignal.timeout(15_000)
+    });
+    if (resp.status === 404) return null;
+    if (!resp.ok) {
+      throw new Error(`R2 GET failed with HTTP ${resp.status}`);
+    }
+    return Buffer.from(await resp.arrayBuffer());
+  }
+}
+
+export function computeSortedIdsHash(ids: Array<string | number>): string {
+  const canonicalIds = [...ids].map((x) => String(x)).sort();
+  return sha256Hex(JSON.stringify(canonicalIds));
+}
+
+/**
+ * Exports, deduplicates, compresses, uploads, and verifies a historical telemetry window BEFORE publishing manifest
+ * or allowing any local row purge (E09 acceptance criteria):
+ * 1. Late-arrival buffer (`lateArrivalGuardMs`, default 15 min): refuses windows whose `windowEnd` is too recent.
+ * 2. Deduplicates duplicate event IDs deterministically and filters strictly to `systemSlug` and `[windowStart, windowEnd)`.
+ * 3. Reads back the uploaded object from storage, decompresses it, and verifies exact `payloadSha256`, `rowCount`, and `idListSha256`.
+ * 4. Only if 100% verified does it allow `purgeCallback` to delete the archived IDs; any mismatch throws `ColdArchiveIntegrityError` and blocks purge!
+ */
+export async function archiveAndVerifyWindow(input: {
+  sourceTable: ArchivableTable;
+  systemSlug: string;
+  windowStartIso: string;
+  windowEndIso: string;
+  rows: ArchiveRecordRow[];
+  storage: ColdStorageBackend;
+  nowMs?: number;
+  lateArrivalGuardMs?: number;
+  onBeforeVerifyHook?: (objectKey: string) => Promise<void> | void;
+  purgeVerifiedIds?: (verifiedIds: string[]) => Promise<number>;
+}): Promise<{
+  manifest: ColdArchiveManifest;
+  verifiedIds: string[];
+  purgedCount: number;
+}> {
+  const slug = normalizeCanonicalSystemSlug(input.systemSlug);
+  const startMs = Date.parse(input.windowStartIso);
+  const endMs = Date.parse(input.windowEndIso);
+  const nowMs = input.nowMs ?? Date.now();
+  const guardMs = input.lateArrivalGuardMs ?? 15 * 60_000;
+
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) {
+    throw new Error("Invalid archive UTC window [windowStartIso, windowEndIso)");
+  }
+  if (endMs > nowMs - guardMs) {
+    throw new Error("Archive window end is inside late-arrival safety buffer; refusing premature archival");
+  }
+
+  // Filter strictly to authorized systemSlug and [windowStart, windowEnd), and deduplicate by row ID
+  const dedupedById = new Map<string, ArchiveRecordRow>();
+  for (const row of input.rows) {
+    if (normalizeCanonicalSystemSlug(row.system_slug) !== slug) continue;
+    const ts = Date.parse(row.timestampIso);
+    if (!Number.isFinite(ts) || ts < startMs || ts >= endMs) continue;
+    const key = String(row.id);
+    if (!dedupedById.has(key)) {
+      dedupedById.set(key, row);
+    }
+  }
+
+  const orderedRows = Array.from(dedupedById.values()).sort((a, b) =>
+    String(a.id) < String(b.id) ? -1 : String(a.id) > String(b.id) ? 1 : 0
+  );
+  const expectedIds = orderedRows.map((r) => String(r.id));
+  const expectedIdHash = computeSortedIdsHash(expectedIds);
+
+  const ndjson = orderedRows
+    .map((r) =>
+      canonicalSerialize({
+        id: String(r.id),
+        system_slug: slug,
+        timestamp: new Date(Date.parse(r.timestampIso)).toISOString(),
+        payload: r.payload
+      })
+    )
+    .join("\n");
+
+  const rawBuf = Buffer.from(ndjson, "utf8");
+  const gzBuf = gzipSync(rawBuf, { level: 6 });
+  const gzSha = sha256Hex(gzBuf);
+
+  const startDay = new Date(startMs).toISOString().slice(0, 10);
+  const winHash = sha256Hex(`${slug}:${input.sourceTable}:${new Date(startMs).toISOString()}:${new Date(endMs).toISOString()}`).slice(0, 16);
+  const manifestKey = `${slug}:${input.sourceTable}:${winHash}`;
+  const objectKey = `cold-archive/${slug}/${input.sourceTable}/${startDay}/${winHash}.ndjson.gz`;
+
+  // Stage upload to R2 / Storage
+  await input.storage.putObject(objectKey, gzBuf, gzSha);
+
+  // Optional fault-injection hook used by chaos/integrity tests to simulate partial/corrupted R2 upload
+  if (input.onBeforeVerifyHook) {
+    await input.onBeforeVerifyHook(objectKey);
+  }
+
+  // Mandatory Read-Back & Full Decompression Verification BEFORE publishing manifest or purging (E09)
+  const readBackGz = await input.storage.getObject(objectKey);
+  if (!readBackGz) {
+    throw new ColdArchiveIntegrityError(`Read-back failed: object '${objectKey}' missing in storage; purge blocked`);
+  }
+
+  const actualGzSha = sha256Hex(readBackGz);
+  if (actualGzSha !== gzSha || readBackGz.length !== gzBuf.length) {
+    throw new ColdArchiveIntegrityError(
+      `Archive SHA-256 or byte size mismatch on read-back (expected ${gzSha}, got ${actualGzSha}); purge blocked`
+    );
+  }
+
+  let decompressed: Buffer;
+  try {
+    decompressed = gunzipSync(readBackGz, { maxOutputLength: 100 * 1024 * 1024 });
+  } catch {
+    throw new ColdArchiveIntegrityError("Archived GZIP stream is corrupted/incomplete; purge blocked");
+  }
+
+  const parsedLines = decompressed
+    .toString("utf8")
+    .split("\n")
+    .filter((l) => l.length > 0)
+    .map((l) => JSON.parse(l) as { id: string; system_slug: string });
+
+  if (parsedLines.length !== orderedRows.length) {
+    throw new ColdArchiveIntegrityError(
+      `Row count mismatch after transition (expected ${orderedRows.length}, got ${parsedLines.length}); purge blocked`
+    );
+  }
+
+  const actualIdHash = computeSortedIdsHash(parsedLines.map((p) => p.id));
+  if (actualIdHash !== expectedIdHash) {
+    throw new ColdArchiveIntegrityError("Archived event ID set diverges from source cohort; purge blocked");
+  }
+
+  let status: ColdArchiveManifest["status"] = "verified";
+  let purgedCount = 0;
+
+  if (input.purgeVerifiedIds && expectedIds.length > 0) {
+    purgedCount = await input.purgeVerifiedIds(expectedIds);
+    status = "purged";
+  }
+
+  const manifest: ColdArchiveManifest = {
+    manifestKey,
+    sourceTable: input.sourceTable,
+    systemSlug: slug,
+    windowStartIso: new Date(startMs).toISOString(),
+    windowEndIso: new Date(endMs).toISOString(),
+    rowCount: orderedRows.length,
+    idListSha256: expectedIdHash,
+    rawByteSize: rawBuf.length,
+    gzipByteSize: gzBuf.length,
+    payloadSha256: gzSha,
+    storageBackend: input.storage.kind,
+    objectKey,
+    status
+  };
+
+  if (pool) {
+    await pool.query(
+      `INSERT INTO cold_archive_manifests
+         (manifest_key, source_table, system_slug, window_start, window_end, row_count, id_list_sha256,
+          raw_byte_size, gzip_byte_size, payload_sha256, storage_backend, object_key, status, verified_at, purged_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, NOW(), $14)
+       ON CONFLICT (manifest_key) DO UPDATE SET
+         row_count = EXCLUDED.row_count,
+         id_list_sha256 = EXCLUDED.id_list_sha256,
+         payload_sha256 = EXCLUDED.payload_sha256,
+         status = EXCLUDED.status,
+         verified_at = NOW(),
+         purged_at = COALESCE(EXCLUDED.purged_at, cold_archive_manifests.purged_at)`,
+      [
+        manifest.manifestKey,
+        manifest.sourceTable,
+        manifest.systemSlug,
+        manifest.windowStartIso,
+        manifest.windowEndIso,
+        manifest.rowCount,
+        manifest.idListSha256,
+        manifest.rawByteSize,
+        manifest.gzipByteSize,
+        manifest.payloadSha256,
+        manifest.storageBackend,
+        manifest.objectKey,
+        manifest.status,
+        status === "purged" ? new Date().toISOString() : null
+      ]
+    );
+  }
+
+  return { manifest, verifiedIds: expectedIds, purgedCount };
+}
+
+/**
+ * Federated reader over verified cold-archive objects enforcing strict system-scope isolation
+ * so System A can NEVER read or inspect archived objects belonging to System B (E09 acceptance criterion).
+ */
+export async function readVerifiedColdArchiveRows(input: {
+  manifest: ColdArchiveManifest;
+  authorizedSystemScopes: string[];
+  storage: ColdStorageBackend;
+}): Promise<Array<{ id: string; system_slug: string; timestamp: string; payload: Record<string, unknown> }>> {
+  const targetSlug = normalizeCanonicalSystemSlug(input.manifest.systemSlug);
+  const scopes = input.authorizedSystemScopes.map((s) => s.trim());
+  const isAuthorized = scopes.includes("*") || scopes.includes(targetSlug);
+
+  if (!isAuthorized || !input.manifest.objectKey.startsWith(`cold-archive/${targetSlug}/`)) {
+    throw new ColdArchiveAccessDeniedError(
+      `Cross-system cold archive read denied for '${targetSlug}' (authorized scopes: [${scopes.join(",")}])`
+    );
+  }
+
+  const gz = await input.storage.getObject(input.manifest.objectKey);
+  if (!gz) {
+    throw new ColdArchiveIntegrityError(`Cold archive object '${input.manifest.objectKey}' not found`);
+  }
+  if (sha256Hex(gz) !== input.manifest.payloadSha256) {
+    throw new ColdArchiveIntegrityError("Cold archive object failed SHA-256 verification on read");
+  }
+
+  const raw = gunzipSync(gz, { maxOutputLength: 100 * 1024 * 1024 }).toString("utf8");
+  if (!raw.trim()) return [];
+  return raw
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => JSON.parse(line) as { id: string; system_slug: string; timestamp: string; payload: Record<string, unknown> })
+    .filter((row) => row.system_slug === targetSlug);
+}
