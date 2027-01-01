@@ -90,6 +90,11 @@ CREATE INDEX IF NOT EXISTS idx_system_dependencies_tnt_src ON system_dependencie
 ALTER TABLE user_system_scopes
   ADD COLUMN IF NOT EXISTS tenant_id UUID NOT NULL DEFAULT app_active_tenant_id() REFERENCES tenants(id) ON DELETE CASCADE;
 CREATE INDEX IF NOT EXISTS idx_user_system_scopes_tnt_usr ON user_system_scopes(tenant_id, user_id);
+CREATE INDEX IF NOT EXISTS idx_user_system_scopes_user ON user_system_scopes(user_id);
+CREATE INDEX IF NOT EXISTS idx_cve_findings_sys ON cve_findings(system_slug);
+CREATE INDEX IF NOT EXISTS idx_finops_budgets_sys ON finops_budgets(system_slug);
+CREATE INDEX IF NOT EXISTS idx_service_slos_sys ON service_slos(system_slug);
+CREATE INDEX IF NOT EXISTS idx_synthetic_monitors_sys ON synthetic_monitors(system_slug);
 
 -- Upgrade unique constraints from global-per-server to composite per-tenant
 DO $$
