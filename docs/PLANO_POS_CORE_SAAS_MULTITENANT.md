@@ -18,7 +18,7 @@ Este documento especifica a arquitetura e as regras de implementação da Fase P
 5. **Hard Quotas Anti-Noisy Neighbor:**
    - Rate-limit e validação de cota do plano por `tenant_id` antes da gravação, respondendo `HTTP 429` com `Retry-After` sem impactar outros clientes.
 6. **Particionamento no Data Plane & R2:**
-   - Injeção server-side de `X-Scope-OrgID: <tenant_uuid>` para métricas/logs/traces, filtro obrigatório `tenant_id` no Qdrant e prefixo `tenants/<tenant_uuid>/cold-archive/...` no Cloudflare R2.
+   - Injeção server-side de `X-Scope-OrgID: <tenant_uuid>` para métricas/logs/traces, vetores isolados via **`pgvector` nativo no PostgreSQL 16 (`FORCE RLS`)** — zero Qdrant — e prefixo `tenants/<tenant_uuid>/cold-archive/...` no **Cloudflare R2**.
 7. **Envelope Encryption por Tenant (LGPD/GDPR):**
    - Cada tenant possui DEK própria cifrada pelo `crypto-vault.ts` para segredos de canais/integrações e crypto-shredding no encerramento de conta.
 
@@ -29,6 +29,6 @@ Este documento especifica a arquitetura e as regras de implementação da Fase P
 - **Etapa SaaS-1 (`029` & `030`):** Tabelas `tenants` e `tenant_memberships`, backfill do `Tenant #1`, chaves compostas `(tenant_id, system_slug)` com índices B-Tree e `FORCE RLS` global multi-tenant.
 - **Etapa SaaS-2 (`031`):** Catálogo 100% dinâmico de sistemas, regras de descoberta de containers e serviços no banco (fim de arrays hardcoded em código) + Workspace Switcher na UI com isolamento de cache por tenant.
 - **Etapa SaaS-3 (`032`):** Onboarding público (`/signup`), verificação de e-mail, convites RBAC, MFA nativo (TOTP), SSO OIDC corporativo e gestão de API Keys (`ars_ing_...`) com hash SHA-256 e escopos granulares.
-- **Etapa SaaS-4 (`033`):** `ars-edge-agent` instalável em 1 comando (container/binário outbound) + heartbeat/inventário GZIP + fila assinada de comandos remotos (`edge_agent_commands`).
-- **Etapa SaaS-5:** Gateway OTLP (`/v1/traces`, `/v1/logs`, `/v1/metrics`) com `privacy-scrubber.ts` na borda + isolamento `X-Scope-OrgID` em VictoriaMetrics/Mimir, Loki e Tempo + particionamento por `tenant_id` no Qdrant e R2.
+- **Etapa SaaS-4 (`035`):** `ars-edge-agent` instalável em 1 comando (container/binário outbound) + heartbeat/inventário + fila assinada HMAC de comandos remotos (`edge_agent_commands`).
+- **Etapa SaaS-5 (`037`):** Gateway OTLP (`/api/v1/observability/ingest/v1/{traces,logs,metrics}`) com `privacy-scrubber.ts` na borda + injeção server-side de `X-Scope-OrgID` + vetores nativos em **`pgvector` (`rag_vector_samples`, sem Qdrant)** + prefixo `tenants/<tenant_uuid>/cold-archive/...` no **Cloudflare R2**.
 - **Etapa SaaS-6 (`034`):** Catálogo de planos (`Starter`, `Pro`, `Enterprise`), ledger horário de metering (`tenant_usage_hourly`), *Hard Quotas* e integração completa de cobrança recorrente com Stripe (Checkout, Portal e Webhooks idempotentes).

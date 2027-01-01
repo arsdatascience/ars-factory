@@ -1,6 +1,6 @@
 import { createHash, createHmac } from "node:crypto";
 import { gunzipSync, gzipSync } from "node:zlib";
-import { pool } from "../db/index.js";
+import { FOUNDER_TENANT_ID, pool } from "../db/index.js";
 import { normalizeCanonicalSystemSlug } from "./observability.js";
 import { canonicalSerialize } from "./query-guard.js";
 
@@ -20,6 +20,7 @@ export interface ArchiveRecordRow {
 
 export interface ColdArchiveManifest {
   manifestKey: string;
+  tenantId?: string;
   sourceTable: ArchivableTable;
   systemSlug: string;
   windowStartIso: string;
@@ -244,7 +245,23 @@ export function computeSortedIdsHash(ids: Array<string | number>): string {
  * 3. Reads back the uploaded object from storage, decompresses it, and verifies exact `payloadSha256`, `rowCount`, and `idListSha256`.
  * 4. Only if 100% verified does it allow `purgeCallback` to delete the archived IDs; any mismatch throws `ColdArchiveIntegrityError` and blocks purge!
  */
+export function buildTenantColdArchiveObjectKey(input: {
+  tenantId?: string;
+  systemSlug: string;
+  sourceTable: ArchivableTable;
+  startDay: string;
+  winHash: string;
+}): string {
+  const tenantId = (input.tenantId || FOUNDER_TENANT_ID).trim();
+  if (!/^[0-9a-f-]{36}$/i.test(tenantId)) {
+    throw new Error("Invalid tenantId UUID for cold archive prefix");
+  }
+  const slug = normalizeCanonicalSystemSlug(input.systemSlug);
+  return `tenants/${tenantId}/cold-archive/${slug}/${input.sourceTable}/${input.startDay}/${input.winHash}.ndjson.gz`;
+}
+
 export async function archiveAndVerifyWindow(input: {
+  tenantId?: string;
   sourceTable: ArchivableTable;
   systemSlug: string;
   windowStartIso: string;
@@ -260,6 +277,7 @@ export async function archiveAndVerifyWindow(input: {
   verifiedIds: string[];
   purgedCount: number;
 }> {
+  const tenantId = (input.tenantId || FOUNDER_TENANT_ID).trim();
   const slug = normalizeCanonicalSystemSlug(input.systemSlug);
   const startMs = Date.parse(input.windowStartIso);
   const endMs = Date.parse(input.windowEndIso);
@@ -307,9 +325,15 @@ export async function archiveAndVerifyWindow(input: {
   const gzSha = sha256Hex(gzBuf);
 
   const startDay = new Date(startMs).toISOString().slice(0, 10);
-  const winHash = sha256Hex(`${slug}:${input.sourceTable}:${new Date(startMs).toISOString()}:${new Date(endMs).toISOString()}`).slice(0, 16);
+  const winHash = sha256Hex(`${tenantId}:${slug}:${input.sourceTable}:${new Date(startMs).toISOString()}:${new Date(endMs).toISOString()}`).slice(0, 16);
   const manifestKey = `${slug}:${input.sourceTable}:${winHash}`;
-  const objectKey = `cold-archive/${slug}/${input.sourceTable}/${startDay}/${winHash}.ndjson.gz`;
+  const objectKey = buildTenantColdArchiveObjectKey({
+    tenantId,
+    systemSlug: slug,
+    sourceTable: input.sourceTable,
+    startDay,
+    winHash
+  });
 
   // Stage upload to R2 / Storage
   await input.storage.putObject(objectKey, gzBuf, gzSha);
@@ -366,6 +390,7 @@ export async function archiveAndVerifyWindow(input: {
 
   const manifest: ColdArchiveManifest = {
     manifestKey,
+    tenantId,
     sourceTable: input.sourceTable,
     systemSlug: slug,
     windowStartIso: new Date(startMs).toISOString(),
@@ -422,15 +447,23 @@ export async function archiveAndVerifyWindow(input: {
 export async function readVerifiedColdArchiveRows(input: {
   manifest: ColdArchiveManifest;
   authorizedSystemScopes: string[];
+  authorizedTenantId?: string;
   storage: ColdStorageBackend;
 }): Promise<Array<{ id: string; system_slug: string; timestamp: string; payload: Record<string, unknown> }>> {
   const targetSlug = normalizeCanonicalSystemSlug(input.manifest.systemSlug);
+  const authTenantId = (input.authorizedTenantId || FOUNDER_TENANT_ID).trim();
   const scopes = input.authorizedSystemScopes.map((s) => s.trim());
-  const isAuthorized = scopes.includes("*") || scopes.includes(targetSlug);
+  const isAuthorizedScope = scopes.includes("*") || scopes.includes(targetSlug);
+  const tenantMatches = !input.manifest.tenantId || input.manifest.tenantId === authTenantId;
+  const expectedTenantPrefix = `tenants/${authTenantId}/cold-archive/${targetSlug}/`;
+  const legacyFounderPrefix = `cold-archive/${targetSlug}/`;
+  const prefixAllowed =
+    input.manifest.objectKey.startsWith(expectedTenantPrefix) ||
+    (!input.manifest.tenantId && authTenantId === FOUNDER_TENANT_ID && input.manifest.objectKey.startsWith(legacyFounderPrefix));
 
-  if (!isAuthorized || !input.manifest.objectKey.startsWith(`cold-archive/${targetSlug}/`)) {
+  if (!isAuthorizedScope || !tenantMatches || !prefixAllowed) {
     throw new ColdArchiveAccessDeniedError(
-      `Cross-system cold archive read denied for '${targetSlug}' (authorized scopes: [${scopes.join(",")}])`
+      `Cross-tenant/system cold archive read denied for tenant='${authTenantId}' system='${targetSlug}'`
     );
   }
 
@@ -484,10 +517,12 @@ export async function listColdArchiveManifests(limit = 30): Promise<ColdArchiveM
  * or executes a non-destructive `memory_verified` validation pass (`dryRun` = zero local deletes) when R2 env vars are absent.
  */
 export async function runAutomatedColdArchivalCycle(opts?: {
+  tenantId?: string;
   retentionDays?: number;
   allowPurge?: boolean;
 }): Promise<{ r2Configured: boolean; windowsChecked: number; rowsArchived: number; rowsPurged: number }> {
   if (!pool) return { r2Configured: false, windowsChecked: 0, rowsArchived: 0, rowsPurged: 0 };
+  const tenantId = (opts?.tenantId || FOUNDER_TENANT_ID).trim();
 
   const r2Endpoint = (process.env.R2_ENDPOINT_URL || "").trim();
   const r2Bucket = (process.env.R2_COLD_BUCKET || "").trim();
@@ -550,6 +585,7 @@ export async function runAutomatedColdArchivalCycle(opts?: {
 
   for (const [slug, rows] of bySystem.entries()) {
     const out = await archiveAndVerifyWindow({
+      tenantId,
       sourceTable: "rum_telemetry_events",
       systemSlug: slug,
       windowStartIso,

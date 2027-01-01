@@ -1,4 +1,4 @@
-import { pool } from "../db/index.js";
+import { FOUNDER_TENANT_ID, pool } from "../db/index.js";
 import { normalizeCanonicalSystemSlug } from "./observability.js";
 
 export type DriftClassification =
@@ -214,7 +214,128 @@ export function evaluateRagCohortDrift(input: {
 }
 
 /**
- * Scrolls Qdrant REST API with strict `system_slug`, `environment`, and timestamp range filters + pagination (E15 / GAP-027).
+ * Primary vector storage backend: native PostgreSQL `pgvector` (`rag_vector_samples` with FORCE RLS).
+ * Stores `embedding_json` universally and native `vector` column when extension `vector` is installed.
+ */
+export async function ingestPgVectorSample(input: {
+  tenantId?: string;
+  systemSlug: string;
+  environment?: "production" | "staging";
+  collectionName: string;
+  embeddingModel: string;
+  indexVersion?: string;
+  vector: number[];
+  evalScore?: number | null;
+  ttftMs?: number | null;
+  metadata?: Record<string, unknown>;
+}): Promise<{ id: number; pgvectorNative: boolean }> {
+  if (!pool) throw new Error("Database unavailable");
+  const tenantId = input.tenantId || FOUNDER_TENANT_ID;
+  const slug = normalizeCanonicalSystemSlug(input.systemSlug);
+  const env = input.environment === "staging" ? "staging" : "production";
+  if (!Array.isArray(input.vector) || input.vector.length === 0 || input.vector.length > 4096) {
+    throw new Error("Invalid embedding vector dimensions");
+  }
+  const vecLit = `[${input.vector.map((v) => Number(v)).join(",")}]`;
+  const hasExt = await pool.query<{ installed: boolean }>(
+    `SELECT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'vector') AS installed`
+  );
+  const pgvectorNative = Boolean(hasExt.rows[0]?.installed);
+
+  const res = pgvectorNative
+    ? await pool.query<{ id: string }>(
+        `INSERT INTO rag_vector_samples
+           (tenant_id, system_slug, environment, collection_name, embedding_model, vector_dim, index_version,
+            embedding_json, embedding, eval_score, ttft_ms, metadata)
+         VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8::jsonb, $9::vector, $10, $11, $12::jsonb)
+         RETURNING id::text`,
+        [
+          tenantId,
+          slug,
+          env,
+          input.collectionName.slice(0, 120),
+          input.embeddingModel.slice(0, 120),
+          input.vector.length,
+          (input.indexVersion || "v1").slice(0, 32),
+          JSON.stringify(input.vector),
+          vecLit,
+          input.evalScore ?? null,
+          input.ttftMs !== undefined && input.ttftMs !== null ? Math.max(0, Math.round(input.ttftMs)) : null,
+          JSON.stringify(input.metadata || {})
+        ]
+      )
+    : await pool.query<{ id: string }>(
+        `INSERT INTO rag_vector_samples
+           (tenant_id, system_slug, environment, collection_name, embedding_model, vector_dim, index_version,
+            embedding_json, eval_score, ttft_ms, metadata)
+         VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10, $11::jsonb)
+         RETURNING id::text`,
+        [
+          tenantId,
+          slug,
+          env,
+          input.collectionName.slice(0, 120),
+          input.embeddingModel.slice(0, 120),
+          input.vector.length,
+          (input.indexVersion || "v1").slice(0, 32),
+          JSON.stringify(input.vector),
+          input.evalScore ?? null,
+          input.ttftMs !== undefined && input.ttftMs !== null ? Math.max(0, Math.round(input.ttftMs)) : null,
+          JSON.stringify(input.metadata || {})
+        ]
+      );
+
+  return { id: Number(res.rows[0].id), pgvectorNative };
+}
+
+export async function queryPgVectorTelemetrySamples(input: {
+  tenantId?: string;
+  systemSlug: string;
+  environment: "production" | "staging";
+  collectionName: string;
+  windowStartIso: string;
+  windowEndIso: string;
+  limit?: number;
+}): Promise<EmbeddedSamplePoint[]> {
+  if (!pool) return [];
+  const tenantId = input.tenantId || FOUNDER_TENANT_ID;
+  const slug = normalizeCanonicalSystemSlug(input.systemSlug);
+  const limit = Math.max(10, Math.min(500, input.limit ?? 200));
+
+  const res = await pool.query<{
+    system_slug: string;
+    environment: string;
+    recorded_at: string;
+    embedding_json: number[];
+    eval_score: string | null;
+    ttft_ms: number | null;
+  }>(
+    `SELECT system_slug, environment, recorded_at::text, embedding_json, eval_score::text, ttft_ms
+     FROM rag_vector_samples
+     WHERE tenant_id = $1::uuid
+       AND system_slug = $2
+       AND environment = $3
+       AND collection_name = $4
+       AND recorded_at >= $5::timestamptz
+       AND recorded_at < $6::timestamptz
+     ORDER BY recorded_at DESC
+     LIMIT $7`,
+    [tenantId, slug, input.environment, input.collectionName, input.windowStartIso, input.windowEndIso, limit]
+  );
+
+  return res.rows.map((r) => ({
+    systemSlug: r.system_slug,
+    environment: r.environment === "staging" ? "staging" : "production",
+    timestampIso: new Date(r.recorded_at).toISOString(),
+    vector: Array.isArray(r.embedding_json) ? r.embedding_json.map(Number) : [],
+    evalScore: r.eval_score !== null ? Number(r.eval_score) : null,
+    ttftMs: r.ttft_ms !== null ? Number(r.ttft_ms) : null
+  }));
+}
+
+/**
+ * @deprecated Legacy Qdrant adapter retained strictly for backward-compatible unit tests.
+ * Production vector drift uses `pgvector` (`ingestPgVectorSample` / `queryPgVectorTelemetrySamples`).
  */
 export async function scrollQdrantTelemetrySamples(input: {
   qdrantBaseUrl: string;

@@ -41,7 +41,8 @@ test("migrations, durable job history, cancellation and restart", {
     assert.ok(appliedVersions.includes("034-complete-tenant-rls-coverage.sql"), "Missing 034-complete-tenant-rls-coverage.sql");
     assert.ok(appliedVersions.includes("035-edge-agents-and-commands.sql"), "Missing 035-edge-agents-and-commands.sql");
     assert.ok(appliedVersions.includes("036-rls-auth-bootstrap-functions.sql"), "Missing 036-rls-auth-bootstrap-functions.sql");
-    assert.equal(appliedVersions.length, 37);
+    assert.ok(appliedVersions.includes("037-pgvector-and-otlp-gateway.sql"), "Missing 037-pgvector-and-otlp-gateway.sql");
+    assert.equal(appliedVersions.length, 38);
     Object.assign(process.env, env);
     const { app } = await import("../dist/app.js");
     pool = (await import("../dist/db/index.js")).pool;

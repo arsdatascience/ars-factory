@@ -28,6 +28,7 @@ import { acceptInvitationAndOnboardUser, inspectInvitationToken } from "./servic
 import { renderSignupHtml } from "./views/signup-onboarding.js";
 import { saasRoutes } from "./routes/saas.js";
 import { edgeAgentRoutes } from "./routes/edge-agents.js";
+import { otlpRoutes } from "./routes/otlp.js";
 import { renderOutboundEdgeAgentScript } from "./services/edge-agents.js";
 import { getPublicStatusPageData, recordRumBeacon } from "./services/fase-b-platform.js";
 import { recordGitHeartbeat } from "./services/git-team-sync.js";
@@ -422,7 +423,12 @@ app.use("/sistemas/*", requireOperator);
 app.use("/metrics", requireOperator);
 app.use("/api/v1/*", requireOperator);
 app.use("/api/v1/*", requireJsonContentType);
-app.use("/api/v1/*", apiBodyLimit);
+app.use("/api/v1/*", async (c, next) => {
+  if (c.req.path.startsWith("/api/v1/observability/ingest/")) {
+    return next();
+  }
+  return apiBodyLimit(c, next);
+});
 
 function sendDashboard(c: { header: (k: string, v: string) => void; html: (body: string) => Response | Promise<Response> }, initial: InitialRouteState) {
   const nonce = randomBytes(18).toString("base64");
@@ -469,6 +475,7 @@ app.route("/", omnichannelFinopsRoutes);
 app.route("/", faseBRoutes);
 app.route("/", saasRoutes);
 app.route("/", edgeAgentRoutes);
+app.route("/", otlpRoutes);
 
 app.notFound((c) => c.json({ error: "Not Found" }, 404));
 app.onError((err, c) => {

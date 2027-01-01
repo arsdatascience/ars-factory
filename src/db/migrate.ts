@@ -58,7 +58,8 @@ try {
       "033-systems-criticality-column.sql",
       "034-complete-tenant-rls-coverage.sql",
       "035-edge-agents-and-commands.sql",
-      "036-rls-auth-bootstrap-functions.sql"
+      "036-rls-auth-bootstrap-functions.sql",
+      "037-pgvector-and-otlp-gateway.sql"
     ]) {
       const existing = await client.query("SELECT 1 FROM factory_schema_migrations WHERE version = $1", [version]);
       if (existing.rowCount) continue;
