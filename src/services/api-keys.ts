@@ -89,6 +89,9 @@ export function apiKeyScopeAllowsRequest(scopes: ReadonlySet<string>, method: st
 
   if (scopes.has("ingest:edge_agent")) {
     if (
+      (m === "POST" && path === "/api/v1/edge/heartbeat") ||
+      (m === "GET" && path === "/api/v1/edge/commands/poll") ||
+      (m === "POST" && /^\/api\/v1\/edge\/commands\/[0-9a-f-]{36}\/result$/i.test(path)) ||
       (m === "POST" && path === "/api/v1/ops/git-heartbeat") ||
       (m === "POST" && path === "/api/v1/rum/beacon") ||
       (m === "POST" && path.startsWith("/api/v1/releases/"))

@@ -281,6 +281,58 @@ export function renderSaasB2bSectionHtml(): string {
             <div id="saas-sso-table" class="overflow-x-auto text-xs"></div>
           </div>
         </div>
+
+        <!-- 4. Outbound Edge Agents & Pull Command Queue (SaaS-4) -->
+        <div class="glass-card rounded-2xl p-5 space-y-4">
+          <div class="flex flex-col md:flex-row md:items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-black uppercase tracking-wider text-foreground flex items-center gap-2">
+                <i class="fa-solid fa-satellite-dish text-clinical-500"></i>
+                <span data-en="Outbound Edge Agents (SaaS-4 · Zero Inbound Ports)">Edge Agents 100% Outbound (SaaS-4 · Sem Portas Abertas)</span>
+              </h3>
+              <p class="text-[11px] text-muted-foreground mt-0.5" data-en="Install in 1 command on any client host with an ingest:edge_agent API key. Telemetry &amp; HMAC-signed commands flow strictly outbound over HTTPS.">
+                Instale em 1 comando em qualquer servidor cliente com uma chave <span class="font-mono">ingest:edge_agent</span>. Telemetria e comandos assinados via HMAC trafegam de dentro para fora em HTTPS.
+              </p>
+            </div>
+            <span id="saas-edge-count" class="text-[11px] font-mono text-muted-foreground">0 agentes</span>
+          </div>
+
+          <div class="p-3 rounded-xl bg-muted/50 border border-border space-y-1.5 text-xs">
+            <div class="font-bold text-foreground" data-en="1-Command Outbound Docker Installer">Instalador Docker Outbound em 1 Comando</div>
+            <div id="saas-edge-install-cmd" class="p-2 rounded-lg bg-card border border-border font-mono text-[11px] break-all select-all text-foreground"></div>
+          </div>
+
+          <div class="grid grid-cols-1 xl:grid-cols-3 gap-4">
+            <div class="xl:col-span-2 space-y-3">
+              <div id="saas-edge-agents-table" class="overflow-x-auto text-xs"></div>
+              <div id="saas-edge-commands-table" class="overflow-x-auto text-xs"></div>
+            </div>
+            <form id="form-saas-edge-command" class="p-4 rounded-xl border border-border bg-background/60 space-y-3 h-fit">
+              <h4 class="text-xs font-black uppercase tracking-wider text-foreground" data-en="Enqueue Signed Remote Command">Enfileirar Comando Remoto Assinado</h4>
+              <div>
+                <label for="saas-edge-agent-id" class="text-[11px] font-bold text-muted-foreground block mb-1">Edge Agent</label>
+                <select id="saas-edge-agent-id" class="w-full px-2.5 py-1.5 rounded-lg border border-border bg-background text-xs font-mono"></select>
+              </div>
+              <div>
+                <label for="saas-edge-cmd-type" class="text-[11px] font-bold text-muted-foreground block mb-1" data-en="Command">Comando</label>
+                <select id="saas-edge-cmd-type" class="w-full px-2.5 py-1.5 rounded-lg border border-border bg-background text-xs font-mono">
+                  <option value="ping">ping (Healthcheck)</option>
+                  <option value="host_df">host_df (Disco Raiz)</option>
+                  <option value="container_inspect">container_inspect</option>
+                  <option value="container_logs">container_logs (tail 60)</option>
+                </select>
+              </div>
+              <div>
+                <label for="saas-edge-cmd-target" class="text-[11px] font-bold text-muted-foreground block mb-1" data-en="Target Container (optional)">Container Alvo (opcional)</label>
+                <input id="saas-edge-cmd-target" type="text" placeholder="payments-api" class="w-full px-2.5 py-1.5 rounded-lg border border-border bg-background text-xs font-mono">
+              </div>
+              <button type="submit" class="w-full py-2 rounded-xl bg-clinical-btn hover:bg-clinical-btn-hover text-white text-xs font-bold cursor-pointer">
+                <i class="fa-solid fa-terminal mr-1"></i>
+                <span data-en="Sign &amp; Enqueue (TTL 60s)">Assinar &amp; Enfileirar (TTL 60s)</span>
+              </button>
+            </form>
+          </div>
+        </div>
       </section>
 `;
 }
@@ -483,15 +535,52 @@ export const SAAS_B2B_CLIENT_SCRIPT = `
           String(p.audience_tag || '').slice(0, 18) + '…'
         ])
       ));
+
+      const edge = saasState.edge || { installCommand: '', agents: [], commands: [] };
+      if (byId('saas-edge-install-cmd')) byId('saas-edge-install-cmd').textContent = edge.installCommand || '';
+      if (byId('saas-edge-count')) byId('saas-edge-count').textContent = (edge.agents || []).length + t(' agentes', ' agents');
+      const agentSel = byId('saas-edge-agent-id');
+      if (agentSel) {
+        agentSel.replaceChildren(...(edge.agents || []).map((ag) => {
+          const opt = document.createElement('option');
+          opt.value = ag.id;
+          opt.textContent = ag.hostname + ' (' + ag.status + ' · ' + ag.containersCount + ' ctrs)';
+          return opt;
+        }));
+      }
+      byId('saas-edge-agents-table')?.replaceChildren(simpleTable(
+        ['Hostname', 'SO / Versão', 'Containers', 'Métricas', 'Status'],
+        (edge.agents || []).map((ag) => [
+          ag.hostname,
+          (ag.osInfo || 'Linux') + ' · v' + (ag.agentVersion || '1.0.0'),
+          String(ag.containersCount || 0),
+          'RAM ' + Number(ag.hostMetrics?.memUsedPercent || 0) + '% · Load ' + Number(ag.hostMetrics?.load1m || 0),
+          badge(ag.status === 'online', 'online', ag.status)
+        ])
+      ));
+      byId('saas-edge-commands-table')?.replaceChildren(simpleTable(
+        ['Agent', t('Comando', 'Command'), 'Target', 'Status', t('Expira', 'Expires')],
+        (edge.commands || []).slice(0, 10).map((cmd) => [
+          cmd.hostname || cmd.agentId.slice(0, 8),
+          cmd.commandType,
+          cmd.targetContainer || '—',
+          badge(cmd.status === 'completed', cmd.status, cmd.status),
+          String(cmd.expiresAt || '').slice(11, 19)
+        ])
+      ));
     }
 
     async function loadSaasB2bPanel() {
       if (!hasDomLists) return;
       await hydrateTopbarWorkspaces();
       try {
-        const overview = await getJson('/api/v1/saas/b2b/overview');
+        const [overview, edge] = await Promise.all([
+          getJson('/api/v1/saas/b2b/overview'),
+          getJson('/api/v1/edge/agents').catch(() => null)
+        ]);
         if (overview) {
           saasState.overview = overview;
+          saasState.edge = edge;
           renderSaasB2bPanel();
         }
       } catch (err) {
@@ -629,6 +718,24 @@ export const SAAS_B2B_CLIENT_SCRIPT = `
           await loadSaasB2bPanel();
         } else {
           showSaasFeedback(res?.error || 'Falha ao vincular domínio SSO');
+        }
+      });
+
+      byId('form-saas-edge-command')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const agentId = byId('saas-edge-agent-id')?.value || '';
+        const commandType = byId('saas-edge-cmd-type')?.value || 'ping';
+        const targetContainer = (byId('saas-edge-cmd-target')?.value || '').trim();
+        if (!agentId) {
+          showSaasFeedback(t('Nenhum edge agent conectado neste workspace.', 'No edge agent connected in this workspace.'));
+          return;
+        }
+        const res = await postJson('/api/v1/edge/commands', { agentId, commandType, targetContainer: targetContainer || undefined });
+        if (res && res.ok) {
+          showSaasFeedback(t('Comando assinado enfileirado (TTL 60s): ', 'Signed command queued (TTL 60s): ') + commandType + ' [' + res.command.id + ']');
+          await loadSaasB2bPanel();
+        } else {
+          showSaasFeedback(res?.error || 'Falha ao enfileirar comando');
         }
       });
 

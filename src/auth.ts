@@ -75,6 +75,7 @@ export interface AuthUser {
   activeTenantId: string;
   permissions: Set<string>;
   apiKeyScopes?: Set<string>;
+  apiKeyId?: string;
 }
 
 function parseSessionUserId(raw: string | undefined): number | null {
@@ -528,7 +529,8 @@ export const requireOperator = createMiddleware(async (c, next) => {
       isRootToken: false,
       activeTenantId: apiKeyCtx.tenantId,
       permissions: keyPerms,
-      apiKeyScopes: apiKeyCtx.scopes
+      apiKeyScopes: apiKeyCtx.scopes,
+      apiKeyId: apiKeyCtx.keyId
     } satisfies AuthUser);
     await next();
     return;

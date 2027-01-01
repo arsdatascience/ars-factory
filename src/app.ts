@@ -26,6 +26,8 @@ import { getTenantSystem } from "./services/system-catalog.js";
 import { acceptInvitationAndOnboardUser, inspectInvitationToken } from "./services/tenants.js";
 import { renderSignupHtml } from "./views/signup-onboarding.js";
 import { saasRoutes } from "./routes/saas.js";
+import { edgeAgentRoutes } from "./routes/edge-agents.js";
+import { renderOutboundEdgeAgentScript } from "./services/edge-agents.js";
 import { getPublicStatusPageData, recordRumBeacon } from "./services/fase-b-platform.js";
 import { recordGitHeartbeat } from "./services/git-team-sync.js";
 import { handleBidirectionalAction } from "./services/omnichannel-finops.js";
@@ -273,6 +275,13 @@ app.get("/api/v1/status/summary", async (c) => {
   return c.json(await getPublicStatusPageData());
 });
 
+// Public zero-secret outbound edge agent script (`ars-edge-agent` installer fetches this over HTTPS)
+app.get("/api/v1/edge/agent.mjs", (c) => {
+  c.header("Content-Type", "application/javascript; charset=utf-8");
+  c.header("Cache-Control", "public, max-age=300");
+  return c.body(renderOutboundEdgeAgentScript());
+});
+
 // RUM Beacon ingestion: allows authorized *.arsdatascience.com(.br) browser origins OR operator token
 app.post("/api/v1/rum/beacon", apiBodyLimit, async (c) => {
   const origin = c.req.header("Origin") || "";
@@ -456,6 +465,7 @@ app.route("/api/v1/releases", releaseRoutes);
 app.route("/", omnichannelFinopsRoutes);
 app.route("/", faseBRoutes);
 app.route("/", saasRoutes);
+app.route("/", edgeAgentRoutes);
 
 app.notFound((c) => c.json({ error: "Not Found" }, 404));
 app.onError((err, c) => {
