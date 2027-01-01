@@ -67,7 +67,7 @@ export async function listTenantSystems(tenantId = FOUNDER_TENANT_ID): Promise<T
       name_en: string;
       category: "core" | "platform" | "ai" | "infra";
       criticality: "tier0" | "tier1" | "tier2" | "tier3";
-      llm_data_policy: "local_only" | "external_allowed";
+      egress_policy: "local_only" | "external_allowed";
       is_active: boolean;
       description: string;
       description_en: string;
@@ -78,7 +78,7 @@ export async function listTenantSystems(tenantId = FOUNDER_TENANT_ID): Promise<T
       backup_hint: string[];
       grafana_path: string;
     }>(
-      `SELECT tenant_id::text, slug, name, name_en, category, criticality, llm_data_policy, is_active,
+      `SELECT tenant_id::text, slug, name, name_en, category, criticality, egress_policy, is_active,
               description, description_en, projects, extra_container_regex, exclude_container_regex,
               loki_project_regex, backup_hint, grafana_path
        FROM systems
@@ -100,7 +100,7 @@ export async function listTenantSystems(tenantId = FOUNDER_TENANT_ID): Promise<T
       descriptionEn: r.description_en || r.description || "",
       category: r.category,
       criticality: r.criticality,
-      llmDataPolicy: r.llm_data_policy,
+      llmDataPolicy: r.egress_policy,
       isActive: r.is_active,
       projects: Array.isArray(r.projects) ? r.projects.map(String) : [r.slug],
       extraContainerRegex: r.extra_container_regex || undefined,
@@ -190,7 +190,7 @@ export async function upsertTenantSystem(
 
   await pool.query(
     `INSERT INTO systems (
-       tenant_id, slug, name, name_en, category, criticality, llm_data_policy, is_active,
+       tenant_id, slug, name, name_en, category, criticality, egress_policy, is_active,
        description, description_en, projects, extra_container_regex, exclude_container_regex,
        loki_project_regex, backup_hint, grafana_path, updated_at
      ) VALUES (
@@ -203,7 +203,7 @@ export async function upsertTenantSystem(
        name_en = EXCLUDED.name_en,
        category = EXCLUDED.category,
        criticality = EXCLUDED.criticality,
-       llm_data_policy = EXCLUDED.llm_data_policy,
+       egress_policy = EXCLUDED.egress_policy,
        is_active = TRUE,
        description = EXCLUDED.description,
        description_en = EXCLUDED.description_en,
