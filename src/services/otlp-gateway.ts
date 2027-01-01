@@ -2,6 +2,7 @@ import { config } from "../config.js";
 import { FOUNDER_TENANT_ID, pool } from "../db/index.js";
 import { scrubUnknown } from "./privacy-scrubber.js";
 import { redisIncrementWithTtl } from "./redis-client.js";
+import { claimOrInsertDedupEvent, publishIngestEvent, type StreamDriver } from "./redis-streams.js";
 
 export type OtlpSignalType = "traces" | "logs" | "metrics";
 
@@ -14,6 +15,9 @@ export interface OtlpIngestResult {
   scrubbedPiiCount: number;
   byteSize: number;
   forwarded: boolean;
+  streamQueued: boolean;
+  streamId: string | null;
+  deduplicated: boolean;
   rateLimitRemaining: number;
 }
 
@@ -95,8 +99,10 @@ export async function ingestOtlpSignalBatch(input: {
   tenantId: string;
   signalType: OtlpSignalType;
   rawPayload: unknown;
+  eventId?: string;
   forwardToCollector?: boolean;
   fetchFn?: typeof fetch;
+  streamDriver?: StreamDriver;
 }): Promise<OtlpIngestResult> {
   const tenantId = input.tenantId || FOUNDER_TENANT_ID;
   const rate = await checkOtlpTenantRateLimit(tenantId);
@@ -111,6 +117,39 @@ export async function ingestOtlpSignalBatch(input: {
   const byteSize = Buffer.byteLength(serialized, "utf8");
   const acceptedItems = countSignalItems(input.signalType, scrubbed.value);
   const scopeOrgIdHeader = tenantId;
+
+  const explicitEventId = (input.eventId || "").trim().slice(0, 128);
+  if (explicitEventId) {
+    const dedup = await claimOrInsertDedupEvent({
+      tenantId,
+      signalType: input.signalType,
+      eventId: explicitEventId
+    });
+    if (dedup.isDuplicate) {
+      return {
+        accepted: true,
+        signalType: input.signalType,
+        tenantId,
+        scopeOrgIdHeader,
+        acceptedItems: 0,
+        scrubbedPiiCount: scrubbed.totalRedactions,
+        byteSize,
+        forwarded: false,
+        streamQueued: false,
+        streamId: null,
+        deduplicated: true,
+        rateLimitRemaining: rate.remaining
+      };
+    }
+  }
+
+  const streamRes = await publishIngestEvent({
+    signalType: input.signalType,
+    tenantId,
+    eventId: explicitEventId || `${input.signalType}:${Date.now()}:${Math.random().toString(36).slice(2, 10)}`,
+    scrubbedPayload: scrubbed.value,
+    driver: input.streamDriver
+  });
 
   let forwarded = false;
   if (input.forwardToCollector !== false && config.observability.otelTracesUrl) {
@@ -152,6 +191,9 @@ export async function ingestOtlpSignalBatch(input: {
     scrubbedPiiCount: scrubbed.totalRedactions,
     byteSize,
     forwarded,
+    streamQueued: streamRes.queued,
+    streamId: streamRes.streamId,
+    deduplicated: false,
     rateLimitRemaining: rate.remaining
   };
 }

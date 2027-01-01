@@ -7,6 +7,8 @@ import {
   ingestOtlpSignalBatch,
   type OtlpSignalType
 } from "../services/otlp-gateway.js";
+import { listTenantDlqEvents } from "../services/redis-streams.js";
+import { ingestSentryEnvelope } from "../services/sentry-ingest.js";
 
 export const otlpRoutes = new Hono();
 
@@ -54,4 +56,46 @@ otlpRoutes.post("/api/v1/observability/ingest/v1/metrics", (c) => handleOtlpPush
 otlpRoutes.get("/api/v1/observability/ingest/summary", async (c) => {
   const tenantId = tenantFromContext(c);
   return c.json(await getOtlpGatewaySummary(tenantId));
+});
+
+otlpRoutes.post("/api/v1/observability/ingest/sentry/:projectId/envelope/", async (c) => {
+  const tenantId = tenantFromContext(c);
+  const projectId = c.req.param("projectId");
+  const rawText = await c.req.text();
+  try {
+    const result = await ingestSentryEnvelope({ tenantId, projectId, rawText });
+    c.header("X-Scope-OrgID", tenantId);
+    return c.json(result, 202);
+  } catch (err) {
+    const status = (err as { status?: number }).status;
+    if (status === 429) {
+      c.header("Retry-After", "60");
+      return c.json({ error: err instanceof Error ? err.message : "Rate limit exceeded" }, 429);
+    }
+    return c.json({ error: err instanceof Error ? err.message : "Invalid Sentry envelope" }, 400);
+  }
+});
+
+otlpRoutes.post("/api/v1/observability/ingest/sentry/:projectId/envelope", async (c) => {
+  const tenantId = tenantFromContext(c);
+  const projectId = c.req.param("projectId");
+  const rawText = await c.req.text();
+  try {
+    const result = await ingestSentryEnvelope({ tenantId, projectId, rawText });
+    c.header("X-Scope-OrgID", tenantId);
+    return c.json(result, 202);
+  } catch (err) {
+    const status = (err as { status?: number }).status;
+    if (status === 429) {
+      c.header("Retry-After", "60");
+      return c.json({ error: err instanceof Error ? err.message : "Rate limit exceeded" }, 429);
+    }
+    return c.json({ error: err instanceof Error ? err.message : "Invalid Sentry envelope" }, 400);
+  }
+});
+
+otlpRoutes.get("/api/v1/observability/ingest/dlq", async (c) => {
+  const tenantId = tenantFromContext(c);
+  const items = await listTenantDlqEvents(tenantId, 50);
+  return c.json({ tenantId, count: items.length, items });
 });

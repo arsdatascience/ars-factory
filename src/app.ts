@@ -29,6 +29,7 @@ import { renderSignupHtml } from "./views/signup-onboarding.js";
 import { saasRoutes } from "./routes/saas.js";
 import { edgeAgentRoutes } from "./routes/edge-agents.js";
 import { otlpRoutes } from "./routes/otlp.js";
+import { graphRoutes } from "./routes/graph.js";
 import { renderOutboundEdgeAgentScript } from "./services/edge-agents.js";
 import { getPublicStatusPageData, recordRumBeacon } from "./services/fase-b-platform.js";
 import { recordGitHeartbeat } from "./services/git-team-sync.js";
@@ -129,10 +130,14 @@ app.get("/signup", async (c) => {
   );
 });
 
-const requireJsonContentType = async (c: { req: { method: string; header: (k: string) => string | undefined }; json: (b: unknown, s: 415) => Response }, next: () => Promise<void>) => {
+const requireJsonContentType = async (c: { req: { method: string; path: string; header: (k: string) => string | undefined }; json: (b: unknown, s: 415) => Response }, next: () => Promise<void>) => {
   if (c.req.method === "POST") {
     const contentType = c.req.header("Content-Type")?.split(";")[0].trim().toLowerCase();
-    if (contentType !== "application/json") return c.json({ error: "Expected application/json" }, 415);
+    const isSentryEnvelope = c.req.path.startsWith("/api/v1/observability/ingest/sentry/");
+    const allowed = isSentryEnvelope
+      ? contentType === "application/json" || contentType === "application/x-sentry-envelope" || contentType === "text/plain"
+      : contentType === "application/json";
+    if (!allowed) return c.json({ error: "Expected application/json" }, 415);
   }
   await next();
 };
@@ -476,6 +481,7 @@ app.route("/", faseBRoutes);
 app.route("/", saasRoutes);
 app.route("/", edgeAgentRoutes);
 app.route("/", otlpRoutes);
+app.route("/", graphRoutes);
 
 app.notFound((c) => c.json({ error: "Not Found" }, 404));
 app.onError((err, c) => {

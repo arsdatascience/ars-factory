@@ -220,7 +220,15 @@ export class MinimalRedisClient {
   }
 }
 
-const sharedRedis = new MinimalRedisClient();
+export const sharedRedis = new MinimalRedisClient();
+
+export function redisIsConfigured(): boolean {
+  return sharedRedis.isConfigured();
+}
+
+export async function redisCommand(args: string[], timeoutMs = 2500): Promise<unknown> {
+  return sharedRedis.command(args, timeoutMs);
+}
 
 export async function redisPing(): Promise<{ ok: boolean; latencyMs: number | null; error?: string }> {
   if (!sharedRedis.isConfigured()) return { ok: false, latencyMs: null, error: "not_configured" };
