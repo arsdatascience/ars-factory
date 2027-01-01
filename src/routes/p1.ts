@@ -13,6 +13,10 @@ import {
   type EmbeddedSamplePoint
 } from "../services/genai-quality-agents.js";
 import {
+  getLatestFleetMaturityScorecard,
+  runFleetMaturityAssessment
+} from "../services/fleet-maturity.js";
+import {
   getIncidentEvidenceArtifacts,
   getLatestCnappPosture,
   listRecentRca,
@@ -35,13 +39,30 @@ import { getPqcCapabilities } from "../services/pqc-crypto.js";
 export const p1Routes = new Hono();
 
 p1Routes.get("/api/v1/p1/overview", async (c) => {
-  const [dora, rca, cnapp, genaiGovernance] = await Promise.all([
+  const [dora, rca, cnapp, genaiGovernance, fleetMaturity] = await Promise.all([
     syncAndGetDoraScorecard(),
     listRecentRca(20),
     getLatestCnappPosture(),
-    listRecentGenAiDriftAndBudgets()
+    listRecentGenAiDriftAndBudgets(),
+    getLatestFleetMaturityScorecard().catch(() => null)
   ]);
-  return c.json({ dora, rca, cnapp, genaiGovernance });
+  return c.json({ dora, rca, cnapp, genaiGovernance, fleetMaturity });
+});
+
+p1Routes.get("/api/v1/p1/fleet-maturity", requirePermission("aiops:read"), async (c) => {
+  return c.json(await getLatestFleetMaturityScorecard());
+});
+
+p1Routes.post("/api/v1/p1/fleet-maturity/assess", requirePermission("cnapp:manage"), async (c) => {
+  const body = (await c.req.json().catch(() => ({}))) as {
+    rescanArchgate?: boolean;
+    systemSlug?: string;
+  } | null;
+  const scorecard = await runFleetMaturityAssessment({
+    rescanArchgate: Boolean(body?.rescanArchgate),
+    systemSlug: typeof body?.systemSlug === "string" && body.systemSlug.trim() ? body.systemSlug.trim() : undefined
+  });
+  return c.json({ ok: true, fleetMaturity: scorecard });
 });
 
 p1Routes.get("/api/v1/p1/genai-governance", requirePermission("aiops:read"), async (c) => {

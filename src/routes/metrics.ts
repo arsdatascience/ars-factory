@@ -1,4 +1,6 @@
 import { Hono } from "hono";
+import { pool } from "../db/index.js";
+import { getLatestFleetMaturityScorecard } from "../services/fleet-maturity.js";
 import { jobStats } from "../services/jobs.js";
 import { getMonitoringCatalog } from "../services/observability.js";
 import { config } from "../config.js";
@@ -38,6 +40,48 @@ metricsRoutes.get("/metrics", async (c) => {
   const memory = process.memoryUsage();
   const uptime = Math.floor(process.uptime());
 
+  const fleetLines: string[] = [];
+  if (pool) {
+    try {
+      const fleet = await getLatestFleetMaturityScorecard();
+      if (fleet.systems.length > 0) {
+        const escLabel = (v: string) => v.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+        fleetLines.push(
+          `# HELP ars_fleet_maturity_score Unified 360 maturity score (0-100) across pillars A-H`,
+          `# TYPE ars_fleet_maturity_score gauge`
+        );
+        for (const s of fleet.systems) {
+          fleetLines.push(
+            `ars_fleet_maturity_score{system="${escLabel(s.systemSlug)}",grade="${escLabel(s.maturityGrade)}"} ${s.maturityScore}`
+          );
+        }
+        fleetLines.push(
+          `# HELP ars_archgate_pillar_score ArchGate v4 & Runtime pillar score (0-100) by system and pillar (A-H)`,
+          `# TYPE ars_archgate_pillar_score gauge`
+        );
+        for (const s of fleet.systems) {
+          for (const [pillar, val] of Object.entries(s.pillarScores || {})) {
+            fleetLines.push(
+              `ars_archgate_pillar_score{system="${escLabel(s.systemSlug)}",pillar="${escLabel(pillar)}"} ${Number(val || 0)}`
+            );
+          }
+        }
+        fleetLines.push(
+          `# HELP ars_fleet_open_findings Open architectural, DB and runtime findings by system and severity`,
+          `# TYPE ars_fleet_open_findings gauge`
+        );
+        for (const s of fleet.systems) {
+          fleetLines.push(
+            `ars_fleet_open_findings{system="${escLabel(s.systemSlug)}",severity="BLOCKER"} ${s.blockerCount}`,
+            `ars_fleet_open_findings{system="${escLabel(s.systemSlug)}",severity="WARNING"} ${s.warningCount}`
+          );
+        }
+      }
+    } catch {
+      // Non-fatal if system_maturity_assessments table has not been migrated or populated yet
+    }
+  }
+
   const prometheusText = [
     `# HELP ars_factory_uptime_seconds Total service uptime in seconds`,
     `# TYPE ars_factory_uptime_seconds counter`,
@@ -61,6 +105,7 @@ metricsRoutes.get("/metrics", async (c) => {
     `ars_factory_memory_bytes{type="rss"} ${memory.rss}`,
     `ars_factory_memory_bytes{type="heap_used"} ${memory.heapUsed}`,
     `ars_factory_memory_bytes{type="heap_total"} ${memory.heapTotal}`,
+    ...(fleetLines.length ? [``, ...fleetLines] : []),
     ``
   ].join("\n");
 

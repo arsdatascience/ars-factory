@@ -8,12 +8,24 @@ export function renderP1IntelSectionHtml(): string {
           <p class="text-xs text-muted-foreground mt-0.5" data-en="Automated root-cause correlation, engineering delivery scorecard (DORA), and Docker CIS Benchmark posture.">Análise causal automática de incidentes, scorecard de engenharia DORA e conformidade Docker CIS Benchmark.</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
+          <button id="btn-p1-fleet-audit" type="button" class="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer inline-flex items-center gap-1.5"><i class="fa-solid fa-layer-group"></i> <span data-en="Audit 360° Fleet (A-H)">Auditar Frota 360° (A–H)</span></button>
           <button id="btn-p1-rca" type="button" class="px-3.5 py-1.5 rounded-xl bg-clinical-btn hover:bg-clinical-btn-hover text-white text-xs font-bold cursor-pointer inline-flex items-center gap-1.5"><i class="fa-solid fa-diagram-project"></i> <span data-en="Run Causal RCA">Executar RCA Causal</span></button>
           <button id="btn-p1-cnapp" type="button" class="px-3.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold cursor-pointer inline-flex items-center gap-1.5"><i class="fa-solid fa-shield-virus"></i> <span data-en="Scan CIS Posture">Escanear Postura CIS</span></button>
           <button id="btn-p1-reload" type="button" class="px-3 py-1.5 rounded-xl border border-border bg-card hover:bg-muted text-foreground text-xs font-bold cursor-pointer inline-flex items-center gap-1.5"><i class="fa-solid fa-rotate"></i> <span data-en="Refresh">Atualizar</span></button>
         </div>
       </div>
       <div id="p1-kpis" class="grid grid-cols-2 md:grid-cols-5 gap-3.5"></div>
+      <div class="glass-card rounded-2xl p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 class="text-sm font-bold text-foreground flex items-center gap-2"><i class="fa-solid fa-award text-emerald-500"></i> <span data-en="Unified 360° Scorecard — ArchGate v4 (A-G) + Runtime & DR (H) · 11 Systems">Scorecard Unificado 360° — ArchGate v4 (Pilares A–G) + Runtime &amp; DR (Pilar H) · 11 Sistemas</span></h3>
+            <p id="p1-fleet-meta" class="text-[11px] font-mono text-muted-foreground mt-0.5">—</p>
+          </div>
+          <a href="https://aifactory.arsdatascience.com.br/archgate" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 rounded-lg border border-clinical-500/40 bg-clinical-500/10 text-clinical-600 dark:text-clinical-500 text-[11px] font-bold inline-flex items-center gap-1.5 hover:bg-clinical-btn hover:text-white transition-colors"><i class="fa-solid fa-arrow-up-right-from-square text-[10px]"></i> <span data-en="Open ArchGate v4">Abrir ArchGate v4</span></a>
+        </div>
+        <div id="p1-fleet-kpis" class="grid grid-cols-2 md:grid-cols-4 gap-3"></div>
+        <div id="p1-fleet-table" class="overflow-x-auto max-h-96 overflow-y-auto"></div>
+      </div>
       <div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
         <div class="glass-card rounded-2xl p-4 space-y-3">
           <h3 class="text-sm font-bold text-foreground flex items-center gap-2"><i class="fa-solid fa-chart-line text-emerald-500"></i> <span data-en="DORA Scorecard by System (30d)">Scorecard DORA por Sistema (30d)</span></h3>
@@ -60,6 +72,65 @@ export const P1_INTEL_CLIENT_SCRIPT = `
         kpiCard(t('Score CNAPP CIS', 'CNAPP CIS Score'), (cnapp.overallScore ?? 0) + '%', (cnapp.containersChecked ?? 0) + ' containers auditados', (cnapp.overallScore ?? 0) >= 75 ? 'text-status-success' : 'text-amber-500'),
         kpiCard(t('Análises RCA', 'RCA Analyses'), rcas.length, t('Incidentes correlacionados', 'Correlated incidents'), 'text-clinical-500')
       );
+
+      const fleet = data.fleetMaturity || null;
+      const fleetHost = byId('p1-fleet-table');
+      const fleetKpis = byId('p1-fleet-kpis');
+      const fleetMeta = byId('p1-fleet-meta');
+      if (fleetHost && fleetKpis && fleetMeta) {
+        const fSystems = (fleet && Array.isArray(fleet.systems)) ? fleet.systems : [];
+        if (!fSystems.length) {
+          fleetMeta.textContent = t('Nenhuma avaliação consolidada ainda — clique em "Auditar Frota 360° (A–H)".', 'No consolidated assessment yet — click "Audit 360° Fleet (A-H)".');
+          fleetKpis.replaceChildren();
+          fleetHost.replaceChildren(el('p', 'text-xs text-muted-foreground py-3 text-center', t('Aguardando primeira auditoria unificada ArchGate v4 + Runtime.', 'Waiting for the first unified ArchGate v4 + Runtime audit.')));
+        } else {
+          fleetMeta.textContent = (fleet.assessedAt ? ('Atualizado: ' + new Date(fleet.assessedAt).toLocaleString(localeCode()) + ' · ') : '') + fSystems.length + ' sistemas avaliados';
+          fleetKpis.replaceChildren(
+            kpiCard(t('Média da Frota', 'Fleet Average'), Number(fleet.averageScore || 0).toFixed(1) + '/100', t('Índice A–H ponderado', 'Weighted A-H index'), Number(fleet.averageScore || 0) >= 70 ? 'text-status-success' : 'text-amber-500'),
+            kpiCard(t('Release Gates OK', 'Release Gates OK'), String(fleet.gatePassedCount || 0) + ' / ' + fSystems.length, t('Sem blocker H1/H2/H3/G3', 'No H1/H2/H3/G3 blocker'), (fleet.gatePassedCount || 0) === fSystems.length ? 'text-status-success' : 'text-amber-500'),
+            kpiCard('Blockers Totais', String(fleet.totalBlockers || 0), t('ArchGate + DB + Runtime', 'ArchGate + DB + Runtime'), (fleet.totalBlockers || 0) === 0 ? 'text-status-success' : 'text-rose-400'),
+            kpiCard('Warnings Totais', String(fleet.totalWarnings || 0), t('Melhorias recomendadas', 'Recommended improvements'), 'text-amber-500')
+          );
+          const ftbl = el('table', 'w-full text-left border-collapse text-[11px]');
+          const fhead = el('thead', 'sticky top-0 bg-card border-b border-border text-muted-foreground uppercase text-[10px]');
+          const fhr = el('tr', '');
+          for (const h of [
+            t('Sistema', 'System'),
+            t('Nota 360°', '360° Score'),
+            t('A–F Código/IA', 'A-F Code/AI'),
+            'G DB/RLS',
+            'H Runtime/DR',
+            'B / W',
+            'Gate',
+            t('Top Achado Prioritário', 'Top Priority Finding')
+          ]) fhr.append(el('th', 'py-1.5 px-2 font-semibold', h));
+          fhead.append(fhr);
+          const fbody = el('tbody', 'divide-y divide-border/60');
+          for (const s of fSystems) {
+            const tr = el('tr', 'hover:bg-muted/35');
+            const gCls = s.maturityScore >= 80 ? 'text-emerald-400' : s.maturityScore >= 70 ? 'text-clinical-500' : s.maturityScore >= 60 ? 'text-amber-400' : 'text-rose-400';
+            const ps = s.pillarScores || {};
+            const codeAi = Math.round(((Number(ps.A ?? 0) + Number(ps.B ?? 0) + Number(ps.C ?? 0) + Number(ps.D ?? 0) + Number(ps.E ?? 0) + Number(ps.F ?? 0)) / 6));
+            const topF = (Array.isArray(s.topFindings) && s.topFindings.length) ? (s.topFindings[0].ruleId + ' · ' + s.topFindings[0].title) : '—';
+            const gateSpan = el('span', 'px-1.5 py-0.5 rounded font-mono text-[10px] font-bold ' + (s.releaseGatePassed ? 'bg-emerald-500/15 text-emerald-400' : 'bg-rose-500/15 text-rose-400'), s.releaseGatePassed ? 'PASS' : 'BLOCK');
+            const gateTd = el('td', 'py-1.5 px-2');
+            gateTd.append(gateSpan);
+            tr.append(
+              el('td', 'py-1.5 px-2 font-mono font-semibold text-foreground', s.systemSlug),
+              el('td', 'py-1.5 px-2 font-mono font-bold ' + gCls, Number(s.maturityScore || 0).toFixed(1) + ' (' + s.maturityGrade + ')'),
+              el('td', 'py-1.5 px-2 font-mono', String(codeAi)),
+              el('td', 'py-1.5 px-2 font-mono', String(ps.G ?? '—')),
+              el('td', 'py-1.5 px-2 font-mono', String(ps.H ?? '—')),
+              el('td', 'py-1.5 px-2 font-mono', String(s.blockerCount || 0) + ' / ' + String(s.warningCount || 0)),
+              gateTd,
+              el('td', 'py-1.5 px-2 text-muted-foreground max-w-xs truncate', topF)
+            );
+            fbody.append(tr);
+          }
+          ftbl.append(fhead, fbody);
+          fleetHost.replaceChildren(ftbl);
+        }
+      }
 
       if (!bySys.length) {
         byId('p1-dora-table').replaceChildren(el('p', 'text-xs text-muted-foreground', t('Sem deploys registrados nos últimos 30 dias.', 'No deployments recorded in the last 30 days.')));

@@ -956,6 +956,11 @@ export const CLIENT_ROUTER_EVENTS_SCRIPT = `
         if (byId('p2-syn-name')) byId('p2-syn-name').value = '';
         await loadP2Synthetics();
       });
+      byId('btn-p1-fleet-audit')?.addEventListener('click', async () => {
+        const btn = byId('btn-p1-fleet-audit');
+        if (btn) btn.disabled = true;
+        try { await postJson('/api/v1/p1/fleet-maturity/assess', { rescanArchgate: false }); await loadP1Intel(); } finally { if (btn) btn.disabled = false; }
+      });
       byId('btn-p1-rca')?.addEventListener('click', async () => {
         const btn = byId('btn-p1-rca');
         if (btn) btn.disabled = true;

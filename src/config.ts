@@ -44,6 +44,9 @@ export const config = {
     coolifyPublicUrl: (process.env.COOLIFY_PUBLIC_URL || "https://coolify.arsdatascience.com").replace(/\/+$/, ""),
     opsAgentUrl: (process.env.OPS_AGENT_URL || "http://10.0.1.1:9455").replace(/\/+$/, ""),
     opsAgentToken: process.env.OPS_AGENT_TOKEN || "",
+    archgateMcpUrl: (process.env.ARCHGATE_MCP_URL || "https://aios-api.arsdatascience.com/api/mcp").replace(/\/+$/, ""),
+    archgateMcpApiKey: process.env.ARCHGATE_MCP_API_KEY || "",
+    archgateConsoleUrl: (process.env.ARCHGATE_CONSOLE_URL || "https://aifactory.arsdatascience.com.br/archgate").replace(/\/+$/, ""),
     requestTimeoutMs: 4500
   }
 };

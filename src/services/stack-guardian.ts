@@ -1,4 +1,5 @@
 import { pool } from "../db/index.js";
+import { getLatestSystemMaturityGate } from "./fleet-maturity.js";
 import { getObservabilityOverview } from "./observability.js";
 import { callOpsAgent } from "./ops.js";
 import { getServiceMapTopology } from "./p2-observability.js";
@@ -155,7 +156,21 @@ export async function runReleasePreflight(input: {
     conflicts.push(`SLO ${r.status} em ${r.system_slug}`);
   }
 
-  const status: ReleaseGuardStatus = incRes.rowCount || sloRes.rowCount ? "conflict_detected" : "preflight";
+  let hasMaturityBlock = false;
+  try {
+    const gate = await getLatestSystemMaturityGate(input.systemSlug);
+    if (gate.assessed && !gate.releaseGatePassed && gate.criticalBlockers.length > 0) {
+      hasMaturityBlock = true;
+      conflicts.push(
+        `ArchGate/Maturity Gate bloqueado (${gate.maturityScore.toFixed(1)}/100): ${gate.criticalBlockers.slice(0, 2).join("; ")}`
+      );
+    }
+  } catch {
+    // non-fatal if table not yet populated
+  }
+
+  const status: ReleaseGuardStatus =
+    incRes.rowCount || sloRes.rowCount || hasMaturityBlock ? "conflict_detected" : "preflight";
   const releaseKey = `REL-${Date.now().toString(36).toUpperCase()}`;
   const baseline = {
     containers: inv.containers.map((c) => ({ name: c.containerName, image: c.image, tag: c.tag, commit: c.commitSha }))
