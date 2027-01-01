@@ -1,4 +1,5 @@
-import { pool } from "../db/index.js";
+import { FOUNDER_TENANT_ID, pool } from "../db/index.js";
+import { defaultPostgresGraphStore } from "./graph/postgres-graph-store.js";
 import { normalizeCanonicalSystemSlug } from "./observability.js";
 import { scrubText, scrubUnknown } from "./privacy-scrubber.js";
 import { hashPayload } from "./query-guard.js";
@@ -151,8 +152,30 @@ export class ReadOnlyMcpRegistry {
     rawArgs: Record<string, unknown>;
     systemSlug: string;
     incidentId: string;
+    tenantId?: string;
   }): Promise<McpToolInvocationResult> {
     // Only strictly read-only tools are registered; any write/exec tool fails closed regardless of prompt content
+    if (input.toolName === "graph.query_blast_radius") {
+      const nodeKey = String(input.rawArgs.node_key || `sys:${normalizeCanonicalSystemSlug(input.systemSlug)}`).trim().slice(0, 200);
+      const maxHops = Math.max(1, Math.min(4, Number(input.rawArgs.max_hops ?? 3)));
+      const asOfIso = typeof input.rawArgs.as_of_iso === "string" ? input.rawArgs.as_of_iso : undefined;
+      // Tenant ID is ALWAYS derived server-side, never from untrusted LLM arguments!
+      const tenantId = input.tenantId || FOUNDER_TENANT_ID;
+      const result = await defaultPostgresGraphStore.getBlastRadius({ tenantId, canonicalKey: nodeKey, maxHops, asOfIso });
+      const payload = {
+        backend: result.backend,
+        rootKey: result.rootKey,
+        asOfIso: result.asOfIso,
+        impactedCount: Math.max(0, result.nodes.length - 1),
+        nodes: result.nodes.slice(0, 40)
+      };
+      return {
+        toolName: input.toolName,
+        payload,
+        outputHash: hashPayload(payload)
+      };
+    }
+
     if (input.toolName !== "github.get_commit_diff") {
       throw new EgressAuthorizationError(`MCP tool '${input.toolName}' is forbidden (read-only policy)`);
     }

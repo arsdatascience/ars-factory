@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { FOUNDER_TENANT_ID, pool } from "../db/index.js";
 import { normalizeCanonicalSystemSlug } from "./observability.js";
 
 export const ALLOWED_QUERY_METRICS = new Set([
@@ -140,6 +141,88 @@ export function compileTelemetryQueryPlan(input: TelemetryQueryPlanInput): Compi
     ...planBase,
     planHash: hashPayload(planBase)
   };
+}
+
+export interface GuardedQueryExecutionResult {
+  planHash: string;
+  sourceTable: string;
+  rowCount: number;
+  rows: Array<Record<string, unknown>>;
+  outputHash: string;
+}
+
+/**
+ * Executes a validated `CompiledTelemetryQueryPlan` safely against PostgreSQL/TimescaleDB (E07 / GAP-012):
+ * Enforces `SET LOCAL statement_timeout`, `BEGIN READ ONLY`, UTC `[start, end)` bounds, `tenant_id` scoping, and canonical output hash.
+ */
+export async function executeGuardedTelemetryQuery(
+  plan: CompiledTelemetryQueryPlan,
+  tenantId = FOUNDER_TENANT_ID
+): Promise<GuardedQueryExecutionResult> {
+  if (!pool) {
+    return { planHash: plan.planHash, sourceTable: "unavailable", rowCount: 0, rows: [], outputHash: hashPayload([]) };
+  }
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN READ ONLY");
+    await client.query(`SELECT set_config('statement_timeout', $1, true)`, [String(plan.timeoutMs)]);
+
+    let sourceTable = "slo_evaluations";
+    let rows: Array<Record<string, unknown>> = [];
+
+    if (plan.metric === "sli_current_percent" || plan.metric === "burn_rate_1h") {
+      sourceTable = "slo_evaluations";
+      const res = await client.query(
+        `SELECT e.evaluated_at, s.system_slug, e.sli_current_percent, e.burn_rate_1h
+         FROM slo_evaluations e
+         JOIN service_slos s ON s.id = e.slo_id
+         WHERE e.tenant_id = $1::uuid AND s.system_slug = $2
+           AND e.evaluated_at >= $3::timestamptz AND e.evaluated_at < $4::timestamptz
+         ORDER BY e.evaluated_at DESC
+         LIMIT $5`,
+        [tenantId, plan.systemSlug, plan.windowStartIso, plan.windowEndIso, plan.maxRows]
+      );
+      rows = res.rows;
+    } else if (plan.metric === "rum_error_occurrences") {
+      sourceTable = "rum_error_events";
+      const res = await client.query(
+        `SELECT recorded_at, system_slug, environment, error_fingerprint, route_path, occurrences
+         FROM rum_error_events
+         WHERE tenant_id = $1::uuid AND system_slug = $2 AND environment = $3
+           AND recorded_at >= $4::timestamptz AND recorded_at < $5::timestamptz
+         ORDER BY recorded_at DESC
+         LIMIT $6`,
+        [tenantId, plan.systemSlug, plan.environment, plan.windowStartIso, plan.windowEndIso, plan.maxRows]
+      );
+      rows = res.rows;
+    } else {
+      sourceTable = "genai_drift_evaluations";
+      const res = await client.query(
+        `SELECT evaluated_at, system_slug, environment, embedding_model AS llm_model, p95_ttft_ms, avg_eval_score, cosine_drift_score, classification
+         FROM genai_drift_evaluations
+         WHERE tenant_id = $1::uuid AND system_slug = $2 AND environment = $3
+           AND evaluated_at >= $4::timestamptz AND evaluated_at < $5::timestamptz
+         ORDER BY evaluated_at DESC
+         LIMIT $6`,
+        [tenantId, plan.systemSlug, plan.environment, plan.windowStartIso, plan.windowEndIso, plan.maxRows]
+      );
+      rows = res.rows;
+    }
+
+    await client.query("COMMIT");
+    return {
+      planHash: plan.planHash,
+      sourceTable,
+      rowCount: rows.length,
+      rows,
+      outputHash: hashPayload(rows)
+    };
+  } catch (err) {
+    await client.query("ROLLBACK").catch(() => undefined);
+    throw err;
+  } finally {
+    client.release();
+  }
 }
 
 const FORBIDDEN_SQL_RE =

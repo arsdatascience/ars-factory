@@ -55,7 +55,7 @@ jobs:
       - name: Build & execute full unit + Chaos-to-Eval + CLI test suite
         run: npm test
 
-      - name: Apply all incremental SQL migrations (001..032) and verify zero unindexed FKs & 100% Multi-Tenant RLS fail-closed isolation
+      - name: Apply all incremental SQL migrations (001..041) and verify zero unindexed FKs & 100% Multi-Tenant RLS fail-closed isolation
         env:
           DATABASE_URL: postgres://factory_test:factory_test_ci_password@127.0.0.1:5432/factory_test
         run: |
@@ -230,8 +230,10 @@ jobs:
         with:
           sarif_file: semgrep.sarif
 
-      - name: Build single immutable container image
-        run: docker build -t ars-factory:${{ github.sha }} .
+      - name: Build single immutable container image and emit digest
+        run: |
+          docker build -t ars-factory:${{ github.sha }} .
+          docker image inspect ars-factory:${{ github.sha }} --format '{{.Id}}' | tee image-digest.txt
 
       - name: Trivy vulnerability scan (HIGH/CRITICAL fixable libraries & OS)
         uses: aquasecurity/trivy-action@475ab18123c21804f6ef7a5d0f5c80d7f136cc78

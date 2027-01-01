@@ -30,6 +30,7 @@ import { saasRoutes } from "./routes/saas.js";
 import { edgeAgentRoutes } from "./routes/edge-agents.js";
 import { otlpRoutes } from "./routes/otlp.js";
 import { graphRoutes } from "./routes/graph.js";
+import { billingRoutes } from "./routes/billing.js";
 import { renderOutboundEdgeAgentScript } from "./services/edge-agents.js";
 import { getPublicStatusPageData, recordRumBeacon } from "./services/fase-b-platform.js";
 import { recordGitHeartbeat } from "./services/git-team-sync.js";
@@ -482,6 +483,7 @@ app.route("/", saasRoutes);
 app.route("/", edgeAgentRoutes);
 app.route("/", otlpRoutes);
 app.route("/", graphRoutes);
+app.route("/", billingRoutes);
 
 app.notFound((c) => c.json({ error: "Not Found" }, 404));
 app.onError((err, c) => {

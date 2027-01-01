@@ -3,7 +3,7 @@ import type { AuthUser } from "../auth.js";
 import { FOUNDER_TENANT_ID, pool } from "../db/index.js";
 import { resolveGraphStore } from "../services/graph/neo4j-graph-store.js";
 import { defaultPostgresGraphStore } from "../services/graph/postgres-graph-store.js";
-import { getVectorCapabilities } from "../services/vector-store.js";
+import { getVectorCapabilities, upsertRagEmbeddingModel, type SupportedVectorDim } from "../services/vector-store.js";
 
 export const graphRoutes = new Hono();
 
@@ -29,13 +29,16 @@ graphRoutes.get("/api/v1/graph/status", async (c) => {
 
   let nodeCount = 0;
   let edgeCount = 0;
+  let dlqCount = 0;
   if (pool) {
-    const [nc, ec] = await Promise.all([
+    const [nc, ec, dc] = await Promise.all([
       pool.query<{ c: number }>(`SELECT COUNT(*)::int AS c FROM graph_nodes WHERE tenant_id = $1::uuid`, [tenantId]),
-      pool.query<{ c: number }>(`SELECT COUNT(*)::int AS c FROM graph_edges WHERE tenant_id = $1::uuid AND valid_to IS NULL`, [tenantId])
+      pool.query<{ c: number }>(`SELECT COUNT(*)::int AS c FROM graph_edges WHERE tenant_id = $1::uuid AND valid_to IS NULL`, [tenantId]),
+      pool.query<{ c: number }>(`SELECT COUNT(*)::int AS c FROM ingest_dlq_events WHERE tenant_id = $1::uuid`, [tenantId])
     ]);
     nodeCount = nc.rows[0]?.c ?? 0;
     edgeCount = ec.rows[0]?.c ?? 0;
+    dlqCount = dc.rows[0]?.c ?? 0;
   }
 
   return c.json({
@@ -46,6 +49,7 @@ graphRoutes.get("/api/v1/graph/status", async (c) => {
     bitemporalEnabled: true,
     nodeCount,
     edgeCount,
+    dlqCount,
     vectorCapabilities
   });
 });
@@ -89,10 +93,24 @@ graphRoutes.post("/api/v1/graph/rag-search", async (c) => {
   if (!body || typeof body.systemSlug !== "string") {
     return c.json({ error: "systemSlug is required" }, 400);
   }
+  let model;
+  let queryVector: number[] | undefined;
+  if (typeof body.embeddingModel === "string" && Array.isArray(body.queryVector)) {
+    model = await upsertRagEmbeddingModel({
+      tenantId,
+      systemSlug: body.systemSlug,
+      embeddingModel: body.embeddingModel,
+      vectorDim: Number(body.vectorDim || body.queryVector.length) as SupportedVectorDim,
+      indexVersion: typeof body.indexVersion === "string" ? body.indexVersion : "v1"
+    });
+    queryVector = body.queryVector.map(Number);
+  }
   const result = await defaultPostgresGraphStore.queryGraphRag({
     tenantId,
     systemSlug: body.systemSlug,
     queryText: typeof body.queryText === "string" ? body.queryText : "",
+    model,
+    queryVector,
     maxHops: typeof body.maxHops === "number" ? body.maxHops : 2,
     limit: typeof body.limit === "number" ? body.limit : 8,
     asOfIso: typeof body.asOfIso === "string" ? body.asOfIso : undefined

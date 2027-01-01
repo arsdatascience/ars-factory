@@ -503,6 +503,7 @@ export const CLIENT_ROUTER_EVENTS_SCRIPT = `
       else if (tab === 'team-ops') loadTeamOps();
       else if (tab === 'users-rbac') loadUsersRbac();
       else if (tab === 'saas-b2b') loadSaasB2bPanel();
+      else if (tab === 'graph-explorer') loadGraphExplorer();
       else if (tab === 'overview') {
         const tasks = [];
         if (!lastMetrics || Date.now() - lastJobsFetchedAt > 30000) {
@@ -684,6 +685,7 @@ export const CLIENT_ROUTER_EVENTS_SCRIPT = `
         else if (currentTab === 'team-ops') tasks.push(loadTeamOps());
         else if (currentTab === 'users-rbac') tasks.push(loadUsersRbac());
         else if (currentTab === 'saas-b2b') tasks.push(loadSaasB2bPanel());
+        else if (currentTab === 'graph-explorer') tasks.push(loadGraphExplorer());
         else if (currentTab === 'system' && currentSystemSlug) tasks.push(loadSystemDetail(currentSystemSlug));
       }
       await Promise.all(tasks);

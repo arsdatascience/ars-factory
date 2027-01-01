@@ -17,6 +17,7 @@ import { evaluateAndPersistSlos } from "./services/p0-governance.js";
 import { runCausalRca } from "./services/p1-intelligence.js";
 import { runSyntheticMonitors } from "./services/p2-observability.js";
 import { persistCveScanFindings, startPersistenceCollector } from "./services/persistence.js";
+import { runIngestStreamWorker } from "./services/ingest-worker.js";
 import { getSystemStackInventory } from "./services/stack-guardian.js";
 
 const stop = new AbortController();
@@ -106,6 +107,9 @@ async function runUnifiedScheduler() {
 const unifiedWorker = runBackgroundWorkers && pool && !config.demoMode
   ? runWithTenantScope({ userId: null, tenantId: FOUNDER_TENANT_ID, systemScopes: ["*"] }, () => runUnifiedScheduler())
   : Promise.resolve();
+const streamWorker = runBackgroundWorkers && pool && !config.demoMode
+  ? runIngestStreamWorker(stop.signal, INSTANCE_HOLDER_ID)
+  : Promise.resolve();
 
 async function shutdown() {
   if (stop.signal.aborted) return;
@@ -115,6 +119,7 @@ async function shutdown() {
     worker,
     persistenceWorker,
     unifiedWorker,
+    streamWorker,
     server ? new Promise<void>((resolve) => server.close(() => resolve())) : Promise.resolve()
   ]);
   await pool?.end();

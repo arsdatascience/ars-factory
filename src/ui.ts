@@ -9,6 +9,7 @@ import { renderReportModalHtml, REPORT_MODAL_CLIENT_SCRIPT } from "./views/repor
 import { OMNI_FINOPS_CLIENT_SCRIPT, renderOmniFinopsSectionHtml } from "./views/omnichannel-finops-panel.js";
 import { FASE_B_CLIENT_SCRIPT, renderFaseBSectionHtml } from "./views/fase-b-panel.js";
 import { renderSaasB2bSectionHtml, SAAS_B2B_CLIENT_SCRIPT } from "./views/saas-b2b-panel.js";
+import { GRAPH_EXPLORER_CLIENT_SCRIPT, renderGraphExplorerSectionHtml } from "./views/graph-explorer-panel.js";
 import { P0_SLO_CLIENT_SCRIPT, renderP0SloSectionHtml } from "./views/p0-slo-panel.js";
 import { P1_INTEL_CLIENT_SCRIPT, renderP1IntelSectionHtml } from "./views/p1-intel-panel.js";
 import { renderLegacyAdminPanelsHtml } from "./views/legacy-admin-panels.js";
@@ -110,6 +111,7 @@ export function renderDashboardHtml(nonce: string, demoMode: boolean, initial: I
             <button type="button" class="tab-btn" data-tab="team-ops" data-path="/visoes/operacao-equipe"><span class="flex items-center gap-2 min-w-0"><i class="fa-solid fa-list-check shrink-0 text-clinical-500"></i><span class="truncate" data-en="Tasks & Activity Radar">Tarefas &amp; Radar 360°</span></span></button>
             <button type="button" class="tab-btn" data-tab="users-rbac" data-path="/visoes/usuarios-acessos"><span class="flex items-center gap-2 min-w-0"><i class="fa-solid fa-users-gear shrink-0 text-clinical-500"></i><span class="truncate" data-en="Users & RBAC">Usuários &amp; Acessos</span></span></button>
             <button type="button" class="tab-btn" data-tab="saas-b2b" data-path="/visoes/saas-multitenant"><span class="flex items-center gap-2 min-w-0"><i class="fa-solid fa-building-shield shrink-0 text-emerald-500"></i><span class="truncate" data-en="SaaS & B2B Workspaces">SaaS &amp; Workspaces B2B</span></span></button>
+            <button type="button" class="tab-btn" data-tab="graph-explorer" data-path="/visoes/grafo-topologia"><span class="flex items-center gap-2 min-w-0"><i class="fa-solid fa-diagram-project shrink-0 text-clinical-500"></i><span class="truncate" data-en="Graph & pgvector V2">Grafo &amp; pgvector V2</span></span></button>
             <button type="button" class="tab-btn" data-tab="systems" data-path="/sistemas"><span class="flex items-center gap-2 min-w-0"><i class="fa-solid fa-sitemap shrink-0"></i><span class="truncate" data-en="Systems (${SYSTEM_DEFINITIONS.length})">Sistemas (${SYSTEM_DEFINITIONS.length})</span></span></button>
             <button type="button" class="tab-btn" data-tab="incidents" data-path="/visoes/hermes-alerts"><span class="flex items-center gap-2 min-w-0"><i class="fa-solid fa-triangle-exclamation shrink-0 text-status-warning"></i><span class="truncate" data-en="Incidents & Fixes">Incidentes &amp; Correções</span></span><span id="nav-alert-badge" class="hidden px-1.5 py-0.5 rounded-full text-[10px] bg-status-danger/15 text-status-danger font-mono font-bold shrink-0">0</span></button>
             <button type="button" class="tab-btn" data-tab="security" data-path="/visoes/soc-seguranca"><span class="flex items-center gap-2 min-w-0"><i class="fa-solid fa-shield-halved shrink-0 text-status-danger"></i><span class="truncate" data-en="SOC & Security">SOC &amp; Segurança</span></span></button>
@@ -228,6 +230,7 @@ ${renderP2SectionHtml()}
 ${renderOmniFinopsSectionHtml()}
 ${renderFaseBSectionHtml()}
 ${renderSaasB2bSectionHtml()}
+${renderGraphExplorerSectionHtml(systemOptionsHtml)}
 ${renderContainerInspectorModalHtml()}
 ${renderReportModalHtml(systemOptionsHtml)}
 
@@ -263,6 +266,7 @@ ${REPORT_MODAL_CLIENT_SCRIPT}
 ${OMNI_FINOPS_CLIENT_SCRIPT}
 ${FASE_B_CLIENT_SCRIPT}
 ${SAAS_B2B_CLIENT_SCRIPT}
+${GRAPH_EXPLORER_CLIENT_SCRIPT}
 ${CLIENT_ROUTER_EVENTS_SCRIPT}
   </script>
 </body>

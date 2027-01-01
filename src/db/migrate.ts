@@ -62,7 +62,8 @@ try {
       "037-pgvector-and-otlp-gateway.sql",
       "038-ingest-streams-dedup-dlq.sql",
       "039-pgvector-diskann-and-models.sql",
-      "040-native-property-graph-and-outbox.sql"
+      "040-native-property-graph-and-outbox.sql",
+      "041-saas-plans-metering-billing.sql"
     ]) {
       const existing = await client.query("SELECT 1 FROM factory_schema_migrations WHERE version = $1", [version]);
       if (existing.rowCount) continue;
