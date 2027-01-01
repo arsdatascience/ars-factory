@@ -105,6 +105,10 @@ export function renderLoginHtml(nonce: string, demoMode: boolean, sessionExpired
                 <label for="login-password" class="text-xs font-bold uppercase text-muted-foreground block mb-1.5">Senha</label>
                 <input id="login-password" name="password" type="password" autocomplete="current-password" placeholder="Senha da conta" class="w-full px-3.5 py-2.5 rounded-xl border border-border bg-background text-foreground text-sm focus:ring-2 focus:ring-clinical-500/30">
               </div>
+              <div id="login-totp-group" class="hidden">
+                <label for="login-totp" class="text-xs font-bold uppercase text-clinical-600 dark:text-clinical-400 block mb-1.5">Código 2FA (TOTP ou Recuperação)</label>
+                <input id="login-totp" name="totpCode" type="text" autocomplete="one-time-code" placeholder="000000" class="w-full px-3.5 py-2.5 rounded-xl border border-clinical-500/50 bg-background text-foreground text-sm font-mono tracking-widest text-center focus:ring-2 focus:ring-clinical-500/30">
+              </div>
             </div>
             <button id="btn-login-submit" type="submit" class="w-full py-2.5 rounded-xl bg-clinical-btn hover:bg-clinical-btn-hover text-white text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50">
               <i id="login-spinner" class="fa-solid fa-spinner fa-spin hidden"></i>
@@ -113,7 +117,11 @@ export function renderLoginHtml(nonce: string, demoMode: boolean, sessionExpired
             </button>
           </form>
 
-          <div class="pt-3 border-t border-border/70 text-[11px] text-muted-foreground space-y-1">
+          <div class="pt-3 border-t border-border/70 text-[11px] text-muted-foreground space-y-1.5">
+            <p class="flex items-center justify-between gap-2 pb-1">
+              <span>Possui um convite contratual B2B?</span>
+              <a href="/signup" class="font-bold text-clinical-600 dark:text-clinical-400 hover:underline">Ativar Workspace (/signup) →</a>
+            </p>
             <p><span data-i18n="login.cookiePart1">Sessão protegida via cookie</span> <span class="font-mono">HttpOnly</span> <span data-i18n="login.cookiePart2">assinado com HMAC-SHA256.</span></p>
             <p><span data-i18n="login.apiPart1">Integrações de API também aceitam</span> <span class="font-mono">Authorization: Bearer</span> <span data-i18n="login.apiPart2">e</span> <span class="font-mono">Basic operator:&lt;token&gt;</span>.</p>
           </div>
@@ -349,6 +357,7 @@ export function renderLoginHtml(nonce: string, demoMode: boolean, sessionExpired
       const token = (byId('login-token')?.value || '').trim();
       const email = (byId('login-email')?.value || '').trim();
       const password = (byId('login-password')?.value || '');
+      const totpCode = (byId('login-totp')?.value || '').trim();
       const errBox = byId('login-error');
       const btn = byId('btn-login-submit');
       const spin = byId('login-spinner');
@@ -363,9 +372,14 @@ export function renderLoginHtml(nonce: string, demoMode: boolean, sessionExpired
         const res = await fetch('/api/v1/auth/login', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(loginMode === 'email' ? { email, password } : { token })
+          body: JSON.stringify(loginMode === 'email' ? { email, password, totpCode: totpCode || undefined } : { token })
         });
         const data = await res.json().catch(() => ({}));
+        if (res.status === 401 && data.mfaRequired) {
+          byId('login-totp-group')?.classList.remove('hidden');
+          byId('login-totp')?.focus();
+          throw new Error(getLang() === 'en' ? 'Enter your 6-digit 2FA authenticator code.' : 'Informe o código 2FA (6 dígitos) do seu autenticador.');
+        }
         if (!res.ok) {
           throw new Error(data.error || ((getLang() === 'en' ? 'Authentication failed (HTTP ' : 'Falha de autenticação (HTTP ') + res.status + ')'));
         }

@@ -198,9 +198,9 @@ export async function getServiceMapTopology(): Promise<{
     for (const de of depAgentRes.data.edges) {
       const detail = (de.networks || []).join(", ").slice(0, 300);
       await pool.query(
-        `INSERT INTO system_dependencies (source_system, target_system, dependency_type, detail, discovered_at)
-         VALUES ($1, $2, 'docker_network', $3, NOW())
-         ON CONFLICT (source_system, target_system, dependency_type) DO UPDATE SET
+        `INSERT INTO system_dependencies (tenant_id, source_system, target_system, dependency_type, detail, discovered_at)
+         VALUES (app_active_tenant_id(), $1, $2, 'docker_network', $3, NOW())
+         ON CONFLICT (tenant_id, source_system, target_system, dependency_type) DO UPDATE SET
            detail = EXCLUDED.detail, discovered_at = NOW()`,
         [de.source, de.target, detail]
       );

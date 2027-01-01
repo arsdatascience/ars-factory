@@ -453,13 +453,13 @@ export async function getFinOpsOverview(): Promise<{
   };
 }
 
-export async function upsertFinOpsBudget(systemSlug: string, monthlyBudgetAmount: number): Promise<void> {
+export async function upsertFinOpsBudget(systemSlug: string, monthlyBudgetAmount: number, tenantId?: string): Promise<void> {
   if (!pool) throw new Error("Database unavailable");
   await pool.query(
-    `INSERT INTO finops_budgets (system_slug, monthly_budget_amount, updated_at)
-     VALUES ($1, $2, NOW())
-     ON CONFLICT (system_slug) DO UPDATE SET monthly_budget_amount = EXCLUDED.monthly_budget_amount, updated_at = NOW()`,
-    [systemSlug, monthlyBudgetAmount]
+    `INSERT INTO finops_budgets (tenant_id, system_slug, monthly_budget_amount, updated_at)
+     VALUES (COALESCE($3::uuid, app_active_tenant_id()), $1, $2, NOW())
+     ON CONFLICT (tenant_id, system_slug) DO UPDATE SET monthly_budget_amount = EXCLUDED.monthly_budget_amount, updated_at = NOW()`,
+    [systemSlug, monthlyBudgetAmount, tenantId || null]
   );
 }
 

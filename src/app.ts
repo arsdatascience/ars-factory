@@ -14,11 +14,18 @@ import {
   serializeSessionCookie,
   SESSION_TTL_SECONDS,
   verifyOperatorToken,
-  buildLoginCspHeader
+  buildLoginCspHeader,
+  extractVerifiedCfAccessEmail,
+  type AuthUser
 } from "./auth.js";
-import { authenticateTeamUser } from "./services/users.js";
+import { authenticateTeamUserWithMfa } from "./services/users.js";
 import { config, operatorConfigured } from "./config.js";
-import { DatabaseUnavailable, pool } from "./db/index.js";
+import { DatabaseUnavailable, FOUNDER_TENANT_ID, pool } from "./db/index.js";
+import { prepareMfaEnrollmentBundle } from "./services/mfa-totp.js";
+import { getTenantSystem } from "./services/system-catalog.js";
+import { acceptInvitationAndOnboardUser, inspectInvitationToken } from "./services/tenants.js";
+import { renderSignupHtml } from "./views/signup-onboarding.js";
+import { saasRoutes } from "./routes/saas.js";
 import { getPublicStatusPageData, recordRumBeacon } from "./services/fase-b-platform.js";
 import { recordGitHeartbeat } from "./services/git-team-sync.js";
 import { handleBidirectionalAction } from "./services/omnichannel-finops.js";
@@ -94,6 +101,30 @@ app.get("/login", (c) => {
   return c.html(renderLoginHtml(nonce, config.demoMode, expired));
 });
 
+// Managed B2B Onboarding (/signup) — Closed Invitation Gate + Cloudflare Zero Trust SSO + TOTP MFA
+app.get("/signup", async (c) => {
+  c.header("Cache-Control", "no-store");
+  const nonce = randomBytes(18).toString("base64");
+  c.header("Content-Security-Policy", buildLoginCspHeader(nonce));
+  const inviteToken = (c.req.query("invite") || "").trim();
+  const [cfVerifiedEmail, inspection] = await Promise.all([
+    extractVerifiedCfAccessEmail(c.req.header("Cf-Access-Jwt-Assertion")),
+    inviteToken ? inspectInvitationToken(inviteToken) : Promise.resolve(null)
+  ]);
+  const emailHint = inspection?.invitation?.email || cfVerifiedEmail || "operador@arsdatascience.com";
+  const mfaBundle = prepareMfaEnrollmentBundle(emailHint);
+  return c.html(
+    renderSignupHtml({
+      nonce,
+      demoMode: config.demoMode,
+      cfVerifiedEmail,
+      initialInviteToken: inviteToken,
+      inspection,
+      mfaBundle
+    })
+  );
+});
+
 const requireJsonContentType = async (c: { req: { method: string; header: (k: string) => string | undefined }; json: (b: unknown, s: 415) => Response }, next: () => Promise<void>) => {
   if (c.req.method === "POST") {
     const contentType = c.req.header("Content-Type")?.split(";")[0].trim().toLowerCase();
@@ -110,6 +141,68 @@ const apiBodyLimit = bodyLimit({
 app.use("/api/v1/auth/*", requireJsonContentType);
 app.use("/api/v1/auth/*", apiBodyLimit);
 
+app.get("/api/v1/auth/signup/inspect", async (c) => {
+  c.header("Cache-Control", "no-store");
+  const limited = await checkAuthRateLimit(c);
+  if (limited) return limited;
+  const token = (c.req.query("invite") || "").trim();
+  const inspection = await inspectInvitationToken(token);
+  if (!inspection.valid) {
+    await noteAuthFailure(c);
+    return c.json(inspection, 400);
+  }
+  return c.json(inspection);
+});
+
+app.post("/api/v1/auth/signup", async (c) => {
+  c.header("Cache-Control", "no-store");
+  if (!operatorConfigured) return c.json({ error: "Operator access is not configured" }, 503);
+  const limited = await checkAuthRateLimit(c);
+  if (limited) return limited;
+
+  const body = (await c.req.json().catch(() => {
+    throw new SyntaxError("Invalid JSON");
+  })) as Record<string, unknown> | null;
+
+  const inviteToken = typeof body?.inviteToken === "string" ? body.inviteToken.trim() : "";
+  if (!inviteToken) {
+    await noteAuthFailure(c);
+    return c.json({ error: "Onboarding B2B exige um token de convite contratual válido (ars_inv_...)." }, 403);
+  }
+
+  const cfVerifiedEmail = await extractVerifiedCfAccessEmail(c.req.header("Cf-Access-Jwt-Assertion"));
+  try {
+    const onboarded = await acceptInvitationAndOnboardUser({
+      rawToken: inviteToken,
+      name: typeof body?.name === "string" ? body.name : "",
+      jobTitle: typeof body?.jobTitle === "string" ? body.jobTitle : undefined,
+      password: typeof body?.password === "string" ? body.password : undefined,
+      cfVerifiedEmail,
+      mfaSecretBase32: typeof body?.mfaSecretBase32 === "string" ? body.mfaSecretBase32 : undefined,
+      mfaTotpCode: typeof body?.mfaTotpCode === "string" ? body.mfaTotpCode : undefined,
+      ipAddress: clientIpFromHeaders((name) => c.req.header(name)),
+      userAgent: c.req.header("User-Agent") || "",
+      sessionTtlSeconds: SESSION_TTL_SECONDS
+    });
+
+    await clearAuthFailures(c);
+    const sessionValue = createSessionCookieValue(Math.floor(Date.now() / 1000), onboarded.userId, onboarded.tenantId);
+    c.header("Set-Cookie", serializeSessionCookie(sessionValue, SESSION_TTL_SECONDS, isHttpsRequest(c)));
+    return c.json({
+      ok: true,
+      redirectTo: "/",
+      tenantId: onboarded.tenantId,
+      tenantSlug: onboarded.tenantSlug,
+      tenantName: onboarded.tenantName,
+      mfaEnabled: onboarded.mfaEnabled,
+      recoveryCodes: onboarded.recoveryCodes
+    }, 201);
+  } catch (err) {
+    await noteAuthFailure(c);
+    return c.json({ error: err instanceof Error ? err.message : "Falha na ativação do convite B2B" }, 400);
+  }
+});
+
 app.post("/api/v1/auth/login", async (c) => {
   c.header("Cache-Control", "no-store");
   if (!operatorConfigured) return c.json({ error: "Operator access is not configured" }, 503);
@@ -118,10 +211,11 @@ app.post("/api/v1/auth/login", async (c) => {
 
   const body = await c.req.json().catch(() => {
     throw new SyntaxError("Invalid JSON");
-  }) as { token?: unknown; email?: unknown; password?: unknown } | null;
+  }) as { token?: unknown; email?: unknown; password?: unknown; totpCode?: unknown } | null;
   const candidate = typeof body?.token === "string" ? body.token.trim() : "";
   const email = typeof body?.email === "string" ? body.email.trim() : "";
   const password = typeof body?.password === "string" ? body.password : "";
+  const totpCode = typeof body?.totpCode === "string" ? body.totpCode.trim() : undefined;
 
   let sessionValue: string | null = null;
   if (candidate && verifyOperatorToken(candidate)) {
@@ -129,8 +223,17 @@ app.post("/api/v1/auth/login", async (c) => {
   } else if (email && password) {
     const ip = clientIpFromHeaders((name) => c.req.header(name));
     const ua = c.req.header("User-Agent") || "";
-    const user = await authenticateTeamUser(email, password, ip, ua, SESSION_TTL_SECONDS);
-    if (user) sessionValue = createSessionCookieValue(Math.floor(Date.now() / 1000), user.id);
+    const authRes = await authenticateTeamUserWithMfa(email, password, totpCode, ip, ua, SESSION_TTL_SECONDS);
+    if (authRes.status === "mfa_required") {
+      return c.json({ error: "Autenticação de 2 fatores obrigatória", mfaRequired: true }, 401);
+    }
+    if (authRes.status === "invalid_mfa") {
+      await noteAuthFailure(c);
+      return c.json({ error: "Código 2FA inválido", mfaRequired: true }, 401);
+    }
+    if (authRes.status === "ok") {
+      sessionValue = createSessionCookieValue(Math.floor(Date.now() / 1000), authRes.user.id, authRes.user.activeTenantId);
+    }
   }
 
   if (!sessionValue) {
@@ -329,8 +432,10 @@ app.get("/visoes/:slug", (c) => {
 
 app.get("/sistemas", (c) => sendDashboard(c, { tab: "systems" }));
 
-app.get("/sistemas/:slug", (c) => {
-  const sys = getSystemDefinition(c.req.param("slug"));
+app.get("/sistemas/:slug", async (c) => {
+  const slug = c.req.param("slug");
+  const authUser = c.get("authUser" as never) as AuthUser | undefined;
+  const sys = getSystemDefinition(slug) || await getTenantSystem(authUser?.activeTenantId || FOUNDER_TENANT_ID, slug);
   if (!sys) return c.json({ error: "System not found" }, 404);
   return sendDashboard(c, { tab: "system", systemSlug: sys.slug });
 });
@@ -350,6 +455,7 @@ app.route("/", reportRoutes);
 app.route("/api/v1/releases", releaseRoutes);
 app.route("/", omnichannelFinopsRoutes);
 app.route("/", faseBRoutes);
+app.route("/", saasRoutes);
 
 app.notFound((c) => c.json({ error: "Not Found" }, 404));
 app.onError((err, c) => {

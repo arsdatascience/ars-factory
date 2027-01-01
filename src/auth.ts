@@ -2,7 +2,8 @@ import { createHash, createHmac, createPublicKey, timingSafeEqual, verify as cry
 import type { Context } from "hono";
 import { createMiddleware } from "hono/factory";
 import { config, operatorConfigured } from "./config.js";
-import { pool } from "./db/index.js";
+import { FOUNDER_TENANT_ID, pool } from "./db/index.js";
+import { apiKeyScopeAllowsRequest, isScopedTenantApiKeyFormat, verifyTenantApiKey } from "./services/api-keys.js";
 import { renderLoginHtml } from "./views/login.js";
 
 export const SESSION_COOKIE_NAME = "ars_factory_session";
@@ -71,25 +72,56 @@ export interface AuthUser {
   name: string;
   email: string;
   isRootToken: boolean;
+  activeTenantId: string;
   permissions: Set<string>;
+  apiKeyScopes?: Set<string>;
 }
 
 function parseSessionUserId(raw: string | undefined): number | null {
   if (!raw) return null;
   const parts = raw.split(".");
-  if (parts.length === 4 && parts[0] === "v2") {
+  if ((parts.length === 4 && parts[0] === "v2") || (parts.length === 5 && parts[0] === "v3")) {
     const id = Number(parts[2]);
     return Number.isInteger(id) && id > 0 ? id : null;
   }
   return null;
 }
 
-async function resolveAuthUser(opts: { isRootToken: boolean; userId: number | null; cfEmail: string | null }): Promise<AuthUser> {
+export function parseSessionTenantId(raw: string | undefined): string | null {
+  if (!raw) return null;
+  const parts = raw.split(".");
+  if (parts.length === 5 && parts[0] === "v3" && /^[0-9a-f-]{36}$/i.test(parts[3])) {
+    return parts[3];
+  }
+  return null;
+}
+
+async function resolveAuthUser(opts: {
+  isRootToken: boolean;
+  userId: number | null;
+  cfEmail: string | null;
+  cookieTenantId?: string | null;
+}): Promise<AuthUser> {
+  const fallbackTenant = opts.cookieTenantId || FOUNDER_TENANT_ID;
   if (opts.isRootToken) {
-    return { id: null, name: "operator", email: "", isRootToken: true, permissions: new Set(["*"]) };
+    return {
+      id: null,
+      name: "operator",
+      email: "",
+      isRootToken: true,
+      activeTenantId: fallbackTenant,
+      permissions: new Set(["*"])
+    };
   }
   if (!pool) {
-    return { id: opts.userId, name: opts.cfEmail || "operator", email: opts.cfEmail || "", isRootToken: false, permissions: new Set() };
+    return {
+      id: opts.userId,
+      name: opts.cfEmail || "operator",
+      email: opts.cfEmail || "",
+      isRootToken: false,
+      activeTenantId: fallbackTenant,
+      permissions: new Set()
+    };
   }
   try {
     const userRes = opts.userId
@@ -106,25 +138,62 @@ async function resolveAuthUser(opts: { isRootToken: boolean; userId: number | nu
 
     const u = userRes.rows[0];
     if (!u) {
-      return { id: opts.userId, name: opts.cfEmail || "operator", email: opts.cfEmail || "", isRootToken: false, permissions: new Set() };
+      return {
+        id: opts.userId,
+        name: opts.cfEmail || "operator",
+        email: opts.cfEmail || "",
+        isRootToken: false,
+        activeTenantId: fallbackTenant,
+        permissions: new Set()
+      };
     }
+
+    let activeTenantId = opts.cookieTenantId || "";
+    if (!activeTenantId) {
+      const sessRes = await pool.query<{ active_tenant_id: string | null }>(
+        `SELECT active_tenant_id::text FROM user_sessions
+         WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > NOW() AND active_tenant_id IS NOT NULL
+         ORDER BY created_at DESC LIMIT 1`,
+        [u.id]
+      );
+      activeTenantId = sessRes.rows[0]?.active_tenant_id || "";
+    }
+    if (!activeTenantId) {
+      const memRes = await pool.query<{ tenant_id: string }>(
+        `SELECT tenant_id::text FROM tenant_memberships WHERE user_id = $1 ORDER BY (tenant_id = $2::uuid) DESC, joined_at ASC LIMIT 1`,
+        [u.id, FOUNDER_TENANT_ID]
+      );
+      activeTenantId = memRes.rows[0]?.tenant_id || FOUNDER_TENANT_ID;
+    }
+
     const permRes = await pool.query<{ code: string }>(
       `SELECT DISTINCT p.code
-       FROM user_roles ur
-       JOIN role_permissions rp ON rp.role_id = ur.role_id
-       JOIN permissions p ON p.id = rp.permission_id
-       WHERE ur.user_id = $1`,
-      [u.id]
+       FROM (
+         SELECT role_id FROM tenant_memberships WHERE user_id = $1 AND tenant_id = $2::uuid
+         UNION
+         SELECT role_id FROM user_roles WHERE user_id = $1
+       ) roles_union
+       JOIN role_permissions rp ON rp.role_id = roles_union.role_id
+       JOIN permissions p ON p.id = rp.permission_id`,
+      [u.id, activeTenantId]
     );
     return {
       id: Number(u.id),
       name: String(u.name),
       email: String(u.email),
       isRootToken: false,
+      activeTenantId,
       permissions: new Set(permRes.rows.map((r) => String(r.code)))
     };
   } catch {
-    return { id: opts.userId, name: opts.cfEmail || "operator", email: opts.cfEmail || "", isRootToken: false, permissions: new Set() };
+    return {
+      id: opts.userId,
+      name: opts.cfEmail || "operator",
+      email: opts.cfEmail || "",
+      isRootToken: false,
+      activeTenantId: fallbackTenant,
+      permissions: new Set()
+    };
   }
 }
 
@@ -212,9 +281,20 @@ function sessionSignature(payload: string): Buffer {
   return createHmac("sha256", `ars-factory-session:${config.apiSecretToken}`).update(payload).digest();
 }
 
-export function createSessionCookieValue(nowSec = Math.floor(Date.now() / 1000), userId?: number): string {
+export function createSessionCookieValue(
+  nowSec = Math.floor(Date.now() / 1000),
+  userId?: number | null,
+  activeTenantId?: string | null
+): string {
   const expSec = nowSec + SESSION_TTL_SECONDS;
-  const payload = userId ? `v2.${expSec}.${userId}` : `v1.${expSec}`;
+  let payload: string;
+  if (activeTenantId && /^[0-9a-f-]{36}$/i.test(activeTenantId)) {
+    payload = `v3.${expSec}.${userId && userId > 0 ? userId : 0}.${activeTenantId.toLowerCase()}`;
+  } else if (userId && userId > 0) {
+    payload = `v2.${expSec}.${userId}`;
+  } else {
+    payload = `v1.${expSec}`;
+  }
   const sig = sessionSignature(payload).toString("base64url");
   return `${payload}.${sig}`;
 }
@@ -234,6 +314,11 @@ export function verifySessionCookieValue(raw: string | undefined, nowSec = Math.
     if (!Number.isInteger(Number(parts[2]))) return false;
     payload = `v2.${parts[1]}.${parts[2]}`;
     sigPart = parts[3];
+  } else if (parts.length === 5 && parts[0] === "v3") {
+    expSec = Number(parts[1]);
+    if (!Number.isInteger(Number(parts[2])) || !/^[0-9a-f-]{36}$/i.test(parts[3])) return false;
+    payload = `v3.${parts[1]}.${parts[2]}.${parts[3]}`;
+    sigPart = parts[4];
   } else {
     return false;
   }
@@ -254,7 +339,7 @@ let cfJwksCache: { expiresAt: number; keys: Map<string, ReturnType<typeof create
 };
 
 async function getCfAccessPublicKey(kid: string): Promise<ReturnType<typeof createPublicKey> | null> {
-  if (!config.cfAccessTeamDomain || !config.cfAccessAud) return null;
+  if (!config.cfAccessTeamDomain || config.cfAccessAuds.length === 0) return null;
   if (Date.now() < cfJwksCache.expiresAt && cfJwksCache.keys.has(kid)) {
     return cfJwksCache.keys.get(kid) ?? null;
   }
@@ -277,8 +362,18 @@ async function getCfAccessPublicKey(kid: string): Promise<ReturnType<typeof crea
   }
 }
 
-async function verifyCfAccessJwt(jwt: string | undefined): Promise<string | null> {
-  if (!jwt || !config.cfAccessTeamDomain || !config.cfAccessAud) return null;
+export function cfJwtAudienceMatches(payloadAud: string | string[] | undefined, allowedAuds: readonly string[]): boolean {
+  if (!payloadAud || allowedAuds.length === 0) return false;
+  const audList = Array.isArray(payloadAud) ? payloadAud : [payloadAud];
+  return audList.some((a) => typeof a === "string" && allowedAuds.includes(a));
+}
+
+/**
+ * Cryptographically verifies `Cf-Access-Jwt-Assertion` (RS256 signature, issuer, multi-AUD, exp)
+ * and returns the authenticated email even before the invited B2B user completes `/signup`.
+ */
+export async function extractVerifiedCfAccessEmail(jwt: string | undefined): Promise<string | null> {
+  if (!jwt || !config.cfAccessTeamDomain || config.cfAccessAuds.length === 0) return null;
   const parts = jwt.split(".");
   if (parts.length !== 3) return null;
   try {
@@ -292,8 +387,22 @@ async function verifyCfAccessJwt(jwt: string | undefined): Promise<string | null
     if (!header.kid || header.alg !== "RS256") return null;
     const expectedIss = `https://${config.cfAccessTeamDomain}`;
     if (payload.iss !== expectedIss) return null;
-    const audList = Array.isArray(payload.aud) ? payload.aud : [payload.aud];
-    if (!audList.includes(config.cfAccessAud)) return null;
+
+    let allowedAuds = config.cfAccessAuds;
+    if (!cfJwtAudienceMatches(payload.aud, allowedAuds) && pool) {
+      try {
+        const extra = await pool.query<{ audience_tag: string }>(
+          `SELECT audience_tag FROM tenant_sso_providers WHERE provider_type = 'cloudflare_access' AND enabled = TRUE`
+        );
+        if (extra.rowCount) {
+          allowedAuds = [...allowedAuds, ...extra.rows.map((r) => r.audience_tag)];
+        }
+      } catch {
+        // Fallback to static CF_ACCESS_AUD list
+      }
+    }
+    if (!cfJwtAudienceMatches(payload.aud, allowedAuds)) return null;
+
     const nowSec = Math.floor(Date.now() / 1000);
     if (!payload.exp || payload.exp <= nowSec || !payload.email) return null;
 
@@ -306,18 +415,27 @@ async function verifyCfAccessJwt(jwt: string | undefined): Promise<string | null
       Buffer.from(parts[2], "base64url")
     );
     if (!validSig) return null;
-
-    if (pool) {
-      const r = await pool.query<{ id: number }>(
-        `UPDATE team_users SET last_login_at = NOW() WHERE LOWER(email) = LOWER($1) AND status = 'active' RETURNING id`,
-        [payload.email]
-      );
-      if (!r.rowCount) return null;
-    }
     return payload.email.toLowerCase();
   } catch {
     return null;
   }
+}
+
+async function verifyCfAccessJwt(jwt: string | undefined): Promise<string | null> {
+  const verifiedEmail = await extractVerifiedCfAccessEmail(jwt);
+  if (!verifiedEmail) return null;
+  if (pool) {
+    try {
+      const r = await pool.query<{ id: number }>(
+        `UPDATE team_users SET last_login_at = NOW() WHERE LOWER(email) = LOWER($1) AND status = 'active' RETURNING id`,
+        [verifiedEmail]
+      );
+      if (!r.rowCount) return null;
+    } catch {
+      return null;
+    }
+  }
+  return verifiedEmail;
 }
 
 export function parseCookie(cookieHeader: string | undefined, name: string): string | undefined {
@@ -382,20 +500,55 @@ export const requireOperator = createMiddleware(async (c, next) => {
   const isMetricsReader = c.req.path === "/metrics" && match?.[1].toLowerCase() === "bearer"
     && expectedMetrics && timingSafeEqual(expectedMetrics, tokenDigest);
   const isValidHeaderToken = timingSafeEqual(expected, tokenDigest);
+
+  // Scoped SHA-256 Tenant API Keys (`ars_ing_...` / `ars_live_...`)
+  if (!isMetricsReader && !isValidHeaderToken && match?.[1].toLowerCase() === "bearer" && isScopedTenantApiKeyFormat(token)) {
+    const apiKeyCtx = await verifyTenantApiKey(token);
+    if (!apiKeyCtx) {
+      await noteAuthFailure(c);
+      return c.json({ error: "Invalid, expired, or revoked API key" }, 401);
+    }
+    if (!apiKeyScopeAllowsRequest(apiKeyCtx.scopes, c.req.method, c.req.path)) {
+      return c.json({ error: "Forbidden: API key scope does not permit this endpoint" }, 403);
+    }
+    await clearAuthFailures(c);
+    const keyPerms = new Set<string>();
+    if (apiKeyCtx.scopes.has("cli:releases")) keyPerms.add("releases:manage");
+    c.set("authUser" as never, {
+      id: null,
+      name: `apikey:${apiKeyCtx.tenantSlug}`,
+      email: "",
+      isRootToken: false,
+      activeTenantId: apiKeyCtx.tenantId,
+      permissions: keyPerms,
+      apiKeyScopes: apiKeyCtx.scopes
+    } satisfies AuthUser);
+    await next();
+    return;
+  }
+
   const sessionCookie = c.req.path !== "/metrics"
     ? parseCookie(c.req.header("Cookie"), SESSION_COOKIE_NAME)
     : undefined;
   const isValidCookie = verifySessionCookieValue(sessionCookie);
+  const cfAssertion = c.req.header("Cf-Access-Jwt-Assertion");
   const cfEmail = (!isMetricsReader && !isValidHeaderToken && !isValidCookie && c.req.path !== "/metrics")
-    ? await verifyCfAccessJwt(c.req.header("Cf-Access-Jwt-Assertion"))
+    ? await verifyCfAccessJwt(cfAssertion)
     : null;
 
   if (!isMetricsReader && !isValidHeaderToken && !isValidCookie && !cfEmail) {
-    await noteAuthFailure(c);
     const accept = (c.req.header("Accept") || "").toLowerCase();
     const isBrowserPage = c.req.method === "GET"
       && accept.includes("text/html")
       && (c.req.path === "/" || c.req.path.startsWith("/visoes/") || c.req.path === "/sistemas" || c.req.path.startsWith("/sistemas/"));
+    // If visitor passed Cloudflare Access SSO but hasn't redeemed their B2B invitation yet, send them to /signup without recording an auth failure
+    if (isBrowserPage && cfAssertion) {
+      const ssoPendingEmail = await extractVerifiedCfAccessEmail(cfAssertion);
+      if (ssoPendingEmail) {
+        return c.redirect("/signup", 302);
+      }
+    }
+    await noteAuthFailure(c);
     if (isBrowserPage) {
       const nonce = digest(`${Date.now()}:${Math.random()}`).toString("base64").slice(0, 24);
       c.header("Content-Security-Policy", buildLoginCspHeader(nonce));
@@ -406,10 +559,18 @@ export const requireOperator = createMiddleware(async (c, next) => {
   }
   await clearAuthFailures(c);
   const cookieUserId = isValidCookie ? parseSessionUserId(sessionCookie) : null;
+  const cookieTenantId = isValidCookie ? parseSessionTenantId(sessionCookie) : null;
   const isRootToken = isValidHeaderToken || (isValidCookie && cookieUserId === null);
-  const authUser = isMetricsReader
-    ? { id: null, name: "metrics-collector", email: "", isRootToken: false, permissions: new Set<string>(["metrics:read"]) }
-    : await resolveAuthUser({ isRootToken, userId: cookieUserId, cfEmail });
+  const authUser: AuthUser = isMetricsReader
+    ? {
+        id: null,
+        name: "metrics-collector",
+        email: "",
+        isRootToken: false,
+        activeTenantId: FOUNDER_TENANT_ID,
+        permissions: new Set<string>(["metrics:read"])
+      }
+    : await resolveAuthUser({ isRootToken, userId: cookieUserId, cfEmail, cookieTenantId });
   c.set("authUser" as never, authUser);
   await next();
 });

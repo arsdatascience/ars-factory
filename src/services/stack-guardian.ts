@@ -67,18 +67,18 @@ export async function getSystemStackInventory(systemSlug: string): Promise<{
     for (const c of containers) {
       await pool.query(
         `INSERT INTO system_component_versions
-          (system_slug, container_name, component_kind, component_name, version, image_digest, commit_sha, captured_at)
-         VALUES ($1, $2, 'image', $3, $4, $5, $6, NOW())
-         ON CONFLICT (system_slug, container_name, component_kind, component_name) DO UPDATE SET
+          (tenant_id, system_slug, container_name, component_kind, component_name, version, image_digest, commit_sha, captured_at)
+         VALUES (app_active_tenant_id(), $1, $2, 'image', $3, $4, $5, $6, NOW())
+         ON CONFLICT (tenant_id, system_slug, container_name, component_kind, component_name) DO UPDATE SET
            version = EXCLUDED.version, image_digest = EXCLUDED.image_digest, commit_sha = EXCLUDED.commit_sha, captured_at = NOW()`,
         [systemSlug, c.containerName, c.image.split(":")[0], c.tag, c.digest, c.commitSha]
       );
       for (const rt of c.runtimes || []) {
         await pool.query(
           `INSERT INTO system_component_versions
-            (system_slug, container_name, component_kind, component_name, version, captured_at)
-           VALUES ($1, $2, 'runtime', $3, $4, NOW())
-           ON CONFLICT (system_slug, container_name, component_kind, component_name) DO UPDATE SET
+            (tenant_id, system_slug, container_name, component_kind, component_name, version, captured_at)
+           VALUES (app_active_tenant_id(), $1, $2, 'runtime', $3, $4, NOW())
+           ON CONFLICT (tenant_id, system_slug, container_name, component_kind, component_name) DO UPDATE SET
              version = EXCLUDED.version, captured_at = NOW()`,
           [systemSlug, c.containerName, rt.name, rt.version]
         );

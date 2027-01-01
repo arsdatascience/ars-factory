@@ -47,7 +47,11 @@ try {
       "025-bubbleup-and-evidence-dag.sql",
       "026-llm-budget-ledger-and-genai-drift.sql",
       "027-cold-archive-manifests.sql",
-      "028-complete-rls-coverage.sql"
+      "028-complete-rls-coverage.sql",
+      "029-saas-tenants-and-memberships.sql",
+      "030-composite-tenant-fks-and-rls.sql",
+      "031-dynamic-tenant-catalog.sql",
+      "032-b2b-contracts-signup-mfa-apikeys.sql"
     ]) {
       const existing = await client.query("SELECT 1 FROM factory_schema_migrations WHERE version = $1", [version]);
       if (existing.rowCount) continue;

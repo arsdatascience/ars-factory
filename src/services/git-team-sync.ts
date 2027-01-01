@@ -57,11 +57,11 @@ export async function recordGitHeartbeat(input: {
   source?: "github_webhook" | "github_api" | "ide_heartbeat";
 }): Promise<void> {
   if (!pool) throw new Error("Database unavailable");
-  let repoRes = await pool.query(`SELECT id FROM git_repositories WHERE repo_full_name = $1`, [input.repoFullName]);
+  let repoRes = await pool.query(`SELECT id FROM git_repositories WHERE tenant_id = app_active_tenant_id() AND repo_full_name = $1`, [input.repoFullName]);
   if (!repoRes.rowCount) {
     const slug = input.repoFullName.split("/").pop() || "coolify-core";
     repoRes = await pool.query(
-      `INSERT INTO git_repositories (repo_full_name, system_slug) VALUES ($1, $2) ON CONFLICT (repo_full_name) DO UPDATE SET system_slug = EXCLUDED.system_slug RETURNING id`,
+      `INSERT INTO git_repositories (tenant_id, repo_full_name, system_slug) VALUES (app_active_tenant_id(), $1, $2) ON CONFLICT (tenant_id, repo_full_name) DO UPDATE SET system_slug = EXCLUDED.system_slug RETURNING id`,
       [input.repoFullName, slug.toLowerCase().replace(/[^a-z0-9-]/g, "-").slice(0, 64)]
     );
   }

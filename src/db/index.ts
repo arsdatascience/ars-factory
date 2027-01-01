@@ -13,8 +13,11 @@ pool?.on("error", (err) => logger.error({ err }, "Idle PostgreSQL connection fai
 
 export class DatabaseUnavailable extends Error {}
 
+export const FOUNDER_TENANT_ID = "00000000-0000-4000-a000-000000000001";
+
 export interface ScopedTransactionContext {
   userId?: number | null;
+  tenantId?: string | null;
   systemScopes: string[];
   enforceRls?: boolean;
 }
@@ -36,11 +39,15 @@ export async function withScopedTransaction<T>(
       .filter((s) => s === "*" || /^[a-z0-9-]{2,64}$/.test(s))
       .join(",");
     const enforce = (ctx.enforceRls ?? config.enforceRls) ? "on" : "off";
+    const tenantId = ctx.tenantId === null
+      ? "NONE"
+      : (ctx.tenantId && /^[0-9a-f-]{36}$/i.test(ctx.tenantId.trim()) ? ctx.tenantId.trim() : FOUNDER_TENANT_ID);
     await client.query(
       `SELECT set_config('app.user_id', $1, true),
               set_config('app.system_scopes', $2, true),
-              set_config('app.enforce_rls', $3, true)`,
-      [ctx.userId ? String(ctx.userId) : "", scopesCsv, enforce]
+              set_config('app.enforce_rls', $3, true),
+              set_config('app.current_tenant_id', $4, true)`,
+      [ctx.userId ? String(ctx.userId) : "", scopesCsv, enforce, tenantId]
     );
     const result = await fn(client);
     await client.query("COMMIT");

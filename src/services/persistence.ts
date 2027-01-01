@@ -1225,10 +1225,10 @@ export async function persistCveScanFindings(findings: Array<{
     try {
       await pool.query(
         `INSERT INTO cve_findings
-         (system_slug, container_name, ecosystem, package_name, installed_version, fixed_version,
+         (tenant_id, system_slug, container_name, ecosystem, package_name, installed_version, fixed_version,
           cve_id, osv_id, severity, cvss_score, summary, reference_url, status, last_seen_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'open', NOW())
-         ON CONFLICT (system_slug, container_name, package_name, osv_id) DO UPDATE SET
+         VALUES (app_active_tenant_id(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'open', NOW())
+         ON CONFLICT (tenant_id, system_slug, container_name, package_name, osv_id) DO UPDATE SET
            installed_version = EXCLUDED.installed_version,
            fixed_version = EXCLUDED.fixed_version,
            cve_id = EXCLUDED.cve_id,

@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomUUID, scryptSync, timingSafeEqual } from "node:crypto";
-import { pool } from "../db/index.js";
+import { FOUNDER_TENANT_ID, pool } from "../db/index.js";
 import { logger } from "../logger.js";
+import { verifyUserMfaChallenge } from "./mfa-totp.js";
 
 export interface TeamUserView {
   id: number;
@@ -239,6 +240,76 @@ export async function setTeamUserPassword(userId: number, password: string): Pro
     [userId, pwHash]
   );
   return (res.rowCount ?? 0) > 0;
+}
+
+export type TeamAuthResult =
+  | { status: "ok"; user: { id: number; name: string; email: string; activeTenantId: string } }
+  | { status: "mfa_required" }
+  | { status: "invalid_mfa" }
+  | { status: "invalid_credentials" };
+
+export async function authenticateTeamUserWithMfa(
+  email: string,
+  password: string,
+  totpCode: string | undefined,
+  ipAddress: string,
+  userAgent: string,
+  ttlSeconds: number
+): Promise<TeamAuthResult> {
+  if (!pool) return { status: "invalid_credentials" };
+  try {
+    const res = await pool.query<{
+      id: number;
+      name: string;
+      email: string;
+      password_hash: string | null;
+      status: string;
+      mfa_enabled: boolean;
+      mfa_totp_secret_enc: string;
+    }>(
+      `SELECT id, name, email, password_hash, status, mfa_enabled, mfa_totp_secret_enc
+       FROM team_users WHERE LOWER(email) = LOWER($1) LIMIT 1`,
+      [email.trim()]
+    );
+    const user = res.rows[0];
+    if (!user || user.status !== "active" || !verifyPassword(password, user.password_hash)) {
+      return { status: "invalid_credentials" };
+    }
+
+    if (user.mfa_enabled && user.mfa_totp_secret_enc) {
+      const cleanCode = String(totpCode || "").trim();
+      if (!cleanCode) {
+        return { status: "mfa_required" };
+      }
+      const mfaOk = await verifyUserMfaChallenge(user.id, cleanCode);
+      if (!mfaOk) {
+        return { status: "invalid_mfa" };
+      }
+    }
+
+    const memRes = await pool.query<{ tenant_id: string }>(
+      `SELECT tenant_id::text FROM tenant_memberships
+       WHERE user_id = $1
+       ORDER BY (tenant_id = $2::uuid) DESC, joined_at ASC LIMIT 1`,
+      [user.id, FOUNDER_TENANT_ID]
+    );
+    const activeTenantId = memRes.rows[0]?.tenant_id || FOUNDER_TENANT_ID;
+
+    const sessionId = randomUUID();
+    const tokenHash = createHash("sha256").update(sessionId).digest("hex");
+    await Promise.all([
+      pool.query(`UPDATE team_users SET last_login_at = NOW(), updated_at = NOW() WHERE id = $1`, [user.id]),
+      pool.query(
+        `INSERT INTO user_sessions (id, user_id, active_tenant_id, token_hash, ip_address, user_agent, expires_at)
+         VALUES ($1, $2, $3::uuid, $4, $5, $6, NOW() + ($7 || ' seconds')::interval)`,
+        [sessionId, user.id, activeTenantId, tokenHash, ipAddress.slice(0, 64), userAgent.slice(0, 240), ttlSeconds]
+      )
+    ]);
+    return { status: "ok", user: { id: user.id, name: user.name, email: user.email, activeTenantId } };
+  } catch (err) {
+    logger.warn({ err }, "Team user MFA authentication error");
+    return { status: "invalid_credentials" };
+  }
 }
 
 export async function authenticateTeamUser(

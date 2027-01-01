@@ -274,9 +274,9 @@ export async function storeReleaseSourceMap(input: {
 
   const res = await pool.query<{ id: string }>(
     `INSERT INTO release_sourcemaps
-       (system_slug, release_sha, artifact_path, sha256_hex, raw_byte_size, gzip_byte_size, gzip_payload, uploaded_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, NOW())
-     ON CONFLICT (system_slug, release_sha, artifact_path) DO UPDATE SET
+       (tenant_id, system_slug, release_sha, artifact_path, sha256_hex, raw_byte_size, gzip_byte_size, gzip_payload, uploaded_at)
+     VALUES (app_active_tenant_id(), $1, $2, $3, $4, $5, $6, $7, NOW())
+     ON CONFLICT (tenant_id, system_slug, release_sha, artifact_path) DO UPDATE SET
        sha256_hex = EXCLUDED.sha256_hex,
        raw_byte_size = EXCLUDED.raw_byte_size,
        gzip_byte_size = EXCLUDED.gzip_byte_size,
@@ -468,9 +468,9 @@ export async function ingestScrubbedErrorEvent(input: {
   if (pool) {
     await pool.query(
       `INSERT INTO rum_error_events
-         (system_slug, environment, release_sha, error_fingerprint, error_type, message_scrubbed, route_path, stack_scrubbed, symbolicated_frames, occurrences, first_seen_at, last_seen_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, 1, NOW(), NOW())
-       ON CONFLICT (system_slug, environment, release_sha, error_fingerprint) DO UPDATE SET
+         (tenant_id, system_slug, environment, release_sha, error_fingerprint, error_type, message_scrubbed, route_path, stack_scrubbed, symbolicated_frames, occurrences, first_seen_at, last_seen_at)
+       VALUES (app_active_tenant_id(), $1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, 1, NOW(), NOW())
+       ON CONFLICT (tenant_id, system_slug, environment, release_sha, error_fingerprint) DO UPDATE SET
          occurrences = rum_error_events.occurrences + 1,
          last_seen_at = NOW(),
          symbolicated_frames = CASE
