@@ -1,6 +1,7 @@
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { config } from "../config.js";
 import { FOUNDER_TENANT_ID, pool } from "../db/index.js";
+import { getRuntimePqcKeys, pqcSignMlDsa65 } from "./pqc-crypto.js";
 
 export const VALID_EDGE_COMMANDS = [
   "container_inspect",
@@ -46,6 +47,8 @@ export interface EdgeCommandView {
   targetContainer: string;
   payload: Record<string, unknown>;
   signatureHmac: string;
+  pqcSignature?: string;
+  pqcKeyId?: string;
   status: "queued" | "dispatched" | "completed" | "failed" | "expired";
   resultPayload: Record<string, unknown>;
   errorMessage: string;
@@ -227,6 +230,8 @@ export async function dispatchPendingEdgeCommands(tenantId: string, agentId: str
     target_container: string;
     payload: Record<string, unknown>;
     signature_hmac: string;
+    pqc_signature: string;
+    pqc_key_id: string;
     status: EdgeCommandView["status"];
     result_payload: Record<string, unknown>;
     error_message: string;
@@ -244,7 +249,7 @@ export async function dispatchPendingEdgeCommands(tenantId: string, agentId: str
        LIMIT 5
      )
      RETURNING id::text, tenant_id::text, agent_id::text, command_type, target_container,
-               payload, signature_hmac, status, result_payload, error_message,
+               payload, signature_hmac, pqc_signature, pqc_key_id, status, result_payload, error_message,
                expires_at::text, dispatched_at::text, completed_at::text, created_at::text`,
     [tenantId, agentId]
   );
@@ -257,6 +262,8 @@ export async function dispatchPendingEdgeCommands(tenantId: string, agentId: str
     targetContainer: r.target_container,
     payload: r.payload || {},
     signatureHmac: r.signature_hmac,
+    pqcSignature: r.pqc_signature || undefined,
+    pqcKeyId: r.pqc_key_id || undefined,
     status: r.status,
     resultPayload: r.result_payload || {},
     errorMessage: r.error_message || "",
@@ -305,12 +312,16 @@ export async function enqueueEdgeCommand(input: {
     targetContainer: target,
     expiresAtIso
   });
+  const canonicalCmd = [commandId, input.tenantId, input.agentId, input.commandType, target, expiresAtIso].join("|");
+  const pqcKeys = getRuntimePqcKeys();
+  const pqcSignature = pqcKeys.dsaPrivateKeyPem ? pqcSignMlDsa65(canonicalCmd, pqcKeys.dsaPrivateKeyPem) : "";
+  const pqcKeyId = pqcSignature ? pqcKeys.keyId || "" : "";
 
   const ins = await pool.query<{ created_at: string }>(
     `INSERT INTO edge_agent_commands (
-       id, tenant_id, agent_id, command_type, target_container, payload, signature_hmac, status, requested_by, expires_at
+       id, tenant_id, agent_id, command_type, target_container, payload, signature_hmac, pqc_signature, pqc_key_id, status, requested_by, expires_at
      ) VALUES (
-       $1::uuid, $2::uuid, $3::uuid, $4, $5, $6::jsonb, $7, 'queued', $8, $9::timestamptz
+       $1::uuid, $2::uuid, $3::uuid, $4, $5, $6::jsonb, $7, $8, $9, 'queued', $10, $11::timestamptz
      )
      RETURNING created_at::text`,
     [
@@ -321,6 +332,8 @@ export async function enqueueEdgeCommand(input: {
       target,
       JSON.stringify(input.payload || {}),
       signatureHmac,
+      pqcSignature,
+      pqcKeyId,
       input.requestedByUserId ?? null,
       expiresAtIso
     ]
@@ -334,6 +347,8 @@ export async function enqueueEdgeCommand(input: {
     targetContainer: target,
     payload: input.payload || {},
     signatureHmac,
+    pqcSignature: pqcSignature || undefined,
+    pqcKeyId: pqcKeyId || undefined,
     status: "queued",
     resultPayload: {},
     errorMessage: "",
@@ -428,6 +443,8 @@ export async function listTenantEdgeCommands(tenantId = FOUNDER_TENANT_ID, limit
     target_container: string;
     payload: Record<string, unknown>;
     signature_hmac: string;
+    pqc_signature: string;
+    pqc_key_id: string;
     status: EdgeCommandView["status"];
     result_payload: Record<string, unknown>;
     error_message: string;
@@ -457,6 +474,8 @@ export async function listTenantEdgeCommands(tenantId = FOUNDER_TENANT_ID, limit
     targetContainer: r.target_container,
     payload: r.payload || {},
     signatureHmac: r.signature_hmac,
+    pqcSignature: r.pqc_signature || undefined,
+    pqcKeyId: r.pqc_key_id || undefined,
     status: r.status,
     resultPayload: r.result_payload || {},
     errorMessage: r.error_message || "",

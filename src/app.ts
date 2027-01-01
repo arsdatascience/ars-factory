@@ -30,7 +30,7 @@ import { saasRoutes } from "./routes/saas.js";
 import { edgeAgentRoutes } from "./routes/edge-agents.js";
 import { otlpRoutes } from "./routes/otlp.js";
 import { graphRoutes } from "./routes/graph.js";
-import { billingRoutes } from "./routes/billing.js";
+import { billingRoutes, stripeWebhookRoutes } from "./routes/billing.js";
 import { renderOutboundEdgeAgentScript } from "./services/edge-agents.js";
 import { getPublicStatusPageData, recordRumBeacon } from "./services/fase-b-platform.js";
 import { recordGitHeartbeat } from "./services/git-team-sync.js";
@@ -421,6 +421,9 @@ app.post("/api/v1/webhooks/github", apiBodyLimit, async (c) => {
   }));
   return c.json({ ok: true, repoFullName, branchName });
 });
+
+// Stripe Webhook (authenticated via HMAC-SHA256 Stripe-Signature, NEVER operator cookie)
+app.route("/", stripeWebhookRoutes);
 
 app.use("/", requireOperator);
 app.use("/visoes/*", requireOperator);

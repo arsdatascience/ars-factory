@@ -46,7 +46,8 @@ test("migrations, durable job history, cancellation and restart", {
     assert.ok(appliedVersions.includes("039-pgvector-diskann-and-models.sql"), "Missing 039-pgvector-diskann-and-models.sql");
     assert.ok(appliedVersions.includes("040-native-property-graph-and-outbox.sql"), "Missing 040-native-property-graph-and-outbox.sql");
     assert.ok(appliedVersions.includes("041-saas-plans-metering-billing.sql"), "Missing 041-saas-plans-metering-billing.sql");
-    assert.equal(appliedVersions.length, 42);
+    assert.ok(appliedVersions.includes("042-pqc-signatures-and-parquet-manifests.sql"), "Missing 042-pqc-signatures-and-parquet-manifests.sql");
+    assert.equal(appliedVersions.length, 43);
     Object.assign(process.env, env);
     const { app } = await import("../dist/app.js");
     pool = (await import("../dist/db/index.js")).pool;

@@ -1,5 +1,6 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 import { config } from "../config.js";
+import { getRuntimePqcKeys, PQC_ENVELOPE_PREFIX, pqcHybridDecrypt, pqcHybridEncrypt } from "./pqc-crypto.js";
 
 const VAULT_PREFIX = "v1:";
 
@@ -24,16 +25,28 @@ function decryptWithKey(iv: Buffer, tag: Buffer, ciphertext: Buffer, key: Buffer
 }
 
 export function isEncryptedSecret(value: string): boolean {
+  if (value.startsWith(PQC_ENVELOPE_PREFIX) && value.slice(PQC_ENVELOPE_PREFIX.length).split(":").length === 4) {
+    return true;
+  }
   return value.startsWith(VAULT_PREFIX) && value.split(":").length === 4;
 }
 
 /**
- * Encrypts a secret at rest using authenticated AES-256-GCM (`v1:<iv>:<tag>:<ciphertext>`).
- * Empty strings stay empty; already-encrypted values are returned unchanged (idempotent).
+ * Encrypts a secret at rest:
+ * - Upgrades automatically to post-quantum hybrid `v2pqc:` (`ML-KEM-768` + `HKDF-SHA256` + `AES-256-GCM`)
+ *   when `FACTORY_PQC_KEM_PUBLIC_KEY_PEM` is configured (unless `overrideKeyMaterial` is explicitly passed for symmetric tests).
+ * - Falls back seamlessly to authenticated `v1:` (`AES-256-GCM`) when PQC keys are absent.
  */
 export function encryptSecret(plaintext: string, overrideKeyMaterial?: string): string {
   if (!plaintext) return "";
   if (isEncryptedSecret(plaintext)) return plaintext;
+
+  if (!overrideKeyMaterial) {
+    const pqcKeys = getRuntimePqcKeys();
+    if (pqcKeys.kemPublicKeyPem) {
+      return pqcHybridEncrypt(plaintext, pqcKeys.kemPublicKeyPem, "ars-factory-vault-v2");
+    }
+  }
 
   const key = resolveVaultKey(overrideKeyMaterial);
   const iv = randomBytes(12);
@@ -45,12 +58,18 @@ export function encryptSecret(plaintext: string, overrideKeyMaterial?: string): 
 }
 
 /**
- * Decrypts an AES-256-GCM secret (`v1:...`).
- * Legacy plaintext values (without `v1:`) are returned as-is for zero-downtime migration;
- * tampered `v1:` payloads throw an explicit authentication error.
+ * Decrypts a `v2pqc:` (`ML-KEM-768 + AES-256-GCM`) OR `v1:` (`AES-256-GCM`) secret.
+ * Legacy plaintext values are returned as-is for zero-downtime migration; tampered payloads throw explicitly.
  */
 export function decryptSecret(stored: string, overrideKeyMaterial?: string): string {
   if (!stored) return "";
+  if (stored.startsWith(PQC_ENVELOPE_PREFIX)) {
+    const pqcKeys = getRuntimePqcKeys();
+    if (!pqcKeys.kemPrivateKeyPem) {
+      throw new Error("Cannot decrypt v2pqc secret: FACTORY_PQC_KEM_PRIVATE_KEY_PEM is missing");
+    }
+    return pqcHybridDecrypt(stored, pqcKeys.kemPrivateKeyPem, "ars-factory-vault-v2").toString("utf8");
+  }
   if (!stored.startsWith(VAULT_PREFIX)) return stored;
 
   const parts = stored.split(":");

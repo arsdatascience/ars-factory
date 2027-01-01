@@ -1,0 +1,91 @@
+# Ars Factory Cloud 360 — High Availability Reference Stack (N >= 2 Stateless Replicas + PgBouncer)
+# Usage: supply secrets via `.env` (never commit real passwords). MIGRATION_DATABASE_URL connects direct to Postgres;
+# runtime DATABASE_URL flows through PgBouncer in transaction pooling mode (safe with SET LOCAL / is_local=true RLS).
+
+services:
+  pgbouncer:
+    image: edoburu/pgbouncer:v1.24.1-p0
+    restart: unless-stopped
+    volumes:
+      - ./pgbouncer.ini:/etc/pgbouncer/pgbouncer.ini:ro
+    environment:
+      DATABASE_URL: ${MIGRATION_DATABASE_URL}
+      POOL_MODE: transaction
+      MAX_CLIENT_CONN: "500"
+      DEFAULT_POOL_SIZE: "25"
+      IGNORE_STARTUP_PARAMETERS: extra_float_types,options
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-p", "6432"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      - ars_ha_internal
+
+  ars-factory-web:
+    image: ghcr.io/arsdatascience/ars-factory:${ARS_IMAGE_TAG:-latest}
+    restart: unless-stopped
+    deploy:
+      replicas: 2
+      update_config:
+        order: start-first
+        parallelism: 1
+      rollback_config:
+        parallelism: 1
+        order: start-first
+    depends_on:
+      pgbouncer:
+        condition: service_healthy
+    environment:
+      FACTORY_ROLE: web
+      FACTORY_ENFORCE_RLS: "true"
+      DATABASE_URL: postgres://${APP_DB_USER}:${APP_DB_PASS}@pgbouncer:6432/${APP_DB_NAME}
+      MIGRATION_DATABASE_URL: ${MIGRATION_DATABASE_URL}
+      REDIS_URL: ${REDIS_URL}
+      API_SECRET_TOKEN: ${API_SECRET_TOKEN}
+      FACTORY_ENCRYPTION_KEY: ${FACTORY_ENCRYPTION_KEY}
+      FACTORY_SESSION_SECRET: ${FACTORY_SESSION_SECRET}
+      FACTORY_EDGE_SIGNING_KEY: ${FACTORY_EDGE_SIGNING_KEY}
+      FACTORY_PQC_KEM_PUBLIC_KEY_PEM: ${FACTORY_PQC_KEM_PUBLIC_KEY_PEM}
+      FACTORY_PQC_KEM_PRIVATE_KEY_PEM: ${FACTORY_PQC_KEM_PRIVATE_KEY_PEM}
+      FACTORY_PQC_DSA_PUBLIC_KEY_PEM: ${FACTORY_PQC_DSA_PUBLIC_KEY_PEM}
+      FACTORY_PQC_DSA_PRIVATE_KEY_PEM: ${FACTORY_PQC_DSA_PRIVATE_KEY_PEM}
+      R2_ENDPOINT_URL: ${R2_ENDPOINT_URL}
+      R2_COLD_BUCKET: ${R2_COLD_BUCKET}
+      R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID}
+      R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4001/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+    networks:
+      - ars_ha_internal
+
+  ars-factory-worker:
+    image: ghcr.io/arsdatascience/ars-factory:${ARS_IMAGE_TAG:-latest}
+    restart: unless-stopped
+    deploy:
+      replicas: 2
+    depends_on:
+      pgbouncer:
+        condition: service_healthy
+    environment:
+      FACTORY_ROLE: worker
+      FACTORY_ENFORCE_RLS: "true"
+      DATABASE_URL: postgres://${APP_DB_USER}:${APP_DB_PASS}@pgbouncer:6432/${APP_DB_NAME}
+      REDIS_URL: ${REDIS_URL}
+      API_SECRET_TOKEN: ${API_SECRET_TOKEN}
+      FACTORY_ENCRYPTION_KEY: ${FACTORY_ENCRYPTION_KEY}
+      FACTORY_SESSION_SECRET: ${FACTORY_SESSION_SECRET}
+      FACTORY_EDGE_SIGNING_KEY: ${FACTORY_EDGE_SIGNING_KEY}
+      R2_ENDPOINT_URL: ${R2_ENDPOINT_URL}
+      R2_COLD_BUCKET: ${R2_COLD_BUCKET}
+      R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID}
+      R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY}
+    networks:
+      - ars_ha_internal
+
+networks:
+  ars_ha_internal:
+    internal: true

@@ -1,5 +1,6 @@
 import { config } from "../config.js";
 import { FOUNDER_TENANT_ID } from "../db/index.js";
+import { getTenantScope } from "../db/tenant-context.js";
 import { autoTriageAlerts } from "./anomaly-triage.js";
 import { traceSpan } from "./otel.js";
 import { getRedisTelemetry, redisGetJson, redisSetJson } from "./redis-client.js";
@@ -44,16 +45,28 @@ function sanitizeContainerName(raw: string | undefined): string {
   return raw.replace(/^\//, "").slice(0, 80);
 }
 
-async function fetchJsonWithTimeout<T>(url: string, timeoutMs = config.observability.requestTimeoutMs): Promise<T> {
+async function fetchJsonWithTimeout<T>(
+  url: string,
+  timeoutMs = config.observability.requestTimeoutMs,
+  extraHeaders?: Record<string, string>
+): Promise<T> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const res = await fetch(url, { signal: controller.signal, headers: { Accept: "application/json" } });
+    const res = await fetch(url, {
+      signal: controller.signal,
+      headers: { Accept: "application/json", ...(extraHeaders || {}) }
+    });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return (await res.json()) as T;
   } finally {
     clearTimeout(timer);
   }
+}
+
+function tenantOrgHeader(): Record<string, string> {
+  const scope = getTenantScope();
+  return { "X-Scope-OrgID": scope?.tenantId || FOUNDER_TENANT_ID };
 }
 
 async function probeService(id: string, name: string, url: string): Promise<ServiceProbe> {
@@ -1295,7 +1308,7 @@ async function queryLokiRange(query: string, secondsBack: number, limit: number)
     const body = await fetchJsonWithTimeout<{
       status: string;
       data?: { result?: Array<{ stream: Record<string, string>; values: [string, string][] }> };
-    }>(url);
+    }>(url, config.observability.requestTimeoutMs, tenantOrgHeader());
 
     if (body.status !== "success") throw new Error("Loki query failed");
 
@@ -1386,7 +1399,7 @@ export async function getTempoTraces(limit = 20) {
           spanSets?: Array<{ matched?: number }>;
         }>;
         metrics?: { completedJobs?: number; totalJobs?: number; inspectedBytes?: number | string };
-      }>(`${config.observability.tempoUrl}/api/search?q=${encodeURIComponent("{}")}&limit=${fetchLimit}`)
+      }>(`${config.observability.tempoUrl}/api/search?q=${encodeURIComponent("{}")}&limit=${fetchLimit}`, config.observability.requestTimeoutMs, tenantOrgHeader())
     );
     const sortedTraces = [...(body.traces ?? [])]
       .filter((t) => !String(t.rootTraceName || "").includes("/ready"))

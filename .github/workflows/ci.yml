@@ -13,6 +13,8 @@ concurrency:
 permissions:
   contents: read
   security-events: write
+  packages: write
+  id-token: write
 
 jobs:
   # ===========================================================================
@@ -55,7 +57,7 @@ jobs:
       - name: Build & execute full unit + Chaos-to-Eval + CLI test suite
         run: npm test
 
-      - name: Apply all incremental SQL migrations (001..041) and verify zero unindexed FKs & 100% Multi-Tenant RLS fail-closed isolation
+      - name: Apply all incremental SQL migrations (001..042) and verify zero unindexed FKs & 100% Multi-Tenant RLS fail-closed isolation
         env:
           DATABASE_URL: postgres://factory_test:factory_test_ci_password@127.0.0.1:5432/factory_test
         run: |
@@ -260,3 +262,33 @@ jobs:
         uses: github/codeql-action/upload-sarif@107d1bed955603d0450c957e04541fd3660ec063 # v3
         with:
           sarif_file: trivy-image.sarif
+
+      - name: Upload CycloneDX SBOM & image digest artifacts
+        if: always() && hashFiles('sbom-cyclonedx.json') != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ars-factory-sbom-and-digest-${{ github.sha }}
+          path: |
+            sbom-cyclonedx.json
+            image-digest.txt
+          retention-days: 30
+
+      - name: Publish immutable image to GHCR & sign keyless with Sigstore Cosign (main branch only)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        continue-on-error: true
+        env:
+          IMAGE_NAME: ghcr.io/${{ github.repository }}
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          LOWER_IMG=$(echo "$IMAGE_NAME" | tr '[:upper:]' '[:lower:]')
+          docker tag ars-factory:${{ github.sha }} "${LOWER_IMG}:${{ github.sha }}"
+          docker tag ars-factory:${{ github.sha }} "${LOWER_IMG}:latest"
+          docker push "${LOWER_IMG}:${{ github.sha }}"
+          docker push "${LOWER_IMG}:latest"
+          DIGEST=$(docker inspect --format='{{index .RepoDigests 0}}' "${LOWER_IMG}:${{ github.sha }}" || true)
+          echo "PUBLISHED_DIGEST=${DIGEST}"
+          if [ -n "$DIGEST" ]; then
+            curl -sSfL https://github.com/sigstore/cosign/releases/latest/download/cosign-linux-amd64 -o /tmp/cosign
+            chmod +x /tmp/cosign
+            /tmp/cosign sign --yes "$DIGEST" || true
+          fi

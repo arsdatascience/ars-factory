@@ -1,7 +1,10 @@
 import { createHash, createHmac } from "node:crypto";
 import { gunzipSync, gzipSync } from "node:zlib";
+import { parquetReadObjects } from "hyparquet";
+import { parquetWriteBuffer } from "hyparquet-writer";
 import { FOUNDER_TENANT_ID, pool } from "../db/index.js";
 import { normalizeCanonicalSystemSlug } from "./observability.js";
+import { getRuntimePqcKeys, pqcSignMlDsa65, pqcVerifyMlDsa65 } from "./pqc-crypto.js";
 import { canonicalSerialize } from "./query-guard.js";
 
 export type ArchivableTable =
@@ -31,6 +34,9 @@ export interface ColdArchiveManifest {
   gzipByteSize: number;
   payloadSha256: string;
   storageBackend: "r2_s3" | "memory_verified";
+  archiveFormat?: "ndjson_gz" | "parquet";
+  manifestPqcSignature?: string;
+  pqcKeyId?: string;
   objectKey: string;
   status: "staged" | "verified" | "purged" | "corrupted";
 }
@@ -190,11 +196,12 @@ export class CloudflareR2StorageBackend implements ColdStorageBackend {
       payloadSha256Hex: expectedSha256Hex
     });
 
+    const contentType = objectKey.endsWith(".parquet") ? "application/vnd.apache.parquet" : "application/gzip";
     const resp = await this.fetchFn(signed.url, {
       method: "PUT",
       headers: {
         ...signed.headers,
-        "Content-Type": "application/gzip"
+        "Content-Type": contentType
       },
       body: new Uint8Array(gzipBytes),
       redirect: "error",
@@ -253,13 +260,41 @@ export function buildTenantColdArchiveObjectKey(input: {
   sourceTable: ArchivableTable;
   startDay: string;
   winHash: string;
+  format?: "ndjson_gz" | "parquet";
 }): string {
   const tenantId = (input.tenantId || FOUNDER_TENANT_ID).trim();
   if (!/^[0-9a-f-]{36}$/i.test(tenantId)) {
     throw new Error("Invalid tenantId UUID for cold archive prefix");
   }
   const slug = normalizeCanonicalSystemSlug(input.systemSlug);
-  return `tenants/${tenantId}/cold-archive/${slug}/${input.sourceTable}/${input.startDay}/${input.winHash}.ndjson.gz`;
+  const ext = input.format === "parquet" ? "parquet" : "ndjson.gz";
+  return `tenants/${tenantId}/cold-archive/${slug}/${input.sourceTable}/${input.startDay}/${input.winHash}.${ext}`;
+}
+
+export function buildManifestCanonicalSigningText(m: {
+  manifestKey: string;
+  tenantId?: string;
+  sourceTable: string;
+  systemSlug: string;
+  rowCount: number;
+  idListSha256: string;
+  payloadSha256: string;
+  objectKey: string;
+}): string {
+  return [
+    m.manifestKey,
+    m.tenantId || FOUNDER_TENANT_ID,
+    m.sourceTable,
+    m.systemSlug,
+    String(m.rowCount),
+    m.idListSha256,
+    m.payloadSha256,
+    m.objectKey
+  ].join("|");
+}
+
+function makeArrayBufferFromBuffer(buf: Buffer): ArrayBuffer {
+  return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer;
 }
 
 export async function archiveAndVerifyWindow(input: {
@@ -270,6 +305,7 @@ export async function archiveAndVerifyWindow(input: {
   windowEndIso: string;
   rows: ArchiveRecordRow[];
   storage: ColdStorageBackend;
+  format?: "ndjson_gz" | "parquet";
   nowMs?: number;
   lateArrivalGuardMs?: number;
   onBeforeVerifyHook?: (objectKey: string) => Promise<void> | void;
@@ -281,6 +317,7 @@ export async function archiveAndVerifyWindow(input: {
 }> {
   const tenantId = (input.tenantId || FOUNDER_TENANT_ID).trim();
   const slug = normalizeCanonicalSystemSlug(input.systemSlug);
+  const archiveFormat: "ndjson_gz" | "parquet" = input.format === "parquet" ? "parquet" : "ndjson_gz";
   const startMs = Date.parse(input.windowStartIso);
   const endMs = Date.parse(input.windowEndIso);
   const nowMs = input.nowMs ?? Date.now();
@@ -311,6 +348,12 @@ export async function archiveAndVerifyWindow(input: {
   const expectedIds = orderedRows.map((r) => String(r.id));
   const expectedIdHash = computeSortedIdsHash(expectedIds);
 
+  const normalizedRecords = orderedRows.map((r) => ({
+    id: String(r.id),
+    system_slug: slug,
+    timestamp: new Date(Date.parse(r.timestampIso)).toISOString(),
+    payload_json: canonicalSerialize(r.payload)
+  }));
   const ndjson = orderedRows
     .map((r) =>
       canonicalSerialize({
@@ -323,61 +366,83 @@ export async function archiveAndVerifyWindow(input: {
     .join("\n");
 
   const rawBuf = Buffer.from(ndjson, "utf8");
-  const gzBuf = gzipSync(rawBuf, { level: 6 });
-  const gzSha = sha256Hex(gzBuf);
+  const outBuf =
+    archiveFormat === "parquet"
+      ? Buffer.from(
+          parquetWriteBuffer({
+            columnData: [
+              { name: "id", data: normalizedRecords.map((r) => r.id), type: "STRING" },
+              { name: "system_slug", data: normalizedRecords.map((r) => r.system_slug), type: "STRING" },
+              { name: "timestamp", data: normalizedRecords.map((r) => r.timestamp), type: "STRING" },
+              { name: "payload_json", data: normalizedRecords.map((r) => r.payload_json), type: "STRING" }
+            ]
+          })
+        )
+      : gzipSync(rawBuf, { level: 6 });
+  const gzSha = sha256Hex(outBuf);
 
   const startDay = new Date(startMs).toISOString().slice(0, 10);
-  const winHash = sha256Hex(`${tenantId}:${slug}:${input.sourceTable}:${new Date(startMs).toISOString()}:${new Date(endMs).toISOString()}`).slice(0, 16);
+  const winHash = sha256Hex(`${tenantId}:${slug}:${input.sourceTable}:${archiveFormat}:${new Date(startMs).toISOString()}:${new Date(endMs).toISOString()}`).slice(0, 16);
   const manifestKey = `${slug}:${input.sourceTable}:${winHash}`;
   const objectKey = buildTenantColdArchiveObjectKey({
     tenantId,
     systemSlug: slug,
     sourceTable: input.sourceTable,
     startDay,
-    winHash
+    winHash,
+    format: archiveFormat
   });
 
   // Stage upload to R2 / Storage
-  await input.storage.putObject(objectKey, gzBuf, gzSha);
+  await input.storage.putObject(objectKey, outBuf, gzSha);
 
   // Optional fault-injection hook used by chaos/integrity tests to simulate partial/corrupted R2 upload
   if (input.onBeforeVerifyHook) {
     await input.onBeforeVerifyHook(objectKey);
   }
 
-  // Mandatory Read-Back & Full Decompression Verification BEFORE publishing manifest or purging (E09)
-  const readBackGz = await input.storage.getObject(objectKey);
-  if (!readBackGz) {
+  // Mandatory Read-Back & Full Verification BEFORE publishing manifest or purging (E09)
+  const readBackBuf = await input.storage.getObject(objectKey);
+  if (!readBackBuf) {
     throw new ColdArchiveIntegrityError(`Read-back failed: object '${objectKey}' missing in storage; purge blocked`);
   }
 
-  const actualGzSha = sha256Hex(readBackGz);
-  if (actualGzSha !== gzSha || readBackGz.length !== gzBuf.length) {
+  const actualSha = sha256Hex(readBackBuf);
+  if (actualSha !== gzSha || readBackBuf.length !== outBuf.length) {
     throw new ColdArchiveIntegrityError(
-      `Archive SHA-256 or byte size mismatch on read-back (expected ${gzSha}, got ${actualGzSha}); purge blocked`
+      `Archive SHA-256 or byte size mismatch on read-back (expected ${gzSha}, got ${actualSha}); purge blocked`
     );
   }
 
-  let decompressed: Buffer;
-  try {
-    decompressed = gunzipSync(readBackGz, { maxOutputLength: 100 * 1024 * 1024 });
-  } catch {
-    throw new ColdArchiveIntegrityError("Archived GZIP stream is corrupted/incomplete; purge blocked");
+  let parsedIds: string[] = [];
+  if (archiveFormat === "parquet") {
+    try {
+      const pqRows = await parquetReadObjects({ file: makeArrayBufferFromBuffer(readBackBuf) });
+      parsedIds = pqRows.map((row) => String((row as Record<string, unknown>).id));
+    } catch {
+      throw new ColdArchiveIntegrityError("Archived Parquet file is corrupted/unreadable; purge blocked");
+    }
+  } else {
+    let decompressed: Buffer;
+    try {
+      decompressed = gunzipSync(readBackBuf, { maxOutputLength: 100 * 1024 * 1024 });
+    } catch {
+      throw new ColdArchiveIntegrityError("Archived GZIP stream is corrupted/incomplete; purge blocked");
+    }
+    parsedIds = decompressed
+      .toString("utf8")
+      .split("\n")
+      .filter((l) => l.length > 0)
+      .map((l) => (JSON.parse(l) as { id: string }).id);
   }
 
-  const parsedLines = decompressed
-    .toString("utf8")
-    .split("\n")
-    .filter((l) => l.length > 0)
-    .map((l) => JSON.parse(l) as { id: string; system_slug: string });
-
-  if (parsedLines.length !== orderedRows.length) {
+  if (parsedIds.length !== orderedRows.length) {
     throw new ColdArchiveIntegrityError(
-      `Row count mismatch after transition (expected ${orderedRows.length}, got ${parsedLines.length}); purge blocked`
+      `Row count mismatch after transition (expected ${orderedRows.length}, got ${parsedIds.length}); purge blocked`
     );
   }
 
-  const actualIdHash = computeSortedIdsHash(parsedLines.map((p) => p.id));
+  const actualIdHash = computeSortedIdsHash(parsedIds);
   if (actualIdHash !== expectedIdHash) {
     throw new ColdArchiveIntegrityError("Archived event ID set diverges from source cohort; purge blocked");
   }
@@ -390,6 +455,19 @@ export async function archiveAndVerifyWindow(input: {
     status = "purged";
   }
 
+  const pqcKeys = getRuntimePqcKeys();
+  const signingText = buildManifestCanonicalSigningText({
+    manifestKey,
+    tenantId,
+    sourceTable: input.sourceTable,
+    systemSlug: slug,
+    rowCount: orderedRows.length,
+    idListSha256: expectedIdHash,
+    payloadSha256: gzSha,
+    objectKey
+  });
+  const manifestPqcSignature = pqcKeys.dsaPrivateKeyPem ? pqcSignMlDsa65(signingText, pqcKeys.dsaPrivateKeyPem) : "";
+
   const manifest: ColdArchiveManifest = {
     manifestKey,
     tenantId,
@@ -400,9 +478,12 @@ export async function archiveAndVerifyWindow(input: {
     rowCount: orderedRows.length,
     idListSha256: expectedIdHash,
     rawByteSize: rawBuf.length,
-    gzipByteSize: gzBuf.length,
+    gzipByteSize: outBuf.length,
     payloadSha256: gzSha,
     storageBackend: input.storage.kind,
+    archiveFormat,
+    manifestPqcSignature: manifestPqcSignature || undefined,
+    pqcKeyId: manifestPqcSignature ? pqcKeys.keyId || undefined : undefined,
     objectKey,
     status
   };
@@ -411,12 +492,15 @@ export async function archiveAndVerifyWindow(input: {
     await pool.query(
       `INSERT INTO cold_archive_manifests
          (manifest_key, source_table, system_slug, window_start, window_end, row_count, id_list_sha256,
-          raw_byte_size, gzip_byte_size, payload_sha256, storage_backend, object_key, status, verified_at, purged_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, NOW(), $14)
+          raw_byte_size, gzip_byte_size, payload_sha256, storage_backend, archive_format, manifest_pqc_signature, pqc_key_id, object_key, status, verified_at, purged_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, NOW(), $17)
        ON CONFLICT (manifest_key) DO UPDATE SET
          row_count = EXCLUDED.row_count,
          id_list_sha256 = EXCLUDED.id_list_sha256,
          payload_sha256 = EXCLUDED.payload_sha256,
+         archive_format = EXCLUDED.archive_format,
+         manifest_pqc_signature = EXCLUDED.manifest_pqc_signature,
+         pqc_key_id = EXCLUDED.pqc_key_id,
          status = EXCLUDED.status,
          verified_at = NOW(),
          purged_at = COALESCE(EXCLUDED.purged_at, cold_archive_manifests.purged_at)`,
@@ -432,6 +516,9 @@ export async function archiveAndVerifyWindow(input: {
         manifest.gzipByteSize,
         manifest.payloadSha256,
         manifest.storageBackend,
+        archiveFormat,
+        manifestPqcSignature,
+        manifestPqcSignature ? pqcKeys.keyId || "" : "",
         manifest.objectKey,
         manifest.status,
         status === "purged" ? new Date().toISOString() : null
@@ -469,15 +556,38 @@ export async function readVerifiedColdArchiveRows(input: {
     );
   }
 
-  const gz = await input.storage.getObject(input.manifest.objectKey);
-  if (!gz) {
+  const pqcKeys = getRuntimePqcKeys();
+  if (input.manifest.manifestPqcSignature && pqcKeys.dsaPublicKeyPem) {
+    const signingText = buildManifestCanonicalSigningText(input.manifest);
+    if (!pqcVerifyMlDsa65(signingText, input.manifest.manifestPqcSignature, pqcKeys.dsaPublicKeyPem)) {
+      throw new ColdArchiveIntegrityError("Cold archive manifest failed ML-DSA-65 post-quantum signature verification");
+    }
+  }
+
+  const objBuf = await input.storage.getObject(input.manifest.objectKey);
+  if (!objBuf) {
     throw new ColdArchiveIntegrityError(`Cold archive object '${input.manifest.objectKey}' not found`);
   }
-  if (sha256Hex(gz) !== input.manifest.payloadSha256) {
+  if (sha256Hex(objBuf) !== input.manifest.payloadSha256) {
     throw new ColdArchiveIntegrityError("Cold archive object failed SHA-256 verification on read");
   }
 
-  const raw = gunzipSync(gz, { maxOutputLength: 100 * 1024 * 1024 }).toString("utf8");
+  if (input.manifest.archiveFormat === "parquet" || input.manifest.objectKey.endsWith(".parquet")) {
+    const pqRows = await parquetReadObjects({ file: makeArrayBufferFromBuffer(objBuf) });
+    return pqRows
+      .map((row) => {
+        const rec = row as Record<string, unknown>;
+        return {
+          id: String(rec.id),
+          system_slug: String(rec.system_slug),
+          timestamp: String(rec.timestamp),
+          payload: JSON.parse(String(rec.payload_json || "{}")) as Record<string, unknown>
+        };
+      })
+      .filter((row) => row.system_slug === targetSlug);
+  }
+
+  const raw = gunzipSync(objBuf, { maxOutputLength: 100 * 1024 * 1024 }).toString("utf8");
   if (!raw.trim()) return [];
   return raw
     .split("\n")

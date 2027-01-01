@@ -9,6 +9,9 @@ export interface PqcCapabilities {
   opensslVersion: string;
   mlKem768Supported: boolean;
   mlDsa65Supported: boolean;
+  kemKeysConfigured: boolean;
+  dsaKeysConfigured: boolean;
+  pqcKeyId: string | null;
   tlsDefaultCurve: string;
   pqcTlsPreferred: boolean;
   algorithms: {
@@ -18,6 +21,38 @@ export interface PqcCapabilities {
     digitalSignature: "ML-DSA-65 (NIST FIPS 204)" | "unavailable";
     tlsKeyExchange: "X25519MLKEM768 (TLS 1.3)" | "classic";
   };
+}
+
+export interface RuntimePqcKeys {
+  kemPublicKeyPem: string;
+  kemPrivateKeyPem: string;
+  dsaPublicKeyPem: string;
+  dsaPrivateKeyPem: string;
+  keyId: string | null;
+}
+
+function decodePemEnv(raw: string | undefined): string {
+  const clean = (raw || "").trim();
+  if (!clean) return "";
+  if (clean.includes("-----BEGIN ")) return clean.replace(/\\n/g, "\n");
+  try {
+    const decoded = Buffer.from(clean, "base64").toString("utf8");
+    return decoded.includes("-----BEGIN ") ? decoded : "";
+  } catch {
+    return "";
+  }
+}
+
+export function getRuntimePqcKeys(): RuntimePqcKeys {
+  const kemPublicKeyPem = decodePemEnv(process.env.FACTORY_PQC_KEM_PUBLIC_KEY_PEM);
+  const kemPrivateKeyPem = decodePemEnv(process.env.FACTORY_PQC_KEM_PRIVATE_KEY_PEM);
+  const dsaPublicKeyPem = decodePemEnv(process.env.FACTORY_PQC_DSA_PUBLIC_KEY_PEM);
+  const dsaPrivateKeyPem = decodePemEnv(process.env.FACTORY_PQC_DSA_PRIVATE_KEY_PEM);
+  const fpSource = dsaPublicKeyPem || kemPublicKeyPem;
+  const keyId = fpSource
+    ? `pqc-${crypto.createHash("sha256").update(fpSource, "utf8").digest("hex").slice(0, 12)}`
+    : null;
+  return { kemPublicKeyPem, kemPrivateKeyPem, dsaPublicKeyPem, dsaPrivateKeyPem, keyId };
 }
 
 let cachedSupport: { mlKem768: boolean; mlDsa65: boolean } | null = null;
@@ -64,12 +99,16 @@ export function configurePqcTlsDefaults(): { applied: boolean; curve: string } {
 
 export function getPqcCapabilities(): PqcCapabilities {
   const sup = probeSupport();
+  const keys = getRuntimePqcKeys();
   const tlsDefaultCurve = String((tls as unknown as { DEFAULT_ECDH_CURVE?: string }).DEFAULT_ECDH_CURVE || "auto");
   return {
     nodeVersion: process.version,
     opensslVersion: process.versions.openssl || "unknown",
     mlKem768Supported: sup.mlKem768,
     mlDsa65Supported: sup.mlDsa65,
+    kemKeysConfigured: Boolean(keys.kemPublicKeyPem && keys.kemPrivateKeyPem),
+    dsaKeysConfigured: Boolean(keys.dsaPublicKeyPem && keys.dsaPrivateKeyPem),
+    pqcKeyId: keys.keyId,
     tlsDefaultCurve,
     pqcTlsPreferred: tlsDefaultCurve.includes("X25519MLKEM768") || sup.mlKem768,
     algorithms: {
