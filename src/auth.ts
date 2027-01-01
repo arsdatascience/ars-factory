@@ -166,17 +166,24 @@ async function resolveAuthUser(opts: {
       activeTenantId = memRes.rows[0]?.tenant_id || FOUNDER_TENANT_ID;
     }
 
-    const permRes = await pool.query<{ code: string }>(
+    let permRes = await pool.query<{ code: string }>(
       `SELECT DISTINCT p.code
-       FROM (
-         SELECT role_id FROM tenant_memberships WHERE user_id = $1 AND tenant_id = $2::uuid
-         UNION
-         SELECT role_id FROM user_roles WHERE user_id = $1
-       ) roles_union
-       JOIN role_permissions rp ON rp.role_id = roles_union.role_id
-       JOIN permissions p ON p.id = rp.permission_id`,
+       FROM tenant_memberships tm
+       JOIN role_permissions rp ON rp.role_id = tm.role_id
+       JOIN permissions p ON p.id = rp.permission_id
+       WHERE tm.user_id = $1 AND tm.tenant_id = $2::uuid`,
       [u.id, activeTenantId]
     );
+    if (!permRes.rowCount && activeTenantId === FOUNDER_TENANT_ID) {
+      permRes = await pool.query<{ code: string }>(
+        `SELECT DISTINCT p.code
+         FROM user_roles ur
+         JOIN role_permissions rp ON rp.role_id = ur.role_id
+         JOIN permissions p ON p.id = rp.permission_id
+         WHERE ur.user_id = $1`,
+        [u.id]
+      );
+    }
     return {
       id: Number(u.id),
       name: String(u.name),

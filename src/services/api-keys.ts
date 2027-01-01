@@ -104,7 +104,9 @@ export function apiKeyScopeAllowsRequest(scopes: ReadonlySet<string>, method: st
       path.startsWith("/api/v1/p0/") ||
       path.startsWith("/api/v1/p1/") ||
       path.startsWith("/api/v1/p2/") ||
-      path.startsWith("/api/v1/status/")
+      path.startsWith("/api/v1/status/") ||
+      path === "/api/v1/saas/catalog/systems" ||
+      path === "/api/v1/saas/workspaces"
     ) {
       return true;
     }

@@ -1,4 +1,4 @@
-import { pool } from "../db/index.js";
+import { FOUNDER_TENANT_ID, pool } from "../db/index.js";
 import { getObservabilityOverview, normalizeCanonicalSystemSlug } from "./observability.js";
 import { dispatchOmnichannelAlert } from "./omnichannel-finops.js";
 
@@ -115,7 +115,7 @@ export function assertValidIncidentTransition(current: IncidentStatus, next: Inc
   }
 }
 
-export async function listServiceSlos(): Promise<{ available: boolean; items: ServiceSloRecord[] }> {
+export async function listServiceSlos(tenantId = FOUNDER_TENANT_ID): Promise<{ available: boolean; items: ServiceSloRecord[] }> {
   if (!pool) return { available: false, items: [] };
   const res = await pool.query(`
     SELECT s.id, s.system_slug, s.name, s.sli_type, s.target_percent, s.latency_threshold_ms,
@@ -131,8 +131,9 @@ export async function listServiceSlos(): Promise<{ available: boolean; items: Se
       ORDER BY evaluated_at DESC
       LIMIT 1
     ) e ON TRUE
+    WHERE s.tenant_id = $1::uuid
     ORDER BY s.system_slug ASC, s.id ASC
-  `);
+  `, [tenantId]);
   return {
     available: true,
     items: res.rows.map((r: Record<string, unknown>) => ({
@@ -299,7 +300,7 @@ export async function evaluateAndPersistSlos(): Promise<{ evaluated: number; ski
   return { evaluated, skippedNoData, burningFast, autoOpenedIncidents };
 }
 
-export async function listIncidents(limit = 80): Promise<{
+export async function listIncidents(limit = 80, tenantId = FOUNDER_TENANT_ID): Promise<{
   available: boolean;
   items: IncidentRecord[];
   metrics: { openCount: number; sev1Count: number; avgMttaSec: number | null; avgMttrSec: number | null };
@@ -313,9 +314,10 @@ export async function listIncidents(limit = 80): Promise<{
        FROM incidents i
        LEFT JOIN incident_runbooks rb ON rb.id = i.runbook_id
        LEFT JOIN team_users u ON u.id = i.commander_user_id
+       WHERE i.tenant_id = $2::uuid
        ORDER BY CASE WHEN i.status = 'resolved' THEN 1 ELSE 0 END ASC, i.opened_at DESC
        LIMIT $1`,
-      [Math.min(200, Math.max(1, limit))]
+      [Math.min(200, Math.max(1, limit)), tenantId]
     ),
     pool.query(`
       SELECT
@@ -324,7 +326,8 @@ export async function listIncidents(limit = 80): Promise<{
         ROUND(AVG(mtta_seconds))::INTEGER AS avg_mtta,
         ROUND(AVG(mttr_seconds))::INTEGER AS avg_mttr
       FROM incidents
-    `)
+      WHERE tenant_id = $1::uuid
+    `, [tenantId])
   ]);
   const st = statsRes.rows[0] || {};
   return {

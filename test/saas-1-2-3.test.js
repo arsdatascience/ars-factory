@@ -84,6 +84,7 @@ test("SaaS-3: Scoped SHA-256 API keys enforce least-privilege endpoint boundarie
 
   const readScopes = new Set(["api:read"]);
   assert.equal(apiKeyScopeAllowsRequest(readScopes, "GET", "/api/v1/observability/overview"), true);
+  assert.equal(apiKeyScopeAllowsRequest(readScopes, "GET", "/api/v1/saas/catalog/systems"), true);
   assert.equal(apiKeyScopeAllowsRequest(readScopes, "POST", "/api/v1/observability/overview"), false);
   assert.equal(apiKeyScopeAllowsRequest(readScopes, "GET", "/api/v1/saas/b2b/overview"), false);
 });

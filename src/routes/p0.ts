@@ -1,6 +1,6 @@
 import { Hono } from "hono";
-import { requirePermission } from "../auth.js";
-import { pool } from "../db/index.js";
+import { requirePermission, type AuthUser } from "../auth.js";
+import { FOUNDER_TENANT_ID, pool } from "../db/index.js";
 import { callOpsAgent } from "../services/ops.js";
 import {
   acknowledgeEbpfEvent,
@@ -81,9 +81,11 @@ async function fetchEbpfFromAgent(): Promise<{
 }
 
 p0Routes.get("/api/v1/p0/overview", async (c) => {
+  const authUser = c.get("authUser" as never) as AuthUser | undefined;
+  const tenantId = authUser?.activeTenantId || FOUNDER_TENANT_ID;
   const [slos, incidents, onCallAndRunbooks, ebpf] = await Promise.all([
-    listServiceSlos(),
-    listIncidents(80),
+    listServiceSlos(tenantId),
+    listIncidents(80, tenantId),
     listOnCallAndRunbooks(),
     fetchEbpfFromAgent()
   ]);
@@ -97,7 +99,8 @@ p0Routes.get("/api/v1/p0/overview", async (c) => {
 });
 
 p0Routes.get("/api/v1/p0/slos", async (c) => {
-  return c.json(await listServiceSlos());
+  const authUser = c.get("authUser" as never) as AuthUser | undefined;
+  return c.json(await listServiceSlos(authUser?.activeTenantId || FOUNDER_TENANT_ID));
 });
 
 p0Routes.post("/api/v1/p0/slos", requirePermission("slo:manage"), async (c) => {

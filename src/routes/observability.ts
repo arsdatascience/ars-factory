@@ -1,16 +1,17 @@
 import { Hono } from "hono";
 import { z } from "zod";
+import type { AuthUser } from "../auth.js";
+import { FOUNDER_TENANT_ID } from "../db/index.js";
 import {
   getObservabilityLogs,
   getObservabilityOverview,
   getObservabilitySeries,
-  getSystemDefinition,
   getSystemDetail,
-  SYSTEM_DEFINITIONS,
   VIEW_DEFINITIONS,
   type SeriesMetricKey,
   type SeriesRangeKey
 } from "../services/observability.js";
+import { getTenantSystem, listTenantSystems } from "../services/system-catalog.js";
 
 export const observabilityRoutes = new Hono();
 
@@ -29,7 +30,8 @@ const logsQuerySchema = z.object({
 
 observabilityRoutes.get("/api/v1/observability/overview", async (c) => {
   try {
-    const data = await getObservabilityOverview();
+    const authUser = c.get("authUser" as never) as AuthUser | undefined;
+    const data = await getObservabilityOverview(authUser?.activeTenantId || FOUNDER_TENANT_ID);
     return c.json(data);
   } catch {
     return c.json({ error: "Observability backends unavailable" }, 503);
@@ -49,10 +51,16 @@ observabilityRoutes.get("/api/v1/observability/series", async (c) => {
 
 observabilityRoutes.get("/api/v1/observability/systems", async (c) => {
   try {
-    const overview = (await getObservabilityOverview()) as { systems?: unknown };
+    const authUser = c.get("authUser" as never) as AuthUser | undefined;
+    const tenantId = authUser?.activeTenantId || FOUNDER_TENANT_ID;
+    const [overview, tenantSystems] = await Promise.all([
+      getObservabilityOverview(tenantId) as Promise<{ systems?: unknown }>,
+      listTenantSystems(tenantId)
+    ]);
     return c.json({
+      tenantId,
       views: VIEW_DEFINITIONS,
-      systems: overview.systems ?? SYSTEM_DEFINITIONS.map((s) => ({ slug: s.slug, name: s.name, description: s.description, category: s.category }))
+      systems: overview.systems ?? tenantSystems.map((s) => ({ slug: s.slug, name: s.name, description: s.description, category: s.category }))
     });
   } catch {
     return c.json({ error: "Observability backends unavailable" }, 503);
@@ -61,9 +69,11 @@ observabilityRoutes.get("/api/v1/observability/systems", async (c) => {
 
 observabilityRoutes.get("/api/v1/observability/systems/:slug", async (c) => {
   const slug = c.req.param("slug");
-  if (!getSystemDefinition(slug)) return c.json({ error: "System not found" }, 404);
+  const authUser = c.get("authUser" as never) as AuthUser | undefined;
+  const tenantId = authUser?.activeTenantId || FOUNDER_TENANT_ID;
+  if (!(await getTenantSystem(tenantId, slug))) return c.json({ error: "System not found" }, 404);
   try {
-    const detail = await getSystemDetail(slug);
+    const detail = await getSystemDetail(slug, tenantId);
     if (!detail) return c.json({ error: "System not found" }, 404);
     return c.json(detail);
   } catch {

@@ -1,6 +1,8 @@
 import { config } from "../config.js";
+import { FOUNDER_TENANT_ID } from "../db/index.js";
 import { autoTriageAlerts } from "./anomaly-triage.js";
 import { traceSpan } from "./otel.js";
+import { getTenantSystem, listTenantSystems } from "./system-catalog.js";
 
 type PromVectorItem = { metric: Record<string, string>; value: [number, string] };
 type PromMatrixItem = { metric: Record<string, string>; values: [number, string][] };
@@ -487,18 +489,21 @@ function buildContainerMetricExpr(metric: string, extraLabel: string, sys: Syste
   return `(${primary} or ${wrap(`name!="",${baseLabel}name=~"${esc(sys.extraContainerRegex)}"`)})`;
 }
 
-let overviewCache: { expiresAt: number; payload: unknown } | null = null;
+const overviewCache = new Map<string, { expiresAt: number; payload: unknown }>();
 const OVERVIEW_TTL_MS = 5000;
 
-export async function getObservabilityOverview() {
-  if (overviewCache && Date.now() < overviewCache.expiresAt) {
-    return overviewCache.payload;
+export async function getObservabilityOverview(tenantId = FOUNDER_TENANT_ID) {
+  const tid = tenantId || FOUNDER_TENANT_ID;
+  const hit = overviewCache.get(tid);
+  if (hit && Date.now() < hit.expiresAt) {
+    return hit.payload;
   }
-  return traceSpan("observability.overview", { "cache.hit": false }, () => computeObservabilityOverview());
+  return traceSpan("observability.overview", { "cache.hit": false, "tenant.id": tid }, () => computeObservabilityOverview(tid));
 }
 
-async function computeObservabilityOverview() {
+async function computeObservabilityOverview(tenantId: string) {
   const now = new Date().toISOString();
+  const tenantSystems = await listTenantSystems(tenantId);
 
   const [
     serviceProbes,
@@ -929,9 +934,9 @@ async function computeObservabilityOverview() {
     sysDiskMap.set(slug, entry);
   }
 
-  const systems = SYSTEM_DEFINITIONS.map((sys) => {
+  const systems = tenantSystems.map((sys) => {
     const agg = sysAgg.get(sys.slug) ?? { count: 0, memoryBytes: 0, cpuPercent: 0 };
-    const matchedBackups = sys.backupHint.filter((h) => topBackupItems.some((b) => b.item.includes(h))).length;
+    const matchedBackups = (sys.backupHint || []).filter((h) => topBackupItems.some((b) => b.item.includes(h))).length;
     const dsk = sysDiskMap.get(sys.slug);
     return {
       slug: sys.slug,
@@ -1219,7 +1224,7 @@ async function computeObservabilityOverview() {
     catalog: getMonitoringCatalog()
   };
 
-  overviewCache = { expiresAt: Date.now() + OVERVIEW_TTL_MS, payload };
+  overviewCache.set(tenantId, { expiresAt: Date.now() + OVERVIEW_TTL_MS, payload });
   return payload;
 }
 
@@ -1407,8 +1412,8 @@ export function getSystemDefinition(slug: string): SystemDefinition | undefined 
   return SYSTEM_DEFINITIONS.find((s) => s.slug === slug);
 }
 
-export async function getSystemDetail(slug: string) {
-  const sys = getSystemDefinition(slug);
+export async function getSystemDetail(slug: string, tenantId = FOUNDER_TENANT_ID) {
+  const sys = (await getTenantSystem(tenantId, slug)) || (tenantId === FOUNDER_TENANT_ID ? getSystemDefinition(slug) : undefined);
   if (!sys) return null;
 
   const [memRaw, cpuVectors, rxRaw, txRaw, seenRaw, overview, logsResult] = await Promise.all([
@@ -1417,7 +1422,7 @@ export async function getSystemDetail(slug: string) {
     promQuerySafe(`sum by (name) (${buildContainerMetricExpr("container_network_receive_bytes_total", "", sys, "2m")})`),
     promQuerySafe(`sum by (name) (${buildContainerMetricExpr("container_network_transmit_bytes_total", "", sys, "2m")})`),
     promQuerySafe(buildContainerMetricExpr("container_last_seen", "", sys)),
-    getObservabilityOverview() as Promise<{
+    getObservabilityOverview(tenantId) as Promise<{
       systems?: Array<{
         slug: string;
         diskBytes: number | null;
