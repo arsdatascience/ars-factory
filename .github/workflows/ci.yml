@@ -123,9 +123,9 @@ jobs:
             `, [ALPHA_ID, BETA_ID]);
 
             await adminPool.query(`
-              INSERT INTO systems (tenant_id, slug, name, category) VALUES
-                ($1::uuid, 'payments-api', 'Alpha Payments Gateway', 'platform'),
-                ($2::uuid, 'payments-api', 'Beta Core Payments', 'platform')
+              INSERT INTO systems (tenant_id, slug, name, name_en, category) VALUES
+                ($1::uuid, 'payments-api', 'Alpha Payments Gateway', 'Alpha Payments Gateway', 'platform'),
+                ($2::uuid, 'payments-api', 'Beta Core Payments', 'Beta Core Payments', 'platform')
               ON CONFLICT (tenant_id, slug) DO NOTHING;
             `, [ALPHA_ID, BETA_ID]);
 
