@@ -1,5 +1,6 @@
 import { Hono } from "hono";
-import { requirePermission } from "../auth.js";
+import { requirePermission, type AuthUser } from "../auth.js";
+import { FOUNDER_TENANT_ID } from "../db/index.js";
 import {
   createOmnichannelChannel,
   createOmnichannelRule,
@@ -19,9 +20,11 @@ import {
 export const omnichannelFinopsRoutes = new Hono();
 
 omnichannelFinopsRoutes.get("/api/v1/omnichannel-finops/overview", async (c) => {
+  const authUser = c.get("authUser" as never) as AuthUser | undefined;
+  const tenantId = authUser?.activeTenantId || FOUNDER_TENANT_ID;
   const [omnichannel, finops] = await Promise.all([
     getOmnichannelOverview(),
-    getFinOpsOverview()
+    getFinOpsOverview(tenantId)
   ]);
   return c.json({ omnichannel, finops });
 });

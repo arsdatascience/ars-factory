@@ -52,7 +52,8 @@ try {
       "030-composite-tenant-fks-and-rls.sql",
       "031-dynamic-tenant-catalog.sql",
       "032-b2b-contracts-signup-mfa-apikeys.sql",
-      "033-systems-criticality-column.sql"
+      "033-systems-criticality-column.sql",
+      "034-complete-tenant-rls-coverage.sql"
     ]) {
       const existing = await client.query("SELECT 1 FROM factory_schema_migrations WHERE version = $1", [version]);
       if (existing.rowCount) continue;

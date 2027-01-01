@@ -1,5 +1,5 @@
 import { config } from "../config.js";
-import { pool } from "../db/index.js";
+import { FOUNDER_TENANT_ID, pool } from "../db/index.js";
 import { getObservabilityOverview, getTempoTraces } from "./observability.js";
 import { callOpsAgent } from "./ops.js";
 
@@ -54,7 +54,7 @@ export function isAllowedSyntheticUrl(rawUrl: string): boolean {
   }
 }
 
-export async function listSyntheticMonitors(): Promise<{ available: boolean; items: SyntheticMonitorRecord[] }> {
+export async function listSyntheticMonitors(tenantId = FOUNDER_TENANT_ID): Promise<{ available: boolean; items: SyntheticMonitorRecord[] }> {
   if (!pool) return { available: false, items: [] };
   const res = await pool.query(`
     SELECT m.*, r.ran_at, r.passed, r.http_status, r.latency_ms, r.error_message
@@ -66,8 +66,9 @@ export async function listSyntheticMonitors(): Promise<{ available: boolean; ite
       ORDER BY ran_at DESC
       LIMIT 1
     ) r ON TRUE
+    WHERE m.tenant_id = $1::uuid
     ORDER BY m.system_slug ASC, m.id ASC
-  `);
+  `, [tenantId]);
   return {
     available: true,
     items: res.rows.map((row: Record<string, unknown>) => ({

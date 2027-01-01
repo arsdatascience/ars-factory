@@ -37,7 +37,8 @@ test("migrations, durable job history, cancellation and restart", {
     assert.ok(appliedVersions.includes("031-dynamic-tenant-catalog.sql"), "Missing 031-dynamic-tenant-catalog.sql");
     assert.ok(appliedVersions.includes("032-b2b-contracts-signup-mfa-apikeys.sql"), "Missing 032-b2b-contracts-signup-mfa-apikeys.sql");
     assert.ok(appliedVersions.includes("033-systems-criticality-column.sql"), "Missing 033-systems-criticality-column.sql");
-    assert.equal(appliedVersions.length, 34);
+    assert.ok(appliedVersions.includes("034-complete-tenant-rls-coverage.sql"), "Missing 034-complete-tenant-rls-coverage.sql");
+    assert.equal(appliedVersions.length, 35);
     Object.assign(process.env, env);
     const { app } = await import("../dist/app.js");
     pool = (await import("../dist/db/index.js")).pool;

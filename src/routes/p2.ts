@@ -1,5 +1,6 @@
 import { Hono } from "hono";
-import { requirePermission } from "../auth.js";
+import { requirePermission, type AuthUser } from "../auth.js";
+import { FOUNDER_TENANT_ID } from "../db/index.js";
 import {
   createSyntheticMonitor,
   getServiceMapTopology,
@@ -10,8 +11,10 @@ import {
 export const p2Routes = new Hono();
 
 p2Routes.get("/api/v1/p2/overview", async (c) => {
+  const authUser = c.get("authUser" as never) as AuthUser | undefined;
+  const tenantId = authUser?.activeTenantId || FOUNDER_TENANT_ID;
   const [synthetics, serviceMap] = await Promise.all([
-    listSyntheticMonitors(),
+    listSyntheticMonitors(tenantId),
     getServiceMapTopology()
   ]);
   return c.json({ synthetics, serviceMap });

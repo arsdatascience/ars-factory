@@ -1,4 +1,4 @@
-import { pool } from "../db/index.js";
+import { FOUNDER_TENANT_ID, pool } from "../db/index.js";
 import { decryptSecret, encryptSecret, isEncryptedSecret } from "./crypto-vault.js";
 import { getObservabilityOverview } from "./observability.js";
 import { scrubText } from "./privacy-scrubber.js";
@@ -365,7 +365,7 @@ export async function handleBidirectionalAction(input: {
   }
 }
 
-export async function getFinOpsOverview(): Promise<{
+export async function getFinOpsOverview(tenantId = FOUNDER_TENANT_ID): Promise<{
   available: boolean;
   currency: string;
   model: { vcpuHourRate: number; ramGbHourRate: number; diskGbMonthRate: number; r2GbMonthRate: number } | null;
@@ -378,9 +378,9 @@ export async function getFinOpsOverview(): Promise<{
   }
   const [modelRes, budgetRes, llmRes, overviewRaw] = await Promise.all([
     pool.query(`SELECT * FROM finops_cost_models WHERE active = TRUE ORDER BY id ASC LIMIT 1`),
-    pool.query(`SELECT system_slug, monthly_budget_amount, alert_threshold_pct FROM finops_budgets`),
-    pool.query(`SELECT system_slug, COALESCE(SUM(cost_brl), 0) AS llm_cost FROM finops_llm_usage WHERE recorded_at >= NOW() - INTERVAL '30 days' GROUP BY system_slug`),
-    getObservabilityOverview()
+    pool.query(`SELECT system_slug, monthly_budget_amount, alert_threshold_pct FROM finops_budgets WHERE tenant_id = $1::uuid`, [tenantId]),
+    pool.query(`SELECT system_slug, COALESCE(SUM(cost_brl), 0) AS llm_cost FROM finops_llm_usage WHERE tenant_id = $1::uuid AND recorded_at >= NOW() - INTERVAL '30 days' GROUP BY system_slug`, [tenantId]),
+    getObservabilityOverview(tenantId)
   ]);
 
   const mRow = modelRes.rows[0] || { currency: "BRL", vcpu_hour_rate: 0.045, ram_gb_hour_rate: 0.012, disk_gb_month_rate: 0.35, r2_gb_month_rate: 0.085 };
