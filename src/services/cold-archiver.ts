@@ -194,8 +194,7 @@ export class CloudflareR2StorageBackend implements ColdStorageBackend {
       method: "PUT",
       headers: {
         ...signed.headers,
-        "Content-Type": "application/x-ndjson",
-        "Content-Encoding": "gzip"
+        "Content-Type": "application/gzip"
       },
       body: new Uint8Array(gzipBytes),
       redirect: "error",
@@ -220,7 +219,10 @@ export class CloudflareR2StorageBackend implements ColdStorageBackend {
 
     const resp = await this.fetchFn(signed.url, {
       method: "GET",
-      headers: signed.headers,
+      headers: {
+        ...signed.headers,
+        "Accept-Encoding": "identity"
+      },
       redirect: "error",
       signal: AbortSignal.timeout(15_000)
     });

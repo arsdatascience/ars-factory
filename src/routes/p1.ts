@@ -30,6 +30,7 @@ import {
   type RagSourceType,
   type SupportedVectorDim
 } from "../services/vector-store.js";
+import { getPqcCapabilities } from "../services/pqc-crypto.js";
 
 export const p1Routes = new Hono();
 
@@ -159,6 +160,10 @@ p1Routes.post("/api/v1/p1/query-plan/execute", requirePermission("aiops:read"), 
 
 p1Routes.get("/api/v1/p1/vectors/capabilities", requirePermission("aiops:read"), async (c) => {
   return c.json(await getVectorCapabilities());
+});
+
+p1Routes.get("/api/v1/p1/pqc/capabilities", requirePermission("aiops:read"), (c) => {
+  return c.json(getPqcCapabilities());
 });
 
 p1Routes.post("/api/v1/p1/vectors/models", requirePermission("aiops:read"), async (c) => {

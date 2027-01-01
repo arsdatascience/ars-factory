@@ -18,6 +18,10 @@ import { runCausalRca } from "./services/p1-intelligence.js";
 import { runSyntheticMonitors } from "./services/p2-observability.js";
 import { persistCveScanFindings, startPersistenceCollector } from "./services/persistence.js";
 import { runIngestStreamWorker } from "./services/ingest-worker.js";
+import { configurePqcTlsDefaults } from "./services/pqc-crypto.js";
+
+const pqcTls = configurePqcTlsDefaults();
+logger.info({ pqcTlsApplied: pqcTls.applied, tlsCurve: pqcTls.curve }, "Initialized PQC TLS defaults");
 import { getSystemStackInventory } from "./services/stack-guardian.js";
 
 const stop = new AbortController();
