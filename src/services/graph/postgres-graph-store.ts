@@ -276,11 +276,11 @@ export class PostgresRecursiveGraphStore implements GraphStoreAdapter {
     const depRes = await pool.query<{
       source_system: string;
       target_system: string;
-      relation: string;
-      confidence: string | null;
-      created_at: string;
+      dependency_type: string;
+      detail: string;
+      discovered_at: string;
     }>(
-      `SELECT source_system, target_system, relation, confidence::text, created_at::text
+      `SELECT source_system, target_system, dependency_type, detail, discovered_at::text
        FROM system_dependencies WHERE tenant_id = $1::uuid`,
       [tenantId]
     );
@@ -293,9 +293,9 @@ export class PostgresRecursiveGraphStore implements GraphStoreAdapter {
         sourceId: srcId,
         targetId: tgtId,
         edgeType: "DEPENDS_ON",
-        confidence: d.confidence ? Number(d.confidence) : 0.9,
-        validFromIso: new Date(d.created_at).toISOString(),
-        props: { relation: d.relation },
+        confidence: d.dependency_type === "otel_trace" ? 0.98 : d.dependency_type === "declared_api" ? 0.95 : 0.85,
+        validFromIso: new Date(d.discovered_at).toISOString(),
+        props: { dependencyType: d.dependency_type, detail: d.detail },
         enqueueOutbox: true
       });
       edgesSynced++;
