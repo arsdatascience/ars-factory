@@ -1,5 +1,6 @@
 import { FOUNDER_TENANT_ID, pool } from "../db/index.js";
 import { SYSTEM_DEFINITIONS, type SystemDefinition } from "./observability.js";
+import { redisDel, redisGetJson, redisSetJson } from "./redis-client.js";
 
 export interface TenantSystemRecord extends SystemDefinition {
   tenantId: string;
@@ -14,6 +15,7 @@ const catalogCache = new Map<string, { expiresAt: number; systems: TenantSystemR
 export function invalidateTenantCatalogCache(tenantId?: string): void {
   if (tenantId) {
     catalogCache.delete(tenantId);
+    void redisDel(`catalog:systems:${tenantId}`, `obs:overview:${tenantId}`);
   } else {
     catalogCache.clear();
   }
@@ -54,6 +56,11 @@ export async function listTenantSystems(tenantId = FOUNDER_TENANT_ID): Promise<T
   const cached = catalogCache.get(tid);
   if (cached && Date.now() < cached.expiresAt) {
     return cached.systems;
+  }
+  const redisCached = await redisGetJson<TenantSystemRecord[]>(`catalog:systems:${tid}`);
+  if (redisCached && Array.isArray(redisCached) && redisCached.length > 0) {
+    catalogCache.set(tid, { expiresAt: Date.now() + CACHE_TTL_MS, systems: redisCached });
+    return redisCached;
   }
   if (!pool) {
     return tid === FOUNDER_TENANT_ID ? fallbackFounderSystems() : [];
@@ -111,6 +118,7 @@ export async function listTenantSystems(tenantId = FOUNDER_TENANT_ID): Promise<T
     }));
 
     catalogCache.set(tid, { expiresAt: Date.now() + CACHE_TTL_MS, systems });
+    void redisSetJson(`catalog:systems:${tid}`, systems, 60);
     return systems;
   } catch {
     return tid === FOUNDER_TENANT_ID ? fallbackFounderSystems() : [];

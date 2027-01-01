@@ -226,29 +226,21 @@ export async function verifyTenantApiKey(rawKey: string): Promise<VerifiedApiKey
   if (!pool || !isScopedTenantApiKeyFormat(rawKey)) return null;
   const sha = hashApiKey(rawKey);
   const res = await pool.query<{
-    id: string;
+    key_id: string;
     tenant_id: string;
     scopes: unknown;
-    slug: string;
+    tenant_slug: string;
     tenant_name: string;
   }>(
-    `UPDATE tenant_api_keys k
-     SET last_used_at = NOW()
-     FROM tenants t
-     WHERE k.key_sha256 = $1
-       AND k.tenant_id = t.id
-       AND t.status IN ('active', 'trialing')
-       AND k.revoked_at IS NULL
-       AND (k.expires_at IS NULL OR k.expires_at > NOW())
-     RETURNING k.id::text, k.tenant_id::text, k.scopes, t.slug, t.name AS tenant_name`,
+    `SELECT key_id, tenant_id, scopes, tenant_slug, tenant_name FROM rls_lookup_api_key($1)`,
     [sha]
   );
   const row = res.rows[0];
   if (!row) return null;
   return {
-    keyId: row.id,
+    keyId: row.key_id,
     tenantId: row.tenant_id,
-    tenantSlug: row.slug,
+    tenantSlug: row.tenant_slug,
     tenantName: row.tenant_name,
     scopes: new Set(sanitizeApiKeyScopes(row.scopes))
   };

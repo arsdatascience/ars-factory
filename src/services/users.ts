@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomUUID, scryptSync, timingSafeEqual } from "node:crypto";
-import { FOUNDER_TENANT_ID, pool } from "../db/index.js";
+import { applyTenantScopeOnClient, FOUNDER_TENANT_ID, pool } from "../db/index.js";
 import { logger } from "../logger.js";
 import { verifyUserMfaChallenge } from "./mfa-totp.js";
 
@@ -152,6 +152,7 @@ export async function createTeamUser(input: {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
+    await applyTenantScopeOnClient(client);
     const pwHash = input.password ? hashPassword(input.password) : null;
     const uRes = await client.query<{ id: number }>(
       `INSERT INTO team_users (name, email, job_title, password_hash, status)
@@ -197,6 +198,7 @@ export async function updateTeamUser(
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
+    await applyTenantScopeOnClient(client);
     await client.query(
       `UPDATE team_users SET
          name = COALESCE($2, name),
@@ -288,10 +290,8 @@ export async function authenticateTeamUserWithMfa(
     }
 
     const memRes = await pool.query<{ tenant_id: string }>(
-      `SELECT tenant_id::text FROM tenant_memberships
-       WHERE user_id = $1
-       ORDER BY (tenant_id = $2::uuid) DESC, joined_at ASC LIMIT 1`,
-      [user.id, FOUNDER_TENANT_ID]
+      `SELECT tenant_id FROM rls_list_user_memberships($1) LIMIT 1`,
+      [user.id]
     );
     const activeTenantId = memRes.rows[0]?.tenant_id || FOUNDER_TENANT_ID;
 

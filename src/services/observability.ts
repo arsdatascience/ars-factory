@@ -2,6 +2,7 @@ import { config } from "../config.js";
 import { FOUNDER_TENANT_ID } from "../db/index.js";
 import { autoTriageAlerts } from "./anomaly-triage.js";
 import { traceSpan } from "./otel.js";
+import { getRedisTelemetry, redisGetJson, redisSetJson } from "./redis-client.js";
 import { getTenantSystem, listTenantSystems } from "./system-catalog.js";
 
 type PromVectorItem = { metric: Record<string, string>; value: [number, string] };
@@ -497,6 +498,11 @@ export async function getObservabilityOverview(tenantId = FOUNDER_TENANT_ID) {
   const hit = overviewCache.get(tid);
   if (hit && Date.now() < hit.expiresAt) {
     return hit.payload;
+  }
+  const redisHit = await redisGetJson<unknown>(`obs:overview:${tid}`);
+  if (redisHit) {
+    overviewCache.set(tid, { expiresAt: Date.now() + OVERVIEW_TTL_MS, payload: redisHit });
+    return redisHit;
   }
   return traceSpan("observability.overview", { "cache.hit": false, "tenant.id": tid }, () => computeObservabilityOverview(tid));
 }
@@ -1221,10 +1227,12 @@ async function computeObservabilityOverview(tenantId: string) {
       probes,
       dataFreshness
     },
+    redis: await getRedisTelemetry(),
     catalog: getMonitoringCatalog()
   };
 
   overviewCache.set(tenantId, { expiresAt: Date.now() + OVERVIEW_TTL_MS, payload });
+  void redisSetJson(`obs:overview:${tenantId}`, payload, 10);
   return payload;
 }
 

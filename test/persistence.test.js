@@ -40,7 +40,8 @@ test("migrations, durable job history, cancellation and restart", {
     assert.ok(appliedVersions.includes("033-systems-criticality-column.sql"), "Missing 033-systems-criticality-column.sql");
     assert.ok(appliedVersions.includes("034-complete-tenant-rls-coverage.sql"), "Missing 034-complete-tenant-rls-coverage.sql");
     assert.ok(appliedVersions.includes("035-edge-agents-and-commands.sql"), "Missing 035-edge-agents-and-commands.sql");
-    assert.equal(appliedVersions.length, 36);
+    assert.ok(appliedVersions.includes("036-rls-auth-bootstrap-functions.sql"), "Missing 036-rls-auth-bootstrap-functions.sql");
+    assert.equal(appliedVersions.length, 37);
     Object.assign(process.env, env);
     const { app } = await import("../dist/app.js");
     pool = (await import("../dist/db/index.js")).pool;

@@ -1,4 +1,4 @@
-import { FOUNDER_TENANT_ID, pool } from "../db/index.js";
+import { applyTenantScopeOnClient, FOUNDER_TENANT_ID, pool } from "../db/index.js";
 import { getObservabilityOverview, normalizeCanonicalSystemSlug } from "./observability.js";
 import { dispatchOmnichannelAlert } from "./omnichannel-finops.js";
 
@@ -380,6 +380,7 @@ export async function createIncident(input: {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
+    await applyTenantScopeOnClient(client);
     let commanderId = input.commanderUserId ?? null;
     if (!commanderId) {
       const oc = await client.query(`SELECT primary_user_id FROM on_call_schedules WHERE active = TRUE ORDER BY CASE WHEN team_scope = $1 THEN 0 WHEN team_scope = 'global' THEN 1 ELSE 2 END LIMIT 1`, [input.systemSlug]);
@@ -439,6 +440,7 @@ export async function transitionIncidentStatus(input: {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
+    await applyTenantScopeOnClient(client);
     const curRes = await client.query(`SELECT status, severity, acknowledged_at FROM incidents WHERE id = $1 FOR UPDATE`, [input.incidentId]);
     if (!curRes.rowCount) throw new Error("Incident not found");
     const curStatus = curRes.rows[0].status as IncidentStatus;

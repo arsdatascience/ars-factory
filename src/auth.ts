@@ -3,7 +3,9 @@ import type { Context } from "hono";
 import { createMiddleware } from "hono/factory";
 import { config, operatorConfigured } from "./config.js";
 import { FOUNDER_TENANT_ID, pool } from "./db/index.js";
+import { runWithTenantScope } from "./db/tenant-context.js";
 import { apiKeyScopeAllowsRequest, isScopedTenantApiKeyFormat, verifyTenantApiKey } from "./services/api-keys.js";
+import { redisDel, redisGetNumber, redisIncrementWithTtl } from "./services/redis-client.js";
 import { renderLoginHtml } from "./views/login.js";
 
 export const SESSION_COOKIE_NAME = "ars_factory_session";
@@ -161,30 +163,16 @@ async function resolveAuthUser(opts: {
     }
     if (!activeTenantId) {
       const memRes = await pool.query<{ tenant_id: string }>(
-        `SELECT tenant_id::text FROM tenant_memberships WHERE user_id = $1 ORDER BY (tenant_id = $2::uuid) DESC, joined_at ASC LIMIT 1`,
-        [u.id, FOUNDER_TENANT_ID]
+        `SELECT tenant_id FROM rls_list_user_memberships($1) LIMIT 1`,
+        [u.id]
       );
       activeTenantId = memRes.rows[0]?.tenant_id || FOUNDER_TENANT_ID;
     }
 
-    let permRes = await pool.query<{ code: string }>(
-      `SELECT DISTINCT p.code
-       FROM tenant_memberships tm
-       JOIN role_permissions rp ON rp.role_id = tm.role_id
-       JOIN permissions p ON p.id = rp.permission_id
-       WHERE tm.user_id = $1 AND tm.tenant_id = $2::uuid`,
+    const permRes = await pool.query<{ code: string }>(
+      `SELECT code FROM rls_list_user_permissions($1, $2::uuid)`,
       [u.id, activeTenantId]
     );
-    if (!permRes.rowCount && activeTenantId === FOUNDER_TENANT_ID) {
-      permRes = await pool.query<{ code: string }>(
-        `SELECT DISTINCT p.code
-         FROM user_roles ur
-         JOIN role_permissions rp ON rp.role_id = ur.role_id
-         JOIN permissions p ON p.id = rp.permission_id
-         WHERE ur.user_id = $1`,
-        [u.id]
-      );
-    }
     return {
       id: Number(u.id),
       name: String(u.name),
@@ -222,6 +210,14 @@ export async function checkAuthRateLimit(c: Context): Promise<Response | null> {
   const now = Date.now();
   let limited = localAuthRateStore.isLimited(clientIp, now);
 
+  if (!limited) {
+    const redisCount = await redisGetNumber(`auth:fail:${clientIp}`);
+    if (redisCount !== null && redisCount >= AUTH_FAIL_LIMIT) {
+      localAuthRateStore.syncCount(clientIp, redisCount, now + AUTH_FAIL_WINDOW_MS);
+      limited = true;
+    }
+  }
+
   if (!limited && pool) {
     try {
       const res = await pool.query<{ fail_count: number; reset_at: string }>(
@@ -249,6 +245,10 @@ export async function noteAuthFailure(c: Context): Promise<void> {
   const ip = clientIpFromHeaders((name) => c.req.header(name));
   const now = Date.now();
   localAuthRateStore.recordFailure(ip, now);
+  const redisCount = await redisIncrementWithTtl(`auth:fail:${ip}`, Math.ceil(AUTH_FAIL_WINDOW_MS / 1000));
+  if (redisCount !== null) {
+    localAuthRateStore.syncCount(ip, redisCount, now + AUTH_FAIL_WINDOW_MS);
+  }
   if (!pool) return;
   try {
     const res = await pool.query<{ fail_count: number; reset_at: string }>(
@@ -261,17 +261,18 @@ export async function noteAuthFailure(c: Context): Promise<void> {
        RETURNING fail_count, reset_at`,
       [ip, AUTH_FAIL_WINDOW_MS]
     );
-    if (res.rowCount) {
+    if (res.rowCount && redisCount === null) {
       localAuthRateStore.syncCount(ip, Number(res.rows[0].fail_count), Date.parse(String(res.rows[0].reset_at)) || now + AUTH_FAIL_WINDOW_MS);
     }
   } catch {
-    // Keep in-memory protection active even on DB outage
+    // Keep in-memory / Redis protection active even on DB outage
   }
 }
 
 export async function clearAuthFailures(c: Context): Promise<void> {
   const ip = clientIpFromHeaders((name) => c.req.header(name));
   localAuthRateStore.clear(ip);
+  void redisDel(`auth:fail:${ip}`);
   if (!pool) return;
   try {
     await pool.query(`DELETE FROM auth_rate_limits WHERE ip_key = $1`, [ip]);
@@ -285,8 +286,9 @@ export function verifyOperatorToken(token: string): boolean {
   return timingSafeEqual(expected, digest(token));
 }
 
-function sessionSignature(payload: string): Buffer {
-  return createHmac("sha256", `ars-factory-session:${config.apiSecretToken}`).update(payload).digest();
+function sessionSignature(payload: string, secretOverride?: string): Buffer {
+  const key = secretOverride || config.sessionSecret || config.apiSecretToken;
+  return createHmac("sha256", `ars-factory-session:${key}`).update(payload).digest();
 }
 
 export function createSessionCookieValue(
@@ -338,7 +340,12 @@ export function verifySessionCookieValue(raw: string | undefined, nowSec = Math.
     return false;
   }
   const expectedSig = sessionSignature(payload);
-  return actualSig.length === expectedSig.length && timingSafeEqual(expectedSig, actualSig);
+  if (actualSig.length === expectedSig.length && timingSafeEqual(expectedSig, actualSig)) return true;
+  if (config.sessionSecret && config.sessionSecret !== config.apiSecretToken) {
+    const legacySig = sessionSignature(payload, config.apiSecretToken);
+    return actualSig.length === legacySig.length && timingSafeEqual(legacySig, actualSig);
+  }
+  return false;
 }
 
 let cfJwksCache: { expiresAt: number; keys: Map<string, ReturnType<typeof createPublicKey>> } = {
@@ -400,7 +407,7 @@ export async function extractVerifiedCfAccessEmail(jwt: string | undefined): Pro
     if (!cfJwtAudienceMatches(payload.aud, allowedAuds) && pool) {
       try {
         const extra = await pool.query<{ audience_tag: string }>(
-          `SELECT audience_tag FROM tenant_sso_providers WHERE provider_type = 'cloudflare_access' AND enabled = TRUE`
+          `SELECT audience_tag FROM rls_list_active_cf_auds()`
         );
         if (extra.rowCount) {
           allowedAuds = [...allowedAuds, ...extra.rows.map((r) => r.audience_tag)];
@@ -522,7 +529,7 @@ export const requireOperator = createMiddleware(async (c, next) => {
     await clearAuthFailures(c);
     const keyPerms = new Set<string>();
     if (apiKeyCtx.scopes.has("cli:releases")) keyPerms.add("releases:manage");
-    c.set("authUser" as never, {
+    const authApiKeyUser: AuthUser = {
       id: null,
       name: `apikey:${apiKeyCtx.tenantSlug}`,
       email: "",
@@ -531,8 +538,12 @@ export const requireOperator = createMiddleware(async (c, next) => {
       permissions: keyPerms,
       apiKeyScopes: apiKeyCtx.scopes,
       apiKeyId: apiKeyCtx.keyId
-    } satisfies AuthUser);
-    await next();
+    };
+    c.set("authUser" as never, authApiKeyUser);
+    await runWithTenantScope(
+      { userId: null, tenantId: apiKeyCtx.tenantId, systemScopes: ["*"] },
+      () => next()
+    );
     return;
   }
 
@@ -581,5 +592,8 @@ export const requireOperator = createMiddleware(async (c, next) => {
       }
     : await resolveAuthUser({ isRootToken, userId: cookieUserId, cfEmail, cookieTenantId });
   c.set("authUser" as never, authUser);
-  await next();
+  await runWithTenantScope(
+    { userId: authUser.id, tenantId: authUser.activeTenantId, systemScopes: ["*"] },
+    () => next()
+  );
 });

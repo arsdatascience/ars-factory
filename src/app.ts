@@ -21,6 +21,7 @@ import {
 import { authenticateTeamUserWithMfa } from "./services/users.js";
 import { config, operatorConfigured } from "./config.js";
 import { DatabaseUnavailable, FOUNDER_TENANT_ID, pool } from "./db/index.js";
+import { runWithTenantScope } from "./db/tenant-context.js";
 import { prepareMfaEnrollmentBundle } from "./services/mfa-totp.js";
 import { getTenantSystem } from "./services/system-catalog.js";
 import { acceptInvitationAndOnboardUser, inspectInvitationToken } from "./services/tenants.js";
@@ -258,7 +259,7 @@ app.post("/api/v1/auth/logout", (c) => {
 // Public read-only Status Page (HTML + JSON summary) — zero secrets exposed
 app.get("/status", async (c) => {
   const nonce = randomBytes(18).toString("base64");
-  const data = await getPublicStatusPageData();
+  const data = await runWithTenantScope({ userId: null, tenantId: FOUNDER_TENANT_ID, systemScopes: ["*"] }, () => getPublicStatusPageData());
   c.header("Content-Security-Policy", [
     "default-src 'none'",
     `script-src 'nonce-${nonce}'`,
@@ -272,7 +273,7 @@ app.get("/status", async (c) => {
 
 app.get("/api/v1/status/summary", async (c) => {
   c.header("Cache-Control", "public, max-age=30");
-  return c.json(await getPublicStatusPageData());
+  return c.json(await runWithTenantScope({ userId: null, tenantId: FOUNDER_TENANT_ID, systemScopes: ["*"] }, () => getPublicStatusPageData()));
 });
 
 // Public zero-secret outbound edge agent script (`ars-edge-agent` installer fetches this over HTTPS)
@@ -306,7 +307,7 @@ app.post("/api/v1/rum/beacon", apiBodyLimit, async (c) => {
   if (!/^[a-z0-9-]{2,64}$/.test(systemSlug)) {
     return c.json({ error: "Invalid systemSlug" }, 400);
   }
-  await recordRumBeacon({
+  await runWithTenantScope({ userId: null, tenantId: FOUNDER_TENANT_ID, systemScopes: ["*"] }, () => recordRumBeacon({
     systemSlug,
     routePath,
     lcpMs: body.lcpMs !== undefined ? Number(body.lcpMs) : null,
@@ -314,7 +315,7 @@ app.post("/api/v1/rum/beacon", apiBodyLimit, async (c) => {
     clsScore: body.clsScore !== undefined ? Number(body.clsScore) : null,
     jsErrors: Number(body.jsErrors || 0),
     userAgent: c.req.header("user-agent") || ""
-  });
+  }));
   return c.json({ ok: true }, 201);
 });
 
@@ -354,7 +355,9 @@ app.post("/api/v1/omnichannel/webhook-action", apiBodyLimit, async (c) => {
     return c.json({ error: "Invalid bidirectional action" }, 400);
   }
   try {
-    await handleBidirectionalAction({ incidentId, command, actorName, note: typeof body.note === "string" ? body.note : undefined });
+    await runWithTenantScope({ userId: null, tenantId: FOUNDER_TENANT_ID, systemScopes: ["*"] }, () =>
+      handleBidirectionalAction({ incidentId, command, actorName, note: typeof body.note === "string" ? body.note : undefined })
+    );
     return c.json({ ok: true });
   } catch (err) {
     return c.json({ error: err instanceof Error ? err.message : "Action failed" }, 400);
@@ -398,7 +401,7 @@ app.post("/api/v1/webhooks/github", apiBodyLimit, async (c) => {
       touched.add(f);
     }
   }
-  await recordGitHeartbeat({
+  await runWithTenantScope({ userId: null, tenantId: FOUNDER_TENANT_ID, systemScopes: ["*"] }, () => recordGitHeartbeat({
     repoFullName,
     actorHandle,
     branchName,
@@ -408,7 +411,7 @@ app.post("/api/v1/webhooks/github", apiBodyLimit, async (c) => {
     dirtyFiles: 0,
     touchedFiles: Array.from(touched).slice(0, 40),
     source: "github_webhook"
-  });
+  }));
   return c.json({ ok: true, repoFullName, branchName });
 });
 

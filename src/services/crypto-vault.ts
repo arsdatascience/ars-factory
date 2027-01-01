@@ -3,6 +3,10 @@ import { config } from "../config.js";
 
 const VAULT_PREFIX = "v1:";
 
+function deriveKey(material: string): Buffer {
+  return createHash("sha256").update(`ars-factory-vault-v1:${material}`, "utf8").digest();
+}
+
 function resolveVaultKey(overrideMaterial?: string): Buffer {
   const material = (
     overrideMaterial ||
@@ -10,7 +14,13 @@ function resolveVaultKey(overrideMaterial?: string): Buffer {
     config.apiSecretToken ||
     "ars-factory-local-dev-vault-key"
   ).trim();
-  return createHash("sha256").update(`ars-factory-vault-v1:${material}`, "utf8").digest();
+  return deriveKey(material);
+}
+
+function decryptWithKey(iv: Buffer, tag: Buffer, ciphertext: Buffer, key: Buffer): string {
+  const decipher = createDecipheriv("aes-256-gcm", key, iv, { authTagLength: 16 });
+  decipher.setAuthTag(tag);
+  return Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString("utf8");
 }
 
 export function isEncryptedSecret(value: string): boolean {
@@ -55,9 +65,15 @@ export function decryptSecret(stored: string, overrideKeyMaterial?: string): str
     throw new Error("Invalid AES-256-GCM IV or authentication tag length");
   }
 
-  const key = resolveVaultKey(overrideKeyMaterial);
-  const decipher = createDecipheriv("aes-256-gcm", key, iv, { authTagLength: 16 });
-  decipher.setAuthTag(tag);
-  const decrypted = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
-  return decrypted.toString("utf8");
+  const primaryKey = resolveVaultKey(overrideKeyMaterial);
+  try {
+    return decryptWithKey(iv, tag, ciphertext, primaryKey);
+  } catch (err) {
+    // Zero-downtime rotation fallback: allow decrypting legacy secrets written under API_SECRET_TOKEN
+    // before dedicated FACTORY_ENCRYPTION_KEY was provisioned.
+    if (!overrideKeyMaterial && config.encryptionKey && config.apiSecretToken && config.encryptionKey !== config.apiSecretToken) {
+      return decryptWithKey(iv, tag, ciphertext, deriveKey(config.apiSecretToken.trim()));
+    }
+    throw err;
+  }
 }

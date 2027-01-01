@@ -1,13 +1,16 @@
 import { readFile } from "node:fs/promises";
+import pg from "pg";
 import { config } from "../config.js";
-import { pool } from "./index.js";
 
-if (!pool) throw new Error("DATABASE_URL is required to migrate");
+const migUrl = config.migrationDatabaseUrl || config.databaseUrl;
+if (!migUrl) throw new Error("DATABASE_URL or MIGRATION_DATABASE_URL is required to migrate");
 
 const allowedHosts = process.env.FACTORY_MIGRATION_HOSTS?.split(",").map((host) => host.trim());
-if (allowedHosts && !allowedHosts.includes(new URL(config.databaseUrl!).hostname)) {
-  throw new Error("DATABASE_URL host is outside FACTORY_MIGRATION_HOSTS");
+if (allowedHosts && !allowedHosts.includes(new URL(migUrl).hostname)) {
+  throw new Error("MIGRATION_DATABASE_URL host is outside FACTORY_MIGRATION_HOSTS");
 }
+
+const pool = new pg.Pool({ connectionString: migUrl, max: 2, connectionTimeoutMillis: 4000 });
 
 try {
   const client = await pool.connect();
@@ -54,7 +57,8 @@ try {
       "032-b2b-contracts-signup-mfa-apikeys.sql",
       "033-systems-criticality-column.sql",
       "034-complete-tenant-rls-coverage.sql",
-      "035-edge-agents-and-commands.sql"
+      "035-edge-agents-and-commands.sql",
+      "036-rls-auth-bootstrap-functions.sql"
     ]) {
       const existing = await client.query("SELECT 1 FROM factory_schema_migrations WHERE version = $1", [version]);
       if (existing.rowCount) continue;

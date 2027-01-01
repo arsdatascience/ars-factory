@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { config } from "../config.js";
-import { FOUNDER_TENANT_ID, pool } from "../db/index.js";
+import { applyTenantScopeOnClient, FOUNDER_TENANT_ID, pool } from "../db/index.js";
 import { encryptSecret } from "./crypto-vault.js";
 import { generateRecoveryCodes, verifyTotpCode } from "./mfa-totp.js";
 import { hashPassword } from "./users.js";
@@ -104,47 +104,8 @@ export async function listUserWorkspaces(userId: number | null, isRootToken: boo
 
   if (!userId) return [];
 
-  const isSuperOnFounder = await pool.query(
-    `SELECT 1
-     FROM tenant_memberships tm
-     JOIN roles r ON r.id = tm.role_id
-     WHERE tm.user_id = $1 AND tm.tenant_id = $2::uuid AND r.slug = 'super_admin'
-     LIMIT 1`,
-    [userId, FOUNDER_TENANT_ID]
-  );
-
-  if (isSuperOnFounder.rowCount) {
-    const allRes = await pool.query<{
-      id: string;
-      slug: string;
-      name: string;
-      plan_tier: string;
-      status: string;
-      role_slug: string | null;
-      is_owner: boolean | null;
-    }>(
-      `SELECT t.id::text, t.slug, t.name, t.plan_tier, t.status,
-              r.slug AS role_slug, tm.is_owner
-       FROM tenants t
-       LEFT JOIN tenant_memberships tm ON tm.tenant_id = t.id AND tm.user_id = $1
-       LEFT JOIN roles r ON r.id = tm.role_id
-       WHERE t.status IN ('active', 'trialing')
-       ORDER BY (t.id = $2::uuid) DESC, t.created_at ASC`,
-      [userId, FOUNDER_TENANT_ID]
-    );
-    return allRes.rows.map((r) => ({
-      tenantId: r.id,
-      slug: r.slug,
-      name: r.name,
-      planTier: r.plan_tier,
-      status: r.status,
-      roleSlug: r.role_slug || "super_admin",
-      isOwner: Boolean(r.is_owner ?? true)
-    }));
-  }
-
-  const memRes = await pool.query<{
-    id: string;
+  const mems = await pool.query<{
+    tenant_id: string;
     slug: string;
     name: string;
     plan_tier: string;
@@ -152,18 +113,41 @@ export async function listUserWorkspaces(userId: number | null, isRootToken: boo
     role_slug: string;
     is_owner: boolean;
   }>(
-    `SELECT t.id::text, t.slug, t.name, t.plan_tier, t.status,
-            r.slug AS role_slug, tm.is_owner
-     FROM tenant_memberships tm
-     JOIN tenants t ON t.id = tm.tenant_id
-     JOIN roles r ON r.id = tm.role_id
-     WHERE tm.user_id = $1 AND t.status IN ('active', 'trialing')
-     ORDER BY (t.id = $2::uuid) DESC, tm.joined_at ASC`,
-    [userId, FOUNDER_TENANT_ID]
+    `SELECT tenant_id, slug, name, plan_tier, status, role_slug, is_owner FROM rls_list_user_memberships($1)`,
+    [userId]
   );
 
-  return memRes.rows.map((r) => ({
-    tenantId: r.id,
+  const isSuperOnFounder = mems.rows.some(
+    (m) => m.tenant_id === FOUNDER_TENANT_ID && m.role_slug === "super_admin"
+  );
+
+  if (isSuperOnFounder) {
+    const allRes = await pool.query<{
+      id: string;
+      slug: string;
+      name: string;
+      plan_tier: string;
+      status: string;
+    }>(`SELECT id, slug, name, plan_tier, status FROM rls_admin_list_tenants()`);
+    const byId = new Map(mems.rows.map((m) => [m.tenant_id, m]));
+    return allRes.rows
+      .filter((r) => r.status === "active" || r.status === "trialing")
+      .map((r) => {
+        const own = byId.get(r.id);
+        return {
+          tenantId: r.id,
+          slug: r.slug,
+          name: r.name,
+          planTier: r.plan_tier,
+          status: r.status,
+          roleSlug: own?.role_slug || "super_admin",
+          isOwner: Boolean(own?.is_owner ?? true)
+        };
+      });
+  }
+
+  return mems.rows.map((r) => ({
+    tenantId: r.tenant_id,
     slug: r.slug,
     name: r.name,
     planTier: r.plan_tier,
@@ -214,27 +198,7 @@ export async function listAllTenantsAndContracts(): Promise<B2bTenantContractVie
     members_count: number;
     active_keys_count: number;
     created_at: string;
-  }>(
-    `SELECT
-       t.id::text, t.slug, t.name, t.plan_tier, t.status, t.allowed_email_domains,
-       c.contract_code, c.status AS contract_status,
-       c.max_systems, c.max_containers, c.max_monthly_llm_tokens::text,
-       c.valid_until::text,
-       (SELECT COUNT(*)::int FROM systems s WHERE s.tenant_id = t.id AND s.is_active = TRUE) AS systems_count,
-       (SELECT COUNT(*)::int FROM tenant_memberships tm WHERE tm.tenant_id = t.id) AS members_count,
-       (SELECT COUNT(*)::int FROM tenant_api_keys k WHERE k.tenant_id = t.id AND k.revoked_at IS NULL) AS active_keys_count,
-       t.created_at::text
-     FROM tenants t
-     LEFT JOIN LATERAL (
-       SELECT contract_code, status, max_systems, max_containers, max_monthly_llm_tokens, valid_until
-       FROM tenant_b2b_contracts bc
-       WHERE bc.tenant_id = t.id
-       ORDER BY bc.id DESC
-       LIMIT 1
-     ) c ON TRUE
-     ORDER BY (t.id = $1::uuid) DESC, t.created_at DESC`,
-    [FOUNDER_TENANT_ID]
-  );
+  }>(`SELECT * FROM rls_admin_list_tenants()`);
 
   return res.rows.map((r) => ({
     tenantId: r.id,
@@ -294,6 +258,7 @@ export async function createB2bTenantWithContract(input: {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
+    await applyTenantScopeOnClient(client, { tenantId, systemScopes: ["*"], userId: input.createdByUserId ?? null });
     await client.query(
       `INSERT INTO tenants (id, slug, name, plan_tier, status, encrypted_dek, allowed_email_domains)
        VALUES ($1::uuid, $2, $3, $4, 'active', $5, $6::jsonb)`,
@@ -443,35 +408,42 @@ export async function listTenantInvitations(tenantId?: string): Promise<Array<{
   createdAt: string;
 }>> {
   if (!pool) return [];
-  const params: unknown[] = [];
-  let where = "";
-  if (tenantId) {
-    params.push(tenantId);
-    where = "WHERE i.tenant_id = $1::uuid";
-  }
-  const res = await pool.query<{
-    id: string;
-    tenant_id: string;
-    tenant_name: string;
-    contract_code: string | null;
-    email: string;
-    invited_name: string;
-    role_slug: string;
-    expires_at: string;
-    accepted_at: string | null;
-    created_at: string;
-  }>(
-    `SELECT i.id::text, i.tenant_id::text, t.name AS tenant_name, c.contract_code,
-            i.email, i.invited_name, i.role_slug,
-            i.expires_at::text, i.accepted_at::text, i.created_at::text
-     FROM tenant_invitations i
-     JOIN tenants t ON t.id = i.tenant_id
-     LEFT JOIN tenant_b2b_contracts c ON c.id = i.contract_id
-     ${where}
-     ORDER BY i.created_at DESC
-     LIMIT 60`,
-    params
-  );
+  const res = tenantId
+    ? await pool.query<{
+        id: string;
+        tenant_id: string;
+        tenant_name: string;
+        contract_code: string | null;
+        email: string;
+        invited_name: string;
+        role_slug: string;
+        expires_at: string;
+        accepted_at: string | null;
+        created_at: string;
+      }>(
+        `SELECT i.id::text, i.tenant_id::text, t.name AS tenant_name, c.contract_code,
+                i.email, i.invited_name, i.role_slug,
+                i.expires_at::text, i.accepted_at::text, i.created_at::text
+         FROM tenant_invitations i
+         JOIN tenants t ON t.id = i.tenant_id
+         LEFT JOIN tenant_b2b_contracts c ON c.id = i.contract_id
+         WHERE i.tenant_id = $1::uuid
+         ORDER BY i.created_at DESC
+         LIMIT 60`,
+        [tenantId]
+      )
+    : await pool.query<{
+        id: string;
+        tenant_id: string;
+        tenant_name: string;
+        contract_code: string | null;
+        email: string;
+        invited_name: string;
+        role_slug: string;
+        expires_at: string;
+        accepted_at: string | null;
+        created_at: string;
+      }>(`SELECT * FROM rls_admin_list_invitations()`);
   return res.rows.map((r) => ({
     id: r.id,
     tenantId: r.tenant_id,
@@ -512,20 +484,7 @@ export async function inspectInvitationToken(rawToken: string): Promise<Invitati
     expires_at: string;
     is_expired: boolean;
     accepted_at: string | null;
-  }>(
-    `SELECT i.id::text, i.tenant_id::text, t.slug AS tenant_slug, t.name AS tenant_name,
-            t.status AS tenant_status, t.plan_tier,
-            c.contract_code, c.status AS contract_status,
-            i.email, i.invited_name, i.job_title, i.role_slug,
-            i.expires_at::text, (i.expires_at <= NOW()) AS is_expired,
-            i.accepted_at::text
-     FROM tenant_invitations i
-     JOIN tenants t ON t.id = i.tenant_id
-     LEFT JOIN tenant_b2b_contracts c ON c.id = i.contract_id
-     WHERE i.token_sha256 = $1
-     LIMIT 1`,
-    [sha]
-  );
+  }>(`SELECT * FROM rls_lookup_invitation($1)`, [sha]);
 
   const row = res.rows[0];
   if (!row) return { valid: false, reason: "Convite B2B não encontrado." };
@@ -616,6 +575,7 @@ export async function acceptInvitationAndOnboardUser(input: {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
+    await applyTenantScopeOnClient(client, { tenantId: inv.tenantId, systemScopes: ["*"], userId: null });
     const pwHash = rawPw ? hashPassword(rawPw) : null;
     const jobTitle = String(input.jobTitle || inv.jobTitle || "B2B Partner").trim().slice(0, 80);
 

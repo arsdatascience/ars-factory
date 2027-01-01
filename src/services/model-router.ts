@@ -1,5 +1,5 @@
 import type { ZodType } from "zod";
-import { pool } from "../db/index.js";
+import { applyTenantScopeOnClient, pool } from "../db/index.js";
 import {
   authorizeAndScrubLlmEgress,
   EgressAuthorizationError,
@@ -209,6 +209,7 @@ export class PostgresBudgetLedger implements BudgetLedger {
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
+      await applyTenantScopeOnClient(client);
       const existing = await client.query(`SELECT 1 FROM llm_budget_reservations WHERE idempotency_key = $1`, [
         input.idempotencyKey
       ]);
@@ -290,6 +291,7 @@ export class PostgresBudgetLedger implements BudgetLedger {
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
+      await applyTenantScopeOnClient(client);
       const resRow = await client.query<{
         scope_key: string;
         system_slug: string;

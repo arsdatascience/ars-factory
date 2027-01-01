@@ -2,7 +2,8 @@ import { setTimeout as delay } from "node:timers/promises";
 import { serve } from "@hono/node-server";
 import { app } from "./app.js";
 import { config, operatorConfigured } from "./config.js";
-import { databaseReady, pool } from "./db/index.js";
+import { databaseReady, FOUNDER_TENANT_ID, pool } from "./db/index.js";
+import { runWithTenantScope } from "./db/tenant-context.js";
 import { logger } from "./logger.js";
 import { runAutomatedColdArchivalCycle } from "./services/cold-archiver.js";
 import { runSelfHealingCycle } from "./services/fase-b-platform.js";
@@ -39,8 +40,12 @@ async function runDemoWorker() {
   }
 }
 
-const worker = runBackgroundWorkers && config.demoMode && operatorConfigured ? runDemoWorker() : Promise.resolve();
-const persistenceWorker = runBackgroundWorkers && pool && !config.demoMode ? startPersistenceCollector(stop.signal) : Promise.resolve();
+const worker = runBackgroundWorkers && config.demoMode && operatorConfigured
+  ? runWithTenantScope({ userId: null, tenantId: FOUNDER_TENANT_ID, systemScopes: ["*"] }, () => runDemoWorker())
+  : Promise.resolve();
+const persistenceWorker = runBackgroundWorkers && pool && !config.demoMode
+  ? runWithTenantScope({ userId: null, tenantId: FOUNDER_TENANT_ID, systemScopes: ["*"] }, () => startPersistenceCollector(stop.signal))
+  : Promise.resolve();
 
 async function syncCachedCveFindingsToDb() {
   const cveRes = await callOpsAgent<{ findings?: Parameters<typeof persistCveScanFindings>[0] }>("/v1/ops/cve-tracker", { timeoutMs: 8000 });
@@ -98,7 +103,9 @@ async function runUnifiedScheduler() {
     await delay(300000, undefined, { signal: stop.signal }).catch(() => {});
   }
 }
-const unifiedWorker = runBackgroundWorkers && pool && !config.demoMode ? runUnifiedScheduler() : Promise.resolve();
+const unifiedWorker = runBackgroundWorkers && pool && !config.demoMode
+  ? runWithTenantScope({ userId: null, tenantId: FOUNDER_TENANT_ID, systemScopes: ["*"] }, () => runUnifiedScheduler())
+  : Promise.resolve();
 
 async function shutdown() {
   if (stop.signal.aborted) return;

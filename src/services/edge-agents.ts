@@ -58,7 +58,7 @@ export interface EdgeCommandView {
 const CONTAINER_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]{1,120}$/;
 
 function edgeSigningKey(): string {
-  return config.apiSecretToken || "ars-factory-edge-dev-signing-key";
+  return config.edgeSigningKey || config.apiSecretToken || "ars-factory-edge-dev-signing-key";
 }
 
 export function signEdgeCommand(input: {
