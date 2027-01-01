@@ -1,4 +1,5 @@
 import { FOUNDER_TENANT_ID, pool } from "../db/index.js";
+import { runWithTenantScope } from "../db/tenant-context.js";
 import { scrubText, scrubUnknown } from "./privacy-scrubber.js";
 import { type MinimalRedisClient, sharedRedis } from "./redis-client.js";
 
@@ -301,51 +302,54 @@ export async function consumeIngestBatch(input: {
 
   for (const item of entries) {
     const env = parseEnvelope(item.streamId, item.fields, input.signalType);
-    try {
-      const dedup = input.dedupFn
-        ? await input.dedupFn(env)
-        : await claimOrInsertDedupEvent({
-            tenantId: env.tenantId,
-            signalType: env.signalType,
-            eventId: env.eventId
-          });
-      if (dedup.isDuplicate) {
-        stats.deduplicated++;
-        await driver.command(["XACK", streamKey, input.groupName, item.streamId]);
-        stats.acked++;
-        continue;
-      }
-
-      await input.handler(env);
-      await driver.command(["XACK", streamKey, input.groupName, item.streamId]);
-      stats.acked++;
-    } catch (err) {
-      const reason = err instanceof Error ? err.message : "handler_error";
-      const attempts = item.isReclaimed
-        ? await getDeliveryCount(streamKey, input.groupName, item.streamId, driver)
-        : 1;
-      if (attempts >= maxRetries) {
-        if (input.dlqFn) {
-          await input.dlqFn(env, attempts, reason);
-        } else {
-          await persistDlqEvent({
-            tenantId: env.tenantId,
-            signalType: env.signalType,
-            streamKey,
-            streamId: env.streamId,
-            eventId: env.eventId,
-            attempts,
-            errorReason: reason,
-            payload: env.payload
-          });
+    // Run dedup, handler, and DLQ strictly inside the message's own tenant RLS scope!
+    await runWithTenantScope({ userId: null, tenantId: env.tenantId || FOUNDER_TENANT_ID, systemScopes: ["*"] }, async () => {
+      try {
+        const dedup = input.dedupFn
+          ? await input.dedupFn(env)
+          : await claimOrInsertDedupEvent({
+              tenantId: env.tenantId,
+              signalType: env.signalType,
+              eventId: env.eventId
+            });
+        if (dedup.isDuplicate) {
+          stats.deduplicated++;
+          await driver.command(["XACK", streamKey, input.groupName, item.streamId]);
+          stats.acked++;
+          return;
         }
+
+        await input.handler(env);
         await driver.command(["XACK", streamKey, input.groupName, item.streamId]);
-        stats.deadLettered++;
         stats.acked++;
-      } else {
-        stats.retried++;
+      } catch (err) {
+        const reason = err instanceof Error ? err.message : "handler_error";
+        const attempts = item.isReclaimed
+          ? await getDeliveryCount(streamKey, input.groupName, item.streamId, driver)
+          : 1;
+        if (attempts >= maxRetries) {
+          if (input.dlqFn) {
+            await input.dlqFn(env, attempts, reason);
+          } else {
+            await persistDlqEvent({
+              tenantId: env.tenantId,
+              signalType: env.signalType,
+              streamKey,
+              streamId: env.streamId,
+              eventId: env.eventId,
+              attempts,
+              errorReason: reason,
+              payload: env.payload
+            });
+          }
+          await driver.command(["XACK", streamKey, input.groupName, item.streamId]);
+          stats.deadLettered++;
+          stats.acked++;
+        } else {
+          stats.retried++;
+        }
       }
-    }
+    });
   }
 
   return stats;
