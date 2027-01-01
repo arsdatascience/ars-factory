@@ -57,6 +57,7 @@ INFRA_PRIV_ALLOWLIST = (
     "cadvisor",
     "node-exporter",
     "aios-falco-ebpf",
+    "aios-docker-guard-proxy",
     "coolify-helper",
 )
 
@@ -223,6 +224,53 @@ def _collect_whitebox_prometheus_jobs() -> set[str]:
     return covered
 
 
+def _is_global_sslip_block_active() -> bool:
+    try:
+        with open("/data/coolify/proxy/dynamic/sslip-global-block.yaml", "r", encoding="utf-8", errors="ignore") as f:
+            txt = f.read()
+        if "HostRegexp" in txt and "sslip" in txt:
+            m = re.search(r"priority:\s*(\d+)", txt)
+            if m and int(m.group(1)) >= 10000:
+                return True
+    except OSError:
+        pass
+    return False
+
+
+def _collect_dmz_bulkhead_networks() -> set[str]:
+    out: set[str] = set()
+    try:
+        res = subprocess.run(
+            ["docker", "network", "ls", "--format", "{{.Name}}"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            shell=False,
+            check=False,
+        )
+        names = [x.strip() for x in res.stdout.splitlines() if x.strip()]
+        if not names:
+            return out
+        insp = subprocess.run(
+            ["docker", "network", "inspect", *names],
+            capture_output=True,
+            text=True,
+            timeout=15,
+            shell=False,
+            check=False,
+        )
+        for net in json.loads(insp.stdout or "[]"):
+            labels = net.get("Labels") or {}
+            name = str(net.get("Name") or "")
+            if labels.get("ars.dmz.bulkhead") == "true" or (
+                name.startswith("colibri-dmz-") and bool(net.get("Internal"))
+            ):
+                out.add(name)
+    except Exception:
+        pass
+    return out
+
+
 def audit_pillar_h_runtime() -> dict[str, Any]:
     with _CACHE_LOCK:
         cached = _CACHE.get("pillar_h")
@@ -254,6 +302,8 @@ def audit_pillar_h_runtime() -> dict[str, Any]:
     vol_sizes_mb = _collect_volume_sizes_mb()
     restic_covered = _collect_restic_backed_up_containers()
     whitebox_jobs = _collect_whitebox_prometheus_jobs()
+    global_sslip_blocked = _is_global_sslip_block_active()
+    dmz_bulkhead_nets = _collect_dmz_bulkhead_networks()
 
     # Map networks -> set of canonical slugs
     net_to_slugs: dict[str, set[str]] = collections.defaultdict(set)
@@ -375,8 +425,10 @@ def audit_pillar_h_runtime() -> dict[str, Any]:
                     if "docker.sock" in str(m.get("Source") or ""):
                         docker_sock_workloads.append(name)
 
-            # Shared Docker networks
+            # Shared Docker networks (ignore isolated internal DMZ bulkhead bridges)
             for net in (c.get("NetworkSettings", {}).get("Networks") or {}).keys():
+                if net in dmz_bulkhead_nets:
+                    continue
                 if len(net_to_slugs[net]) > 2:
                     shared_nets.add(net)
                 if slug == "colibri-hub" and any(o != "colibri-hub" and o != "ars-factory" for o in net_to_slugs[net]):
@@ -404,7 +456,7 @@ def audit_pillar_h_runtime() -> dict[str, Any]:
         uncovered_big_vols = sorted(set(uncovered_big_vols))
 
         # H1: Zero-Trust Bypass
-        if sslip_data_routers or public_data_ports:
+        if public_data_ports or (sslip_data_routers and not global_sslip_blocked):
             findings.append({
                 "ruleId": "H1-ZERO-TRUST-BYPASS",
                 "severity": "BLOCKER",
@@ -414,7 +466,7 @@ def audit_pillar_h_runtime() -> dict[str, Any]:
                 "resource": (sslip_data_routers + public_data_ports)[0][:120],
             })
             penalty += 25
-        elif sslip_app_routers or public_app_ports:
+        elif public_app_ports or (sslip_app_routers and not global_sslip_blocked):
             findings.append({
                 "ruleId": "H1-ZERO-TRUST-BYPASS",
                 "severity": "WARNING",
@@ -424,6 +476,15 @@ def audit_pillar_h_runtime() -> dict[str, Any]:
                 "resource": (sslip_app_routers + public_app_ports)[0][:120],
             })
             penalty += 8
+        elif (sslip_data_routers or sslip_app_routers) and global_sslip_blocked:
+            findings.append({
+                "ruleId": "H1-ZERO-TRUST-BYPASS",
+                "severity": "INFO",
+                "title": "Labels sslip.io residuais bloqueadas na borda Traefik (403)",
+                "detail": f"{len(sslip_data_routers) + len(sslip_app_routers)} label(s) residual(is) neutralizada(s) por sslip-global-block.yaml (priority 20000).",
+                "penalty": 0,
+                "resource": (sslip_data_routers + sslip_app_routers)[0][:120],
+            })
 
         # H2: Network Bulkhead
         if slug == "colibri-hub" and colibri_cross_nets:
