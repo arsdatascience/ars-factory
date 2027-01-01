@@ -39,6 +39,7 @@ CREATE TABLE IF NOT EXISTS graph_nodes (
 );
 
 CREATE INDEX IF NOT EXISTS idx_graph_nodes_tnt_sys ON graph_nodes(tenant_id, system_slug, node_type);
+CREATE INDEX IF NOT EXISTS idx_graph_nodes_sys ON graph_nodes(system_slug);
 CREATE INDEX IF NOT EXISTS idx_graph_nodes_tsv ON graph_nodes USING GIN(search_tsv);
 CREATE INDEX IF NOT EXISTS idx_graph_nodes_hier ON graph_nodes(tenant_id, hierarchy_path);
 

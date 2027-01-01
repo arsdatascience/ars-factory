@@ -44,6 +44,7 @@ CREATE TABLE IF NOT EXISTS rag_embedding_models (
 );
 
 CREATE INDEX IF NOT EXISTS idx_rag_emb_model_tnt_sys ON rag_embedding_models(tenant_id, system_slug);
+CREATE INDEX IF NOT EXISTS idx_rag_emb_model_sys ON rag_embedding_models(system_slug);
 
 CREATE TABLE IF NOT EXISTS rag_embeddings_768 (
   id BIGSERIAL PRIMARY KEY,
@@ -112,6 +113,7 @@ DECLARE
 BEGIN
   FOREACH t IN ARRAY ARRAY['rag_embeddings_768', 'rag_embeddings_1536', 'rag_embeddings_3072'] LOOP
     EXECUTE format('CREATE INDEX IF NOT EXISTS idx_%s_tnt_sys ON %I(tenant_id, system_slug, recorded_at DESC)', t, t);
+    EXECUTE format('CREATE INDEX IF NOT EXISTS idx_%s_sys ON %I(system_slug)', t, t);
     EXECUTE format('CREATE INDEX IF NOT EXISTS idx_%s_model ON %I(model_id)', t, t);
     EXECUTE format('CREATE INDEX IF NOT EXISTS idx_%s_cohort ON %I(tenant_id, system_slug, environment, model_id, recorded_at DESC)', t, t);
     EXECUTE format('CREATE INDEX IF NOT EXISTS idx_%s_tsv ON %I USING GIN(search_tsv)', t, t);
