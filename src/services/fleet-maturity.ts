@@ -45,26 +45,30 @@ export interface PillarGAuditEntry {
   metrics: Record<string, unknown>;
 }
 
+export interface ArchGateLatestScanRecord {
+  id?: string;
+  targetId?: string;
+  commitOrVersion?: string | null;
+  status?: string;
+  blockerCount?: number;
+  blocker_count?: number;
+  warningCount?: number;
+  warning_count?: number;
+  infoCount?: number;
+  info_count?: number;
+  pillarScores?: Record<string, number>;
+  pillar_scores?: Record<string, number>;
+  findings?: FleetFindingItem[];
+  createdAt?: string;
+}
+
 export interface ArchGateTargetSummary {
   id: string;
   name: string;
   type: string;
   lastScannedAt?: string | null;
   lastStatus?: string | null;
-  lastScan?: {
-    id?: string;
-    commitOrVersion?: string | null;
-    status?: string;
-    blockerCount?: number;
-    blocker_count?: number;
-    warningCount?: number;
-    warning_count?: number;
-    infoCount?: number;
-    info_count?: number;
-    pillarScores?: Record<string, number>;
-    pillar_scores?: Record<string, number>;
-    createdAt?: string;
-  } | null;
+  lastScan?: ArchGateLatestScanRecord | null;
 }
 
 export interface SystemMaturityRecord {
@@ -145,6 +149,7 @@ export function computeSystemMaturity360(input: {
   archgateBlockers?: number;
   archgateWarnings?: number;
   archgateInfo?: number;
+  archgateFindings?: FleetFindingItem[];
   pillarG?: PillarGAuditEntry | null;
   pillarH?: PillarHAuditEntry | null;
   doraTier?: DoraTier | string;
@@ -185,7 +190,8 @@ export function computeSystemMaturity360(input: {
 
   const allFindings: FleetFindingItem[] = [
     ...(input.pillarH?.findings || []),
-    ...(input.pillarG?.findings || [])
+    ...(input.pillarG?.findings || []),
+    ...(input.archgateFindings || [])
   ];
   const severityWeight = (s: string) => (s === "BLOCKER" ? 0 : s === "WARNING" ? 1 : 2);
   allFindings.sort((a, b) => severityWeight(a.severity) - severityWeight(b.severity));
@@ -232,7 +238,7 @@ export function computeSystemMaturity360(input: {
     blockerCount,
     warningCount,
     infoCount,
-    topFindings: allFindings.slice(0, 8),
+    topFindings: allFindings.slice(0, 10),
     runtimeMetrics: {
       ...(input.pillarH?.metrics || {}),
       db: input.pillarG?.metrics || {},
@@ -355,9 +361,10 @@ export async function runFleetMaturityAssessment(
     ? [opts.systemSlug]
     : Object.keys(CANONICAL_ARCHGATE_TARGETS);
 
-  const [agListRes, hRes, gRes, doraRes] = await Promise.all([
+  const [latestScansRes, agListRes, hRes, gRes, doraRes] = await Promise.all([
+    callOpsAgent<{ scans?: Record<string, ArchGateLatestScanRecord> }>("/v1/ops/archgate-latest-scans", { timeoutMs: 20_000 }),
     config.observability.archgateMcpApiKey
-      ? callArchGateMcpTool<{ targets?: ArchGateTargetSummary[] }>("archgate_list_targets", {}, { timeoutMs: 20_000 }).catch(
+      ? callArchGateMcpTool<{ targets?: ArchGateTargetSummary[] }>("archgate_list_targets", {}, { timeoutMs: 15_000 }).catch(
           () => ({ targets: [] as ArchGateTargetSummary[] })
         )
       : Promise.resolve({ targets: [] as ArchGateTargetSummary[] }),
@@ -366,6 +373,7 @@ export async function runFleetMaturityAssessment(
     syncAndGetDoraScorecard().catch(() => ({ available: false, overall: { tier: "Low" }, bySystem: [] }))
   ]);
 
+  const latestScansMap = latestScansRes.available ? latestScansRes.data?.scans || {} : {};
   const targetById = new Map<string, ArchGateTargetSummary>();
   for (const t of agListRes.targets || []) {
     if (t.id) targetById.set(t.id, t);
@@ -381,10 +389,13 @@ export async function runFleetMaturityAssessment(
 
   for (const slug of slugs) {
     const tid = CANONICAL_ARCHGATE_TARGETS[slug];
-    let targetSummary = targetById.get(tid);
-    let scan = targetSummary?.lastScan || null;
+    const targetSummary = targetById.get(tid);
+    let scan: ArchGateLatestScanRecord | null = latestScansMap[tid] || targetSummary?.lastScan || null;
 
-    const needsRescan = Boolean(opts.rescanArchgate) || !scan || !(scan.pillarScores || scan.pillar_scores);
+    const existingPillars = scan?.pillarScores || scan?.pillar_scores;
+    const hasExistingPillars = Boolean(existingPillars && Object.keys(existingPillars).length > 0);
+    const needsRescan = Boolean(opts.rescanArchgate) || !hasExistingPillars;
+
     if (needsRescan && config.observability.archgateMcpApiKey && tid) {
       try {
         const scanned = await callArchGateMcpTool<Record<string, unknown>>(
@@ -392,14 +403,31 @@ export async function runFleetMaturityAssessment(
           { targetId: tid, pipeline: "full_system", mode: "deterministic" },
           { timeoutMs: 120_000 }
         );
+        const summary = (scanned.summary as Record<string, unknown> | undefined) || {};
+        const rawFindings = Array.isArray(scanned.findings) ? (scanned.findings as Array<Record<string, unknown>>) : [];
+        const mappedFindings: FleetFindingItem[] = rawFindings
+          .filter((f) => String(f.status || "open") === "open")
+          .slice(0, 4)
+          .map((f) => ({
+            ruleId: String(f.ruleId || f.rule_id || "ARCHGATE"),
+            severity: (String(f.severity || "WARNING").toUpperCase() === "BLOCKER"
+              ? "BLOCKER"
+              : String(f.severity || "WARNING").toUpperCase() === "INFO"
+              ? "INFO"
+              : "WARNING") as FleetFindingItem["severity"],
+            title: String(f.lawOrPattern || f.title || f.ruleId || "ArchGate finding"),
+            detail: String(f.message || "").slice(0, 200),
+            resource: String(f.filePath || f.file_path || "")
+          }));
         scan = {
           id: String(scanned.scanId || scanned.id || ""),
           commitOrVersion: String(scanned.commitOrVersion || scanned.commit_or_version || ""),
           status: String(scanned.status || "completed"),
-          blockerCount: Number(scanned.blockerCount ?? scanned.blocker_count ?? 0),
-          warningCount: Number(scanned.warningCount ?? scanned.warning_count ?? 0),
-          infoCount: Number(scanned.infoCount ?? scanned.info_count ?? 0),
-          pillarScores: (scanned.pillarScores || scanned.pillar_scores || {}) as Record<string, number>
+          blockerCount: Number(summary.blockers ?? scanned.blockerCount ?? scanned.blocker_count ?? 0),
+          warningCount: Number(summary.warnings ?? scanned.warningCount ?? scanned.warning_count ?? 0),
+          infoCount: Number(summary.infos ?? summary.info ?? scanned.infoCount ?? scanned.info_count ?? 0),
+          pillarScores: (scanned.pillarScores || scanned.pillar_scores || {}) as Record<string, number>,
+          findings: mappedFindings
         };
       } catch {
         // Keep existing scan summary if live MCP rescan timed out or errored
@@ -416,6 +444,7 @@ export async function runFleetMaturityAssessment(
       archgateBlockers: Number(scan?.blockerCount ?? scan?.blocker_count ?? 0),
       archgateWarnings: Number(scan?.warningCount ?? scan?.warning_count ?? 0),
       archgateInfo: Number(scan?.infoCount ?? scan?.info_count ?? 0),
+      archgateFindings: Array.isArray(scan?.findings) ? scan.findings : [],
       pillarG: gRes.available ? gRes.data?.systems?.[slug] || null : null,
       pillarH: hRes.available ? hRes.data?.systems?.[slug] || null : null,
       doraTier: doraMap.get(slug) || "Low",

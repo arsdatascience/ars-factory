@@ -70,6 +70,9 @@ test("Phase 1: computeSystemMaturity360 weights pillars A-H and enforces release
   const blockedByG3 = computeSystemMaturity360({
     systemSlug: "tempo-agro",
     archgatePillars: { A: 100, B: 100, C: 100, D: 100, E: 100, F: 100, G: 100 },
+    archgateFindings: [
+      { ruleId: "B2-NETWORK-RESILIENCE", severity: "BLOCKER", title: "Missing timeout", detail: "fetch without AbortSignal" }
+    ],
     pillarG: {
       systemSlug: "tempo-agro",
       applicable: true,
@@ -91,6 +94,8 @@ test("Phase 1: computeSystemMaturity360 weights pillars A-H and enforces release
     doraTier: "High"
   });
   assert.equal(blockedByG3.releaseGatePassed, false);
+  assert.ok(blockedByG3.topFindings.some((f) => f.ruleId === "B2-NETWORK-RESILIENCE"));
+  assert.ok(blockedByG3.topFindings.some((f) => f.ruleId === "G3-DB-SECURITY-AND-RLS"));
 });
 
 test("Phase 1: callArchGateMcpTool speaks JSON-RPC 2.0 with Bearer auth and parses MCP text payload", async () => {

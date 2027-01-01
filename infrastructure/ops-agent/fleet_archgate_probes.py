@@ -978,3 +978,102 @@ def audit_pillar_g_fleet_db() -> dict[str, Any]:
     with _CACHE_LOCK:
         _CACHE["pillar_g"] = (time.monotonic(), payload)
     return payload
+
+
+_ARCHGATE_LATEST_SQL = r"""
+BEGIN TRANSACTION READ ONLY;
+SET LOCAL statement_timeout = '8000ms';
+WITH latest AS (
+  SELECT DISTINCT ON (target_id)
+    id, target_id, commit_or_version, status, blocker_count, warning_count, info_count, pillar_scores, created_at
+  FROM archgate_scans
+  WHERE target_id LIKE 'sys-%'
+  ORDER BY target_id, created_at DESC
+)
+SELECT json_build_object(
+  'scans',
+  COALESCE(
+    (SELECT json_object_agg(
+      l.target_id,
+      json_build_object(
+        'id', l.id,
+        'targetId', l.target_id,
+        'commitOrVersion', COALESCE(l.commit_or_version, ''),
+        'status', l.status,
+        'blockerCount', l.blocker_count,
+        'warningCount', l.warning_count,
+        'infoCount', l.info_count,
+        'pillarScores', COALESCE(l.pillar_scores, '{}'::jsonb),
+        'createdAt', l.created_at,
+        'findings', COALESCE((
+          SELECT json_agg(f_row) FROM (
+            SELECT rule_id AS "ruleId", severity, file_path AS "resource",
+                   COALESCE(NULLIF(law_or_pattern, ''), rule_id) AS "title",
+                   left(message, 200) AS "detail"
+            FROM archgate_findings f
+            WHERE f.scan_id = l.id AND f.status = 'open'
+            ORDER BY CASE f.severity WHEN 'BLOCKER' THEN 0 WHEN 'WARNING' THEN 1 ELSE 2 END, f.rule_id
+            LIMIT 4
+          ) f_row
+        ), '[]'::json)
+      )
+    ) FROM latest l),
+    '{}'::json
+  )
+);
+COMMIT;
+"""
+
+
+def get_latest_archgate_scans() -> dict[str, Any]:
+    with _CACHE_LOCK:
+        cached = _CACHE.get("archgate_latest")
+        if cached and (time.monotonic() - cached[0]) < 10.0:
+            return cached[1]
+
+    pg_container = PRIMARY_DB_CONTAINERS["aios-ars-matraix"]
+    res = subprocess.run(
+        [
+            "docker",
+            "exec",
+            "-i",
+            pg_container,
+            "psql",
+            "-U",
+            "postgres",
+            "-d",
+            "aios",
+            "-t",
+            "-A",
+            "-v",
+            "ON_ERROR_STOP=1",
+        ],
+        input=_ARCHGATE_LATEST_SQL,
+        capture_output=True,
+        text=True,
+        timeout=15,
+        shell=False,
+        check=False,
+    )
+    if res.returncode != 0:
+        raise RuntimeError(f"psql archgate-latest failed rc={res.returncode}")
+
+    json_lines = [
+        ln.strip()
+        for ln in res.stdout.splitlines()
+        if ln.strip() and ln.strip() not in ("BEGIN", "SET", "COMMIT")
+    ]
+    json_blob = "\n".join(json_lines)
+    if not json_blob.startswith("{"):
+        raise RuntimeError("No JSON returned from archgate_scans query")
+
+    parsed = json.loads(json_blob)
+    payload = {
+        "available": True,
+        "capturedAt": _now_iso(),
+        "scans": parsed.get("scans") or {},
+    }
+    with _CACHE_LOCK:
+        _CACHE["archgate_latest"] = (time.monotonic(), payload)
+    return payload
+
